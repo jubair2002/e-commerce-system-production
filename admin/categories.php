@@ -48,8 +48,10 @@ $total = (int) $stmt->fetchColumn();
 $pages = max(1, (int) ceil($total / $perPage));
 
 $stmt = db()->prepare(
-    "SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count
-     FROM categories c $whereSql ORDER BY c.created_at DESC LIMIT :lim OFFSET :off"
+    "SELECT c.*, pc.name AS parent_name, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count
+     FROM categories c
+     LEFT JOIN categories pc ON pc.id = c.parent_id
+     $whereSql ORDER BY c.created_at DESC LIMIT :lim OFFSET :off"
 );
 foreach ($params as $k => $v) $stmt->bindValue($k, $v);
 $stmt->bindValue(':lim', $perPage, PDO::PARAM_INT);
@@ -102,7 +104,12 @@ include __DIR__ . '/includes/header.php';
         <tbody>
           <?php foreach ($rows as $c): ?>
             <tr>
-              <td><span class="fw-semibold"><?= e($c['name']) ?></span></td>
+              <td>
+                <span class="fw-semibold"><?= e($c['name']) ?></span>
+                <?php if (!empty($c['parent_name'])): ?>
+                  <br><small class="text-muted"><i class="bi bi-diagram-2"></i> Sub of: <?= e($c['parent_name']) ?></small>
+                <?php endif; ?>
+              </td>
               <td><code><?= e($c['slug']) ?></code></td>
               <td><span class="badge text-bg-light"><?= (int)$c['product_count'] ?></span></td>
               <td><span class="badge status-<?= e($c['status']) ?>"><?= e($c['status']) ?></span></td>

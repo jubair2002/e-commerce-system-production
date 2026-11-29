@@ -53,6 +53,20 @@ function mail_config(): array
 }
 
 /**
+ * Build an absolute storefront URL for email links (never relative '/').
+ */
+function mail_absolute_url(string $path = ''): string
+{
+    $base = defined('SITE_URL') && SITE_URL ? rtrim((string)SITE_URL, '/') : '';
+    if ($base === '' || !preg_match('#^https?://#i', $base)) {
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = $_SERVER['HTTP_HOST'] ?? 'jinishpotro.store';
+        $base = $scheme . '://' . $host;
+    }
+    return $base . '/' . ltrim($path, '/');
+}
+
+/**
  * Send an email immediately using configured driver.
  *
  * @param array $msg ['to_email', 'to_name', 'subject', 'body_html', 'body_text']
@@ -67,7 +81,12 @@ function mail_send_now(array $msg): array
     $toName  = trim((string)($msg['to_name'] ?? ''));
     $subject = trim(str_replace(["\r", "\n"], '', (string)($msg['subject'] ?? '')));
     $html    = (string)($msg['body_html'] ?? '');
-    $text    = (string)($msg['body_text'] ?? strip_tags($html));
+    if (!empty($msg['body_text'])) {
+        $text = (string)$msg['body_text'];
+    } else {
+        $cleanForText = preg_replace('#<(style|script)\b[^>]*>.*?</\1>#is', '', $html);
+        $text = trim(preg_replace("/[ \t]+/", ' ', preg_replace("/\n{3,}/", "\n\n", html_entity_decode(strip_tags((string)$cleanForText), ENT_QUOTES, 'UTF-8'))));
+    }
 
     if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => "Invalid recipient email address: {$toEmail}", 'debug' => null];
@@ -120,12 +139,19 @@ function mail_send_now(array $msg): array
         }
 
         // Sender & Recipient
-        $fromEmail = filter_var($cfg['from_email'], FILTER_VALIDATE_EMAIL) ? $cfg['from_email'] : 'noreply@example.com';
+        $fromEmail = filter_var($cfg['from_email'], FILTER_VALIDATE_EMAIL) ? $cfg['from_email'] : 'noreply@jinishpotro.store';
         $fromName  = str_replace(["\r", "\n"], '', $cfg['from_name'] ?: APP_NAME);
         $mail->setFrom($fromEmail, $fromName);
+        $mail->Sender = $fromEmail;
+
+        $domainPart = substr(strrchr($fromEmail, '@') ?: '@jinishpotro.store', 1);
+        $mail->MessageID = '<' . bin2hex(random_bytes(16)) . '@' . $domainPart . '>';
+        $mail->addCustomHeader('X-Auto-Response-Suppress', 'OOF, AutoReply');
 
         if (!empty($cfg['reply_to']) && filter_var($cfg['reply_to'], FILTER_VALIDATE_EMAIL)) {
-            $mail->addReplyTo($cfg['reply_to']);
+            $mail->addReplyTo($cfg['reply_to'], $fromName);
+        } else {
+            $mail->addReplyTo($fromEmail, $fromName);
         }
 
         $mail->addAddress($toEmail, $toName);
@@ -519,11 +545,11 @@ hook_register('order.placed', function (array $data) {
         $items = $stmtItems->fetchAll();
 
         $itemsTableHtml = items_table($items);
-        $trackUrl = rtrim(BASE_URL, '/') . '/track.php?order_number=' . urlencode($order['order_number']) . '&phone=' . urlencode($order['customer_phone']);
-        $adminOrderUrl = rtrim(BASE_URL, '/') . '/admin/order_view.php?id=' . $order['id'];
+        $trackUrl = mail_absolute_url('storefront/track/index.php?order_number=' . urlencode($order['order_number']) . '&phone=' . urlencode($order['customer_phone']));
+        $adminOrderUrl = mail_absolute_url('admin/order_view.php?id=' . $order['id']);
 
         $accountOrderUrl = !empty($order['customer_id'])
-            ? rtrim(BASE_URL, '/') . '/account/order.php?o=' . urlencode($order['order_number'])
+            ? mail_absolute_url('account/order.php?o=' . urlencode($order['order_number']))
             : $trackUrl;
 
         $vars = [
@@ -591,7 +617,7 @@ hook_register('order.status_changed', function (array $data) {
         $order = $stmt->fetch();
         if (!$order || empty($order['customer_email'])) return;
 
-        $trackUrl = rtrim(BASE_URL, '/') . '/track.php?order_number=' . urlencode($order['order_number']) . '&phone=' . urlencode($order['customer_phone']);
+        $trackUrl = mail_absolute_url('storefront/track/index.php?order_number=' . urlencode($order['order_number']) . '&phone=' . urlencode($order['customer_phone']));
 
         $vars = [
             'order_number'    => $order['order_number'],

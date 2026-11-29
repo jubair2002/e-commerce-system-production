@@ -159,9 +159,9 @@ account_layout_start('profile', 'Edit Profile', $freshCustomer);
 
     <!-- Avatar Upload & Preview -->
     <div class="d-flex align-items-center gap-4 mb-4 pb-3 border-bottom">
-      <div class="avatar-circle" style="width: 72px; height: 72px; font-size: 26px;">
+      <div class="avatar-circle" style="width: 112px; height: 112px; font-size: 36px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; overflow: hidden; flex-shrink: 0;">
         <?php if ($avatarUrl): ?>
-          <img src="<?= e($avatarUrl) ?>" alt="<?= e($freshCustomer['name']) ?>">
+          <img src="<?= e($avatarUrl) ?>" alt="<?= e($freshCustomer['name']) ?>" style="width: 100%; height: 100%; object-fit: contain; border-radius: 12px;">
         <?php else: ?>
           <span><?= e($initials) ?></span>
         <?php endif; ?>
@@ -169,7 +169,7 @@ account_layout_start('profile', 'Edit Profile', $freshCustomer);
       <div>
         <label for="avatarInput" class="form-label small fw-semibold mb-1">Profile Photo</label>
         <input type="file" name="avatar" id="avatarInput" class="form-control form-control-sm <?= isset($errors['avatar']) ? 'is-invalid' : '' ?>" accept="image/jpeg,image/png,image/webp">
-        <div class="form-text" style="font-size: 0.75rem;">JPG, PNG, or WEBP &bull; Max 2 MB &bull; Square cropped automatically</div>
+        <div class="form-text" style="font-size: 0.75rem;">JPG, PNG, or WEBP &bull; Large photos are automatically compressed &amp; optimized</div>
         <?php if (isset($errors['avatar'])): ?>
           <div class="invalid-feedback"><?= e($errors['avatar']) ?></div>
         <?php endif; ?>
@@ -214,20 +214,6 @@ account_layout_start('profile', 'Edit Profile', $freshCustomer);
           <div class="invalid-feedback"><?= e($errors['phone']) ?></div>
         <?php endif; ?>
         <div class="form-text" style="font-size: 0.75rem;">Used for parcel delivery notifications.</div>
-      </div>
-    </div>
-
-    <!-- Email Address (Read-only with link to Security) -->
-    <div class="form-group mb-3">
-      <label class="form-label small fw-semibold">Email Address</label>
-      <div class="input-group">
-        <input type="email" class="form-control bg-light" value="<?= e($freshCustomer['email']) ?>" readonly>
-        <a href="<?= e(shop_url('account/security.php#email')) ?>" class="btn btn-outline-secondary btn-sm d-flex align-items-center">
-          Change Email
-        </a>
-      </div>
-      <div class="form-text" style="font-size: 0.75rem;">
-        Email changes require password verification in the Security tab.
       </div>
     </div>
 

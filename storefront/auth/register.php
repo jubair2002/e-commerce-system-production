@@ -24,6 +24,9 @@ $termsUrl = setting('customer_terms_url', '');
 
 $errors = [];
 $successMessage = null;
+$pendingOtpEmail = '';
+$otpExpiresIn = 300;
+$otpError = '';
 
 $form = [
     'name'             => '',
@@ -33,25 +36,57 @@ $form = [
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $registrationEnabled) {
-    $form['name']             = trim((string)($_POST['name'] ?? ''));
-    $form['email']            = trim((string)($_POST['email'] ?? ''));
-    $form['phone']            = trim((string)($_POST['phone'] ?? ''));
-    $form['marketing_opt_in'] = !empty($_POST['marketing_opt_in']) ? 1 : 0;
+    $postAction = (string)($_POST['action'] ?? 'register');
 
-    $res = customer_register($_POST);
-
-    if ($res['ok']) {
-        $successMessage = $res['message'];
-        if (!empty($res['status']) && $res['status'] === 'active') {
-            flash('success', $res['message']);
-            header('Location: ' . $targetUrl);
-            exit;
+    if ($postAction === 'verify_otp') {
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            $otpError = 'Invalid or expired form session. Please try again.';
+            $pendingOtpEmail = trim((string)($_POST['otp_email'] ?? ''));
+            $successMessage = 'Enter the 6-digit verification code sent to your email.';
+        } else {
+            $pendingOtpEmail = trim((string)($_POST['otp_email'] ?? ''));
+            $otpCode = trim((string)($_POST['otp_code'] ?? ''));
+            $vRes = customer_verify_otp($pendingOtpEmail, $otpCode);
+            if ($vRes['ok']) {
+                flash('success', $vRes['message']);
+                header('Location: ' . $targetUrl);
+                exit;
+            }
+            $otpError = $vRes['error'] ?? 'Invalid or expired verification code.';
+            $successMessage = 'Enter the 6-digit verification code sent to your email.';
+        }
+    } elseif ($postAction === 'resend_otp') {
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            $otpError = 'Invalid or expired form session.';
+        } else {
+            $pendingOtpEmail = trim((string)($_POST['otp_email'] ?? ''));
+            $rRes = customer_resend_verification($pendingOtpEmail);
+            $successMessage = $rRes['message'] ?? 'A new 6-digit verification code has been sent.';
+            $otpExpiresIn = (int)($rRes['expires_in'] ?? 300);
         }
     } else {
-        if (!empty($res['errors'])) {
-            $errors = $res['errors'];
-        } elseif (!empty($res['error'])) {
-            $errors['general'] = $res['error'];
+        $form['name']             = trim((string)($_POST['name'] ?? ''));
+        $form['email']            = trim((string)($_POST['email'] ?? ''));
+        $form['phone']            = trim((string)($_POST['phone'] ?? ''));
+        $form['marketing_opt_in'] = !empty($_POST['marketing_opt_in']) ? 1 : 0;
+
+        $res = customer_register($_POST);
+
+        if ($res['ok']) {
+            $successMessage = $res['message'];
+            $pendingOtpEmail = $res['email'] ?? $form['email'];
+            $otpExpiresIn = (int)($res['expires_in'] ?? 300);
+            if (!empty($res['status']) && $res['status'] === 'active') {
+                flash('success', $res['message']);
+                header('Location: ' . $targetUrl);
+                exit;
+            }
+        } else {
+            if (!empty($res['errors'])) {
+                $errors = $res['errors'];
+            } elseif (!empty($res['error'])) {
+                $errors['general'] = $res['error'];
+            }
         }
     }
 }
@@ -75,16 +110,65 @@ include __DIR__ . '/../../includes/partials/header.php';
           <a href="<?= e(route('home')) ?>" class="btn btn-outline-dark btn-sm">Return to Store</a>
         </div>
       <?php elseif ($successMessage): ?>
-        <div class="alert alert-success text-center mb-4">
-          <div class="fs-4 mb-2"><?= icon('mail') ?></div>
-          <h6 class="fw-bold mb-1">Check Your Email</h6>
-          <p class="small mb-0"><?= e($successMessage) ?></p>
+        <div class="alert alert-info text-center mb-3 small">
+          <div class="fw-bold mb-1">Verify Your Email with OTP</div>
+          <p class="mb-1"><?= e($successMessage) ?></p>
+          <div class="text-muted">Code sent to: <strong><?= e($pendingOtpEmail) ?></strong></div>
+          <div class="mt-2 fw-semibold text-primary">
+            Expires in: <span id="otpCountdown" data-seconds="<?= (int)$otpExpiresIn ?>">05:00</span>
+          </div>
         </div>
-        <div class="d-grid gap-2">
-          <a href="<?= e(route('login')) ?>" class="btn btn-primary">
-            Proceed to Sign In
-          </a>
-        </div>
+
+        <?php if (!empty($otpError)): ?>
+          <div class="alert alert-danger small py-2 mb-3 text-center"><?= e($otpError) ?></div>
+        <?php endif; ?>
+
+        <form method="post" action="<?= e(route('register')) ?>" class="auth-form mb-3">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="verify_otp">
+          <input type="hidden" name="otp_email" value="<?= e($pendingOtpEmail) ?>">
+          <input type="hidden" name="next" value="<?= e($next) ?>">
+
+          <div class="form-group mb-3">
+            <label for="otpCodeInput" class="form-label small fw-semibold">6-Digit Verification Code</label>
+            <input type="text" name="otp_code" id="otpCodeInput" class="form-control form-control-lg text-center fw-bold"
+                   maxlength="6" inputmode="numeric" pattern="\d{6}" placeholder="000000" required autofocus
+                   style="letter-spacing: 8px; font-size: 1.4rem;">
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100 fw-semibold">
+            Verify &amp; Activate Account
+          </button>
+        </form>
+
+        <form method="post" action="<?= e(route('register')) ?>" class="text-center">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="resend_otp">
+          <input type="hidden" name="otp_email" value="<?= e($pendingOtpEmail) ?>">
+          <button type="submit" class="btn btn-link btn-sm text-decoration-none" id="resendOtpBtn">
+            Didn't receive code? Resend OTP
+          </button>
+        </form>
+
+        <script>
+        (function() {
+          var el = document.getElementById('otpCountdown');
+          if (!el) return;
+          var sec = parseInt(el.dataset.seconds || '300', 10);
+          var timer = setInterval(function() {
+            sec--;
+            if (sec <= 0) {
+              clearInterval(timer);
+              el.textContent = 'Expired';
+              el.classList.add('text-danger');
+              return;
+            }
+            var m = String(Math.floor(sec / 60)).padStart(2, '0');
+            var s = String(sec % 60).padStart(2, '0');
+            el.textContent = m + ':' + s;
+          }, 1000);
+        })();
+        </script>
       <?php else: ?>
         <?php if (!empty($errors['general'])): ?>
           <div class="alert alert-danger small py-2 mb-3">

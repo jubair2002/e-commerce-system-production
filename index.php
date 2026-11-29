@@ -40,6 +40,17 @@ if ($showCategories) {
 
 $pdo = db();
 
+// Ensure homepage section assignment columns exist on products
+try {
+    $pCols = $pdo->query("SHOW COLUMNS FROM products")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('is_new_arrival', $pCols, true)) {
+        $pdo->exec("ALTER TABLE `products` ADD COLUMN `is_new_arrival` TINYINT(1) NOT NULL DEFAULT 1");
+    }
+    if (!in_array('is_best_seller', $pCols, true)) {
+        $pdo->exec("ALTER TABLE `products` ADD COLUMN `is_best_seller` TINYINT(1) NOT NULL DEFAULT 0");
+    }
+} catch (Throwable $e) {}
+
 // 1. Categories (cached 5 min for faster load)
 $categories = [];
 try {
@@ -70,7 +81,7 @@ if ($showNewArrivals) {
                 "SELECT {$productCols}, c.name AS category_name, c.slug AS category_slug
                  FROM products p
                  LEFT JOIN categories c ON c.id = p.category_id
-                 WHERE p.status = 'active'
+                 WHERE p.status = 'active' AND p.is_new_arrival = 1
                  ORDER BY p.created_at DESC, p.id DESC
                  LIMIT :lim"
             );
@@ -92,11 +103,11 @@ if ($showBestSellers) {
                 "SELECT {$productCols}, c.name AS category_name, c.slug AS category_slug,
                         COALESCE(SUM(pss.units), 0) AS total_units_sold
                  FROM products p
-                 JOIN product_sales_summary pss ON pss.product_id = p.id
+                 LEFT JOIN product_sales_summary pss ON pss.product_id = p.id
                  LEFT JOIN categories c ON c.id = p.category_id
-                 WHERE p.status = 'active'
+                 WHERE p.status = 'active' AND (p.is_best_seller = 1 OR pss.units > 0)
                  GROUP BY p.id
-                 ORDER BY total_units_sold DESC, p.created_at DESC
+                 ORDER BY p.is_best_seller DESC, total_units_sold DESC, p.created_at DESC
                  LIMIT 8"
             )->fetchAll() ?: [];
             if (!empty($rows)) products_attach_card_data($rows);
@@ -166,12 +177,19 @@ include __DIR__ . '/includes/partials/header.php';
 		<div class="slick1">
 			<?php if (!empty($heroBanners)): ?>
 				<?php foreach ($heroBanners as $idx => $b):
-					$bgImg    = !empty($b['image']) ? banner_image_url($b['image']) : '';
-					$bStyle   = $bgImg ? "background-image: url('" . htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') . "');" : "background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);";
-					$bTitle   = !empty($b['title']) ? $b['title'] : "Welcome to {$siteBrand}";
-					$bDesc    = !empty($b['subtitle']) ? $b['subtitle'] : setting('store_tagline', 'Curated collections crafted with intention.');
-					$bBtnText = !empty($b['button_text']) ? $b['button_text'] : 'Shop Now';
-					$bBtnUrl  = !empty($b['button_url']) ? $b['button_url'] : route('shop');
+					$bgImg      = !empty($b['image']) ? banner_image_url($b['image']) : '';
+					$mediaType  = $b['media_type'] ?? 'image';
+					$rawVid     = trim((string)($b['video_url'] ?? ''));
+					$vidUrl     = $rawVid !== '' ? (str_starts_with($rawVid, 'http') || str_starts_with($rawVid, '/') ? $rawVid : banner_image_url($rawVid)) : '';
+					$hasMedia   = ($mediaType === 'video' && $vidUrl !== '') || ($bgImg !== '');
+					$bTitle     = !empty($b['title']) ? $b['title'] : "Welcome to {$siteBrand}";
+					$bDesc      = !empty($b['subtitle']) ? $b['subtitle'] : setting('store_tagline', 'Curated collections crafted with intention.');
+					$bBtnText   = !empty($b['button_text']) ? $b['button_text'] : 'Shop Now';
+					$bBtnUrl    = !empty($b['button_url']) ? $b['button_url'] : route('shop');
+					$titleColor = !empty($b['title_color']) ? $b['title_color'] : ($hasMedia ? '#ffffff' : '#111827');
+					$subColor   = !empty($b['subtitle_color']) ? $b['subtitle_color'] : ($hasMedia ? '#e2e8f0' : '#64748b');
+					$btnBg      = !empty($b['button_bg_color']) ? $b['button_bg_color'] : '#111827';
+					$btnText    = !empty($b['button_text_color']) ? $b['button_text_color'] : '#ffffff';
 					$animations = [
 						['fadeInDown', 'fadeInUp', 'zoomIn'],
 						['rollIn', 'lightSpeedIn', 'slideInUp'],
@@ -179,25 +197,35 @@ include __DIR__ . '/includes/partials/header.php';
 					];
 					$anim = $animations[$idx % 3];
 				?>
-				<div class="item-slick1" style="<?= $bStyle ?>">
-					<div class="container h-full">
-						<div class="flex-col-l-m h-full p-t-70 p-b-30 respon5">
-							<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[0] ?>" data-delay="0">
-								<span class="stext-101 respon2" style="color: <?= $bgImg ? '#ffffff' : '#64748b' ?>; font-size: 14px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;">
-									<?= htmlspecialchars($bDesc, ENT_QUOTES, 'UTF-8') ?>
-								</span>
-							</div>
-								
-							<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[1] ?>" data-delay="800">
-								<h2 class="ltext-201 respon1" style="color: <?= $bgImg ? '#ffffff' : '#111827' ?>; font-size: 52px; font-weight: 800; letter-spacing: -1px; padding-top: 14px; padding-bottom: 32px; line-height: 1.15;">
-									<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>
-								</h2>
-							</div>
-								
-							<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[2] ?>" data-delay="1600">
-								<a href="<?= htmlspecialchars($bBtnUrl, ENT_QUOTES, 'UTF-8') ?>" class="hero-shop-btn flex-c-m stext-101 trans-04">
-									<?= htmlspecialchars($bBtnText, ENT_QUOTES, 'UTF-8') ?>
-								</a>
+				<div class="item-slick1 position-relative overflow-hidden" style="<?= $hasMedia ? 'height: auto; min-height: 360px; background: #0f172a;' : 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);' ?>">
+					<?php if ($mediaType === 'video' && $vidUrl !== ''): ?>
+						<video autoplay muted loop playsinline style="width: 100%; height: auto; max-height: 680px; display: block; object-fit: contain;">
+							<source src="<?= htmlspecialchars($vidUrl, ENT_QUOTES, 'UTF-8') ?>" type="<?= str_ends_with(strtolower($vidUrl), '.webm') ? 'video/webm' : 'video/mp4' ?>">
+						</video>
+					<?php elseif ($bgImg !== ''): ?>
+						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="width: 100%; height: auto; max-height: 680px; display: block; object-fit: contain;">
+					<?php endif; ?>
+
+					<div class="<?= $hasMedia ? 'position-absolute w-100 h-100 d-flex align-items-center' : 'container h-full' ?>" style="<?= $hasMedia ? 'top: 0; left: 0; background: linear-gradient(90deg, rgba(15,23,42,0.58) 0%, rgba(15,23,42,0.18) 65%, transparent 100%);' : '' ?>">
+						<div class="container h-full">
+							<div class="flex-col-l-m h-full p-t-40 p-b-30 respon5">
+								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[0] ?>" data-delay="0">
+									<span class="stext-101 respon2" style="color: <?= htmlspecialchars($subColor, ENT_QUOTES, 'UTF-8') ?>; font-size: 14px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;">
+										<?= htmlspecialchars($bDesc, ENT_QUOTES, 'UTF-8') ?>
+									</span>
+								</div>
+									
+								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[1] ?>" data-delay="800">
+									<h2 class="ltext-201 respon1" style="color: <?= htmlspecialchars($titleColor, ENT_QUOTES, 'UTF-8') ?>; font-size: 50px; font-weight: 800; letter-spacing: -1px; padding-top: 12px; padding-bottom: 26px; line-height: 1.15;">
+										<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>
+									</h2>
+								</div>
+									
+								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[2] ?>" data-delay="1600">
+									<a href="<?= htmlspecialchars($bBtnUrl, ENT_QUOTES, 'UTF-8') ?>" class="hero-shop-btn flex-c-m stext-101 trans-04" style="background-color: <?= htmlspecialchars($btnBg, ENT_QUOTES, 'UTF-8') ?>; border-color: <?= htmlspecialchars($btnBg, ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($btnText, ENT_QUOTES, 'UTF-8') ?>;">
+										<?= htmlspecialchars($bBtnText, ENT_QUOTES, 'UTF-8') ?>
+									</a>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -232,6 +260,17 @@ include __DIR__ . '/includes/partials/header.php';
 		</div>
 	</div>
 </section>
+
+<!-- Trust Highlights Strip -->
+<div class="bg-light border-bottom py-3">
+	<div class="container">
+		<div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-4 text-muted" style="font-size: 13px; font-weight: 500;">
+			<span><i class="fa fa-truck m-r-6 text-dark"></i> Countrywide Delivery</span>
+			<span><i class="fa fa-refresh m-r-6 text-dark"></i> Easy Exchange</span>
+			<span><i class="fa fa-money m-r-6 text-dark"></i> Cash on Delivery Available</span>
+		</div>
+	</div>
+</div>
 <?php endif; ?>
 
 <!-- =================== CATEGORY BANNER CARDS =================== -->
@@ -550,6 +589,52 @@ include __DIR__ . '/includes/partials/header.php';
 				</div>
 			</div>
 		<?php endif; ?>
+	</div>
+</section>
+<?php endif; ?>
+
+<!-- =================== FEATURED PRODUCTS SECTION =================== -->
+<?php if ($showFeatured && !empty($featured)): ?>
+<section class="bg0 p-t-20 p-b-80">
+	<div class="container">
+		<div class="d-flex justify-content-between align-items-end p-b-30">
+			<div>
+				<h3 class="ltext-103 cl5">Featured Products</h3>
+				<p class="stext-102 cl6 m-t-4">Handpicked essentials curated for you</p>
+			</div>
+			<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>" class="stext-101 cl2 hov-cl1 trans-04">
+				View All <i class="zmdi zmdi-arrow-right m-l-4"></i>
+			</a>
+		</div>
+		<div class="row">
+			<?php foreach ($featured as $p):
+				$productCardExtraClass = '';
+				include __DIR__ . '/includes/partials/product_card.php';
+			endforeach; ?>
+		</div>
+	</div>
+</section>
+<?php endif; ?>
+
+<!-- =================== BEST SELLERS SECTION =================== -->
+<?php if ($showBestSellers && !empty($bestSellers)): ?>
+<section class="bg0 p-t-20 p-b-80">
+	<div class="container">
+		<div class="d-flex justify-content-between align-items-end p-b-30">
+			<div>
+				<h3 class="ltext-103 cl5">Best Sellers</h3>
+				<p class="stext-102 cl6 m-t-4">Most popular picks loved by customers</p>
+			</div>
+			<a href="<?= htmlspecialchars(route('shop', ['sort' => 'best_selling']), ENT_QUOTES, 'UTF-8') ?>" class="stext-101 cl2 hov-cl1 trans-04">
+				View All <i class="zmdi zmdi-arrow-right m-l-4"></i>
+			</a>
+		</div>
+		<div class="row">
+			<?php foreach ($bestSellers as $p):
+				$productCardExtraClass = '';
+				include __DIR__ . '/includes/partials/product_card.php';
+			endforeach; ?>
+		</div>
 	</div>
 </section>
 <?php endif; ?>

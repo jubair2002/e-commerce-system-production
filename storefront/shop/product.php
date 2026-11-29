@@ -336,6 +336,15 @@ include __DIR__ . '/../../includes/partials/header.php';
 						<?php endif; ?>
 					</div>
 
+					<!-- Backorder / Pre-Order Advance Payment Notice -->
+					<div id="pdpOrderNotice" class="m-b-16" style="display: <?= ($isPreorder || $isBackorder) ? 'block' : 'none' ?>; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5; <?= $isPreorder ? 'background-color: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;' : ($isBackorder ? 'background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a;' : '') ?>">
+						<?php if ($isPreorder): ?>
+							<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Pre-Order Notice:</strong> Please send 500 taka in advance to confirm the order.
+						<?php elseif ($isBackorder): ?>
+							<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Backorder Notice:</strong> Please send the delivery charge in advance to confirm the order.
+						<?php endif; ?>
+					</div>
+
 					<?php if (!empty($product['short_description']) && trim((string)$product['short_description']) !== trim((string)$product['description'])): ?>
 						<p class="pdp-short-desc">
 							<?= htmlspecialchars($product['short_description'], ENT_QUOTES, 'UTF-8') ?>
@@ -867,6 +876,40 @@ document.addEventListener('DOMContentLoaded', function() {
 		return null;
 	}
 
+	function updateOrderNotice(state) {
+		var notice = document.getElementById('pdpOrderNotice');
+		if (!notice) return;
+		if (state === 'preorder') {
+			notice.style.display = 'block';
+			notice.style.backgroundColor = '#e0f2fe';
+			notice.style.color = '#0369a1';
+			notice.style.border = '1px solid #bae6fd';
+			notice.innerHTML = '<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Pre-Order Notice:</strong> Please send 500 taka in advance to confirm the order.';
+		} else if (state === 'backorder') {
+			notice.style.display = 'block';
+			notice.style.backgroundColor = '#fef3c7';
+			notice.style.color = '#92400e';
+			notice.style.border = '1px solid #fde68a';
+			notice.innerHTML = '<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Backorder Notice:</strong> Please send the delivery charge in advance to confirm the order.';
+		} else {
+			notice.style.display = 'none';
+			notice.innerHTML = '';
+		}
+	}
+
+	function scrollToVariantTopMobile() {
+		if (window.innerWidth > 991) return;
+		var target = document.getElementById('pdpMainImg') || document.querySelector('.pdp-gallery-wrap');
+		if (target) {
+			var rect = target.getBoundingClientRect();
+			var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+			window.scrollTo({
+				top: Math.max(0, rect.top + scrollTop - 75),
+				behavior: 'smooth'
+			});
+		}
+	}
+
 	if (variantsData && variantsData.length > 0) {
 		$('.option-select').on('change', function() {
 			var changedOptId = $(this).data('option-id');
@@ -945,6 +988,7 @@ document.addEventListener('DOMContentLoaded', function() {
 							stockBadge.style.borderColor = '#bae6fd';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-time-restore m-r-4"></i> Pre-Order';
 						}
+						updateOrderNotice('preorder');
 						if (addBtn) addBtn.disabled = false;
 						if (buyBtn) buyBtn.disabled = false;
 						if (qtyInput) qtyInput.removeAttribute('max');
@@ -956,6 +1000,7 @@ document.addEventListener('DOMContentLoaded', function() {
 							stockBadge.style.borderColor = '#a7f3d0';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-check-circle m-r-4"></i> In Stock: ' + vStock;
 						}
+						updateOrderNotice('none');
 						if (addBtn) addBtn.disabled = false;
 						if (buyBtn) buyBtn.disabled = false;
 						if (qtyInput) qtyInput.max = vStock;
@@ -967,6 +1012,7 @@ document.addEventListener('DOMContentLoaded', function() {
 							stockBadge.style.borderColor = '#fde68a';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-time m-r-4"></i> Out of Stock (Backorder Available)';
 						}
+						updateOrderNotice('backorder');
 						if (addBtn) addBtn.disabled = false;
 						if (buyBtn) buyBtn.disabled = false;
 						if (qtyInput) qtyInput.removeAttribute('max');
@@ -978,6 +1024,7 @@ document.addEventListener('DOMContentLoaded', function() {
 							stockBadge.style.borderColor = '#fecaca';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-alert-circle-o m-r-4"></i> Sold Out';
 						}
+						updateOrderNotice('none');
 						if (addBtn) addBtn.disabled = true;
 						if (buyBtn) buyBtn.disabled = true;
 					}
@@ -992,6 +1039,7 @@ document.addEventListener('DOMContentLoaded', function() {
 							stockBadge.style.borderColor = '#fde68a';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-time m-r-4"></i> Out of Stock (Backorder Available)';
 						}
+						updateOrderNotice('backorder');
 						if (addBtn) addBtn.disabled = false;
 						if (buyBtn) buyBtn.disabled = false;
 						if (qtyInput) qtyInput.removeAttribute('max');
@@ -1003,10 +1051,12 @@ document.addEventListener('DOMContentLoaded', function() {
 							stockBadge.style.borderColor = '#fecaca';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-alert-circle-o m-r-4"></i> Sold Out';
 						}
+						updateOrderNotice('none');
 						if (addBtn) addBtn.disabled = true;
 						if (buyBtn) buyBtn.disabled = true;
 					}
 				}
+				scrollToVariantTopMobile();
 			} else {
 				// One or more options unselected
 				if (vIdInput) vIdInput.value = '';
@@ -1030,24 +1080,28 @@ document.addEventListener('DOMContentLoaded', function() {
 							stockBadge.style.color = '#0369a1';
 							stockBadge.style.borderColor = '#bae6fd';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-time-restore m-r-4"></i> Pre-Order';
+							updateOrderNotice('preorder');
 						} else if (defaultStock > 0) {
 							stockBadge.className = 'pdp-stock-badge in-stock';
 							stockBadge.style.backgroundColor = '#ecfdf5';
 							stockBadge.style.color = '#065f46';
 							stockBadge.style.borderColor = '#a7f3d0';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-check-circle m-r-4"></i> In Stock: ' + defaultStock;
+							updateOrderNotice('none');
 						} else if (allowBackorder) {
 							stockBadge.className = 'pdp-stock-badge backorder';
 							stockBadge.style.backgroundColor = '#fef3c7';
 							stockBadge.style.color = '#92400e';
 							stockBadge.style.borderColor = '#fde68a';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-time m-r-4"></i> Backorder Available';
+							updateOrderNotice('backorder');
 						} else {
 							stockBadge.className = 'pdp-stock-badge out-of-stock';
 							stockBadge.style.backgroundColor = '#fee2e2';
 							stockBadge.style.color = '#991b1b';
 							stockBadge.style.borderColor = '#fecaca';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-alert-circle-o m-r-4"></i> Sold Out';
+							updateOrderNotice('none');
 						}
 					} else {
 						stockBadge.className = 'pdp-stock-badge out-of-stock';
@@ -1055,6 +1109,7 @@ document.addEventListener('DOMContentLoaded', function() {
 						stockBadge.style.color = '#64748b';
 						stockBadge.style.borderColor = '#cbd5e1';
 						stockBadge.innerHTML = '<i class="zmdi zmdi-help-outline m-r-4"></i> Select Options';
+						updateOrderNotice('none');
 					}
 				}
 				if (addBtn) addBtn.disabled = false;

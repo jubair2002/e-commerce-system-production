@@ -213,7 +213,7 @@ account_layout_start('addresses', 'Delivery Addresses', $customer);
     <p class="text-muted small mb-0">Manage your shipping destinations for faster checkout (up to 10 saved addresses).</p>
   </div>
   <?php if (count($addresses) < 10 && !$editAddress): ?>
-    <button type="button" class="btn btn-editorial-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#addressFormCollapse" aria-expanded="<?= !empty($errors) ? 'true' : 'false' ?>">
+    <button type="button" class="btn btn-editorial-primary btn-sm" data-toggle="collapse" data-target="#addressFormCollapse" aria-expanded="<?= !empty($errors) ? 'true' : 'false' ?>">
       + Add New Address
     </button>
   <?php endif; ?>
@@ -227,7 +227,7 @@ account_layout_start('addresses', 'Delivery Addresses', $customer);
       <?php if ($editAddress): ?>
         <a href="<?= e(shop_url('account/addresses.php')) ?>" class="btn btn-editorial-secondary btn-sm">Cancel Edit</a>
       <?php else: ?>
-        <button type="button" class="btn-close" data-bs-toggle="collapse" data-bs-target="#addressFormCollapse" aria-label="Close form"></button>
+        <button type="button" class="close" data-toggle="collapse" data-target="#addressFormCollapse" aria-label="Close form"><span aria-hidden="true">&times;</span></button>
       <?php endif; ?>
     </div>
 
@@ -375,7 +375,7 @@ account_layout_start('addresses', 'Delivery Addresses', $customer);
               <?php endif; ?>
             </div>
             <div class="dropdown">
-              <button class="btn btn-sm btn-light border-0 py-0 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <button class="btn btn-sm btn-light border-0 py-0 px-2" type="button" data-toggle="dropdown" aria-expanded="false">
                 &vellip;
               </button>
               <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.85rem;">

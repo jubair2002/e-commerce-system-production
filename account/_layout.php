@@ -60,9 +60,9 @@ function account_layout_start(string $activeTab, string $title, ?array $customer
           <div class="col-lg-3 d-none d-lg-block">
             <div class="account-sidebar-card">
               <div class="account-user-badge">
-                <div class="avatar-circle">
+                <div class="avatar-circle" style="width: 60px; height: 60px; background: #f8fafc; border: 1px solid #e2e8f0; overflow: hidden; flex-shrink: 0;">
                   <?php if ($avatarUrl): ?>
-                    <img src="<?= e($avatarUrl) ?>" alt="<?= e($name) ?>">
+                    <img src="<?= e($avatarUrl) ?>" alt="<?= e($name) ?>" style="width: 100%; height: 100%; object-fit: contain;">
                   <?php else: ?>
                     <span><?= e($initials) ?></span>
                   <?php endif; ?>

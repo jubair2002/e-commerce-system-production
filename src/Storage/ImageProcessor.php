@@ -97,16 +97,20 @@ class ImageProcessor
         $origW = imagesx($srcImg);
         $origH = imagesy($srcImg);
 
-        // Center square crop
-        $minSide = min($origW, $origH);
-        $srcX = (int)(($origW - $minSide) / 2);
-        $srcY = (int)(($origH - $minSide) / 2);
+        // Fit full image inside target square without zooming/cropping
+        $scale = min($targetSize / max(1, $origW), $targetSize / max(1, $origH));
+        $drawW = max(1, (int)round($origW * $scale));
+        $drawH = max(1, (int)round($origH * $scale));
+        $destX = (int)floor(($targetSize - $drawW) / 2);
+        $destY = (int)floor(($targetSize - $drawH) / 2);
 
         $destImg = imagecreatetruecolor($targetSize, $targetSize);
         imagealphablending($destImg, false);
         imagesavealpha($destImg, true);
+        $transparent = imagecolorallocatealpha($destImg, 255, 255, 255, 127);
+        imagefilledrectangle($destImg, 0, 0, $targetSize, $targetSize, $transparent);
 
-        imagecopyresampled($destImg, $srcImg, 0, 0, $srcX, $srcY, $targetSize, $targetSize, $minSide, $minSide);
+        imagecopyresampled($destImg, $srcImg, $destX, $destY, 0, 0, $drawW, $drawH, $origW, $origH);
 
         $tempFile = tempnam(sys_get_temp_dir(), 'avatar_') . '.webp';
         $saved = imagewebp($destImg, $tempFile, $quality);

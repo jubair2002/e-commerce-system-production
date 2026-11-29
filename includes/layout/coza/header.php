@@ -1,5 +1,6 @@
 <?php
 $categories = shop_active_categories();
+$categoryTree = function_exists('shop_category_tree') ? shop_category_tree() : [];
 $cartCnt = cart_count();
 $wishlistCnt = function_exists('wishlist_count') ? wishlist_count() : 0;
 $headerCustomer = function_exists('customer_current') ? customer_current() : null;
@@ -31,9 +32,12 @@ $announcementEnabled = (int)setting('announcement_bar_enabled', '0') === 1 && $a
 							<a href="<?= htmlspecialchars(route('account'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m trans-04 p-lr-25">
 								<i class="fa fa-user m-r-6"></i> <?= htmlspecialchars($headerCustomer['name'], ENT_QUOTES, 'UTF-8') ?>
 							</a>
-							<a href="<?= htmlspecialchars(route('logout'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m trans-04 p-lr-25 text-danger">
-								Sign Out
-							</a>
+							<form method="post" action="<?= htmlspecialchars(route('logout'), ENT_QUOTES, 'UTF-8') ?>" class="d-inline-flex m-0 p-0 h-full">
+								<?= csrf_field() ?>
+								<button type="submit" class="flex-c-m trans-04 p-lr-25 text-danger border-0 bg-transparent" style="cursor:pointer; font-size:inherit; font-family:inherit;">
+									Sign Out
+								</button>
+							</form>
 						<?php else: ?>
 							<a href="<?= htmlspecialchars(route('login'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m trans-04 p-lr-25 <?= route_is('login') ? 'active' : '' ?>">
 								Sign In
@@ -66,20 +70,35 @@ $announcementEnabled = (int)setting('announcement_bar_enabled', '0') === 1 && $a
 							</li>
 
 							<li class="<?= route_is('shop') ? 'active-menu' : '' ?>">
-								<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">Shop<?php if (!empty($categories)): ?> <i class="fa fa-angle-down m-l-4" style="font-size: 11px; opacity: 0.7;"></i><?php endif; ?></a>
-								<?php if (!empty($categories)): ?>
-									<ul class="sub-menu">
-										<li><a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">All Categories</a></li>
-										<?php foreach ($categories as $cat): ?>
+								<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">Shop</a>
+							</li>
+
+							<?php foreach ($categoryTree as $topCat): 
+								$hasChildren = !empty($topCat['children']);
+								$isCatActive = (route_is('category') && ($_GET['slug'] ?? '') === $topCat['slug']);
+							?>
+								<li class="<?= $isCatActive ? 'active-menu' : '' ?>">
+									<a href="<?= htmlspecialchars(route('category', ['slug' => $topCat['slug']]), ENT_QUOTES, 'UTF-8') ?>">
+										<?= htmlspecialchars($topCat['name'], ENT_QUOTES, 'UTF-8') ?><?php if ($hasChildren): ?> <i class="fa fa-angle-down m-l-4" style="font-size: 11px; opacity: 0.7;"></i><?php endif; ?>
+									</a>
+									<?php if ($hasChildren): ?>
+										<ul class="sub-menu">
 											<li>
-												<a href="<?= htmlspecialchars(route('category', ['slug' => $cat['slug']]), ENT_QUOTES, 'UTF-8') ?>">
-													<?= htmlspecialchars($cat['name'], ENT_QUOTES, 'UTF-8') ?>
+												<a href="<?= htmlspecialchars(route('category', ['slug' => $topCat['slug']]), ENT_QUOTES, 'UTF-8') ?>">
+													All <?= htmlspecialchars($topCat['name'], ENT_QUOTES, 'UTF-8') ?>
 												</a>
 											</li>
-										<?php endforeach; ?>
-									</ul>
-								<?php endif; ?>
-							</li>
+											<?php foreach ($topCat['children'] as $subCat): ?>
+												<li>
+													<a href="<?= htmlspecialchars(route('category', ['slug' => $subCat['slug']]), ENT_QUOTES, 'UTF-8') ?>">
+														<?= htmlspecialchars($subCat['name'], ENT_QUOTES, 'UTF-8') ?>
+													</a>
+												</li>
+											<?php endforeach; ?>
+										</ul>
+									<?php endif; ?>
+								</li>
+							<?php endforeach; ?>
 						</ul>
 					</div>	
 
@@ -174,9 +193,12 @@ $announcementEnabled = (int)setting('announcement_bar_enabled', '0') === 1 && $a
 							<a href="<?= htmlspecialchars(route('account'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m p-lr-10 trans-04">
 								My Account
 							</a>
-							<a href="<?= htmlspecialchars(route('logout'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m p-lr-10 trans-04 text-danger">
-								Sign Out
-							</a>
+							<form method="post" action="<?= htmlspecialchars(route('logout'), ENT_QUOTES, 'UTF-8') ?>" class="d-inline-flex m-0 p-0">
+								<?= csrf_field() ?>
+								<button type="submit" class="flex-c-m p-lr-10 trans-04 text-danger border-0 bg-transparent" style="cursor:pointer; font-size:inherit; font-family:inherit;">
+									Sign Out
+								</button>
+							</form>
 						<?php else: ?>
 							<a href="<?= htmlspecialchars(route('login'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m p-lr-10 trans-04 <?= route_is('login') ? 'active' : '' ?>">
 								Sign In
@@ -211,10 +233,6 @@ $announcementEnabled = (int)setting('announcement_bar_enabled', '0') === 1 && $a
 							<i class="fa fa-angle-right" aria-hidden="true"></i>
 						</span>
 					<?php endif; ?>
-				</li>
-
-				<li class="<?= route_is('track') ? 'active-menu' : '' ?>">
-					<a href="<?= htmlspecialchars(route('track'), ENT_QUOTES, 'UTF-8') ?>">Track Order</a>
 				</li>
 			</ul>
 		</div>

@@ -6,7 +6,14 @@ $id        = (int)($_GET['id'] ?? 0);
 $pageTitle = $id ? 'Edit category' : 'Add category';
 $errors    = [];
 
-$cat = ['id' => 0, 'name' => '', 'slug' => '', 'description' => '', 'status' => 'active'];
+// Ensure parent_id column exists for subcategory support
+try {
+    if (!db()->query("SHOW COLUMNS FROM categories LIKE 'parent_id'")->fetch()) {
+        db()->exec("ALTER TABLE `categories` ADD COLUMN `parent_id` INT NULL DEFAULT NULL AFTER `id`, ADD INDEX `idx_categories_parent` (`parent_id`)");
+    }
+} catch (Throwable $e) {}
+
+$cat = ['id' => 0, 'parent_id' => null, 'name' => '', 'slug' => '', 'description' => '', 'status' => 'active'];
 if ($id) {
     $stmt = db()->prepare('SELECT * FROM categories WHERE id = :id');
     $stmt->execute([':id' => $id]);
@@ -16,6 +23,10 @@ if ($id) {
     }
 }
 
+$parentOptions = db()->prepare('SELECT id, name FROM categories WHERE id != :id AND (parent_id IS NULL OR parent_id = 0) ORDER BY name ASC');
+$parentOptions->execute([':id' => $id]);
+$parentCategories = $parentOptions->fetchAll();
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
 
@@ -23,6 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $slug        = trim($_POST['slug']        ?? '');
     $description = trim($_POST['description'] ?? '');
     $status      = $_POST['status'] ?? 'active';
+    $parentId    = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
+    if ($parentId === $id) $parentId = null;
 
     if ($name === '') $errors[] = 'Name is required.';
     if (!in_array($status, ['active', 'inactive'], true)) $status = 'active';
@@ -33,19 +46,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($id) {
             db()->prepare(
-                'UPDATE categories SET name=:n, slug=:s, description=:d, status=:st WHERE id=:id'
+                'UPDATE categories SET parent_id=:pid, name=:n, slug=:s, description=:d, status=:st WHERE id=:id'
             )->execute([
-                ':n' => $name, ':s' => $slug, ':d' => $description,
+                ':pid' => $parentId, ':n' => $name, ':s' => $slug, ':d' => $description,
                 ':st' => $status, ':id' => $id,
             ]);
             log_activity('category.update', 'Updated category ' . $name);
             flash('success', 'Category updated.');
         } else {
             db()->prepare(
-                'INSERT INTO categories (name, slug, description, status)
-                 VALUES (:n, :s, :d, :st)'
+                'INSERT INTO categories (parent_id, name, slug, description, status)
+                 VALUES (:pid, :n, :s, :d, :st)'
             )->execute([
-                ':n' => $name, ':s' => $slug, ':d' => $description, ':st' => $status,
+                ':pid' => $parentId, ':n' => $name, ':s' => $slug, ':d' => $description, ':st' => $status,
             ]);
             log_activity('category.create', 'Created category ' . $name);
             flash('success', 'Category created.');
@@ -59,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         admin_redirect('categories.php');
     }
 
-    $cat = array_merge($cat, compact('name', 'slug', 'description', 'status'));
+    $cat = array_merge($cat, ['name' => $name, 'slug' => $slug, 'description' => $description, 'status' => $status, 'parent_id' => $parentId]);
 }
 
 include __DIR__ . '/includes/header.php';
@@ -88,6 +101,17 @@ include __DIR__ . '/includes/header.php';
               <label class="form-label">Slug <small class="text-muted">(auto if blank)</small></label>
               <input type="text" name="slug" class="form-control"
                      value="<?= e($cat['slug']) ?>" placeholder="auto-generated">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Parent Category <small class="text-muted">(leave empty for top-level)</small></label>
+              <select name="parent_id" class="form-select">
+                <option value="">— None (Top-level Category) —</option>
+                <?php foreach ($parentCategories as $pc): ?>
+                  <option value="<?= (int)$pc['id'] ?>" <?= ((int)($cat['parent_id'] ?? 0) === (int)$pc['id']) ? 'selected' : '' ?>>
+                    <?= e($pc['name']) ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
             </div>
             <div class="col-md-6">
               <label class="form-label">Status</label>

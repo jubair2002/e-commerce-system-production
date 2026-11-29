@@ -12,6 +12,7 @@ $product = [
     'short_description' => '', 'description' => '',
     'price' => '0.00', 'sale_price' => '', 'stock' => '0',
     'image' => null, 'status' => 'active', 'featured' => 0, 'is_preorder' => 0,
+    'is_new_arrival' => 1, 'is_best_seller' => 0,
     'track_inventory' => 1, 'allow_backorder' => 0, 'low_stock_threshold' => 5,
     'show_stock_count' => 1, 'weight_g' => '', 'brand' => '', 'tags' => '',
     'meta_title' => '', 'meta_description' => '', 'meta_keywords' => '', 'updated_at' => '',
@@ -138,6 +139,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $status            = in_array($_POST['status'] ?? '', ['active', 'inactive', 'draft'], true) ? $_POST['status'] : 'active';
     $featured          = isset($_POST['featured']) ? 1 : 0;
     $isPreorder        = isset($_POST['is_preorder']) ? 1 : 0;
+    $isNewArrival      = isset($_POST['is_new_arrival']) ? 1 : 0;
+    $isBestSeller      = isset($_POST['is_best_seller']) ? 1 : 0;
 
     $trackInventory    = isset($_POST['track_inventory']) ? 1 : 0;
     $allowBackorder    = isset($_POST['allow_backorder']) ? 1 : 0;
@@ -348,34 +351,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':mk'    => $metaKeywords !== '' ? $metaKeywords : null,
             ];
 
-            // Ensure is_preorder column exists on the products table (self-healing for legacy databases)
-            static $hasPreorder = null;
-            if ($hasPreorder === null) {
+            // Ensure is_preorder, is_new_arrival, is_best_seller columns exist on the products table
+            static $hasSectionCols = null;
+            if ($hasSectionCols === null) {
                 try {
-                    $chk = $pdo->query("SHOW COLUMNS FROM products LIKE 'is_preorder'")->fetch();
-                    if (!$chk) {
+                    $pCols = $pdo->query("SHOW COLUMNS FROM products")->fetchAll(PDO::FETCH_COLUMN);
+                    if (!in_array('is_preorder', $pCols, true)) {
                         $pdo->exec("ALTER TABLE `products` ADD COLUMN `is_preorder` TINYINT(1) NOT NULL DEFAULT 0 AFTER `featured`");
-                        $hasPreorder = true;
-                    } else {
-                        $hasPreorder = true;
                     }
+                    if (!in_array('is_new_arrival', $pCols, true)) {
+                        $pdo->exec("ALTER TABLE `products` ADD COLUMN `is_new_arrival` TINYINT(1) NOT NULL DEFAULT 1 AFTER `is_preorder`");
+                    }
+                    if (!in_array('is_best_seller', $pCols, true)) {
+                        $pdo->exec("ALTER TABLE `products` ADD COLUMN `is_best_seller` TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_new_arrival`");
+                    }
+                    $hasSectionCols = true;
                 } catch (Throwable $e) {
-                    try {
-                        $chk2 = $pdo->query("SHOW COLUMNS FROM products LIKE 'is_preorder'")->fetch();
-                        $hasPreorder = (bool)$chk2;
-                    } catch (Throwable) {
-                        $hasPreorder = false;
-                    }
+                    $hasSectionCols = false;
                 }
             }
 
-            if (!$hasPreorder) {
+            if ($hasSectionCols) {
+                $productData[':preorder']    = $isPreorder;
+                $productData[':new_arrival'] = $isNewArrival;
+                $productData[':best_seller'] = $isBestSeller;
+            } else {
                 unset($productData[':preorder']);
             }
 
-            $preorderSet = $hasPreorder ? ", is_preorder = :preorder" : "";
-            $preorderCol = $hasPreorder ? ", is_preorder" : "";
-            $preorderVal = $hasPreorder ? ", :preorder" : "";
+            $preorderSet = $hasSectionCols ? ", is_preorder = :preorder, is_new_arrival = :new_arrival, is_best_seller = :best_seller" : "";
+            $preorderCol = $hasSectionCols ? ", is_preorder, is_new_arrival, is_best_seller" : "";
+            $preorderVal = $hasSectionCols ? ", :preorder, :new_arrival, :best_seller" : "";
 
             $oldStock = 0;
             if ($id) {
@@ -1118,13 +1124,30 @@ include __DIR__ . '/includes/header.php';
               </option>
             <?php endforeach; ?>
           </select>
+          <hr class="my-2">
+          <div class="small fw-semibold text-muted mb-2">Homepage Sections</div>
           <div class="form-check">
+            <input type="checkbox" name="is_new_arrival" id="is_new_arrival" class="form-check-input" value="1"
+                   <?= ((int)($product['is_new_arrival'] ?? 1) === 1) ? 'checked' : '' ?>>
+            <label for="is_new_arrival" class="form-check-label">
+              <i class="bi bi-sparkles text-info"></i> New Arrivals
+            </label>
+          </div>
+          <div class="form-check mt-2">
             <input type="checkbox" name="featured" id="featured" class="form-check-input" value="1"
                    <?= ((int)($product['featured'] ?? 0) === 1) ? 'checked' : '' ?>>
             <label for="featured" class="form-check-label">
-              <i class="bi bi-star-fill text-warning"></i> Featured product
+              <i class="bi bi-star-fill text-warning"></i> Featured Products
             </label>
           </div>
+          <div class="form-check mt-2">
+            <input type="checkbox" name="is_best_seller" id="is_best_seller" class="form-check-input" value="1"
+                   <?= ((int)($product['is_best_seller'] ?? 0) === 1) ? 'checked' : '' ?>>
+            <label for="is_best_seller" class="form-check-label">
+              <i class="bi bi-fire text-danger"></i> Best Sellers
+            </label>
+          </div>
+          <hr class="my-2">
           <div class="form-check mt-2">
             <input type="checkbox" name="is_preorder" id="is_preorder" class="form-check-input" value="1"
                    <?= ((int)($product['is_preorder'] ?? 0) === 1) ? 'checked' : '' ?>>

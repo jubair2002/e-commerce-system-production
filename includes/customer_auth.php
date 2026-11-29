@@ -8,9 +8,39 @@
 require_once __DIR__ . '/shop_bootstrap.php';
 require_once __DIR__ . '/mailer.php';
 
+/** Ensure customers.session_version exists for real-time multi-device session eviction. */
+function customer_ensure_session_version_column(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        if (!db()->query("SHOW COLUMNS FROM customers LIKE 'session_version'")->fetch()) {
+            db()->exec("ALTER TABLE `customers` ADD COLUMN `session_version` INT NOT NULL DEFAULT 1");
+        }
+    } catch (Throwable $e) {}
+}
+
+/** Increment customer session_version to invalidate other active sessions. */
+function customer_bump_session_version(int $customerId, bool $keepCurrentSession = true): void
+{
+    try {
+        customer_ensure_session_version_column();
+        db()->prepare("UPDATE customers SET session_version = session_version + 1 WHERE id = :id")
+            ->execute([':id' => $customerId]);
+        if ($keepCurrentSession && isset($_SESSION['customer']['id']) && (int)$_SESSION['customer']['id'] === $customerId) {
+            $stmt = db()->prepare("SELECT session_version FROM customers WHERE id = :id LIMIT 1");
+            $stmt->execute([':id' => $customerId]);
+            $newVer = (int)($stmt->fetchColumn() ?: 1);
+            $_SESSION['customer']['session_version'] = $newVer;
+        }
+    } catch (Throwable $e) {}
+}
+
 /**
- * Return current logged-in customer data, re-validating at most every 60 seconds.
- * Automatically checks idle timeout and password stamp changes.
+ * Return current logged-in customer data, re-validating at most every 60 seconds
+ * (or immediately on /account/ pages for session eviction).
+ * Automatically checks idle timeout, session eviction, and password stamp changes.
  */
 function customer_current(): ?array
 {
@@ -35,12 +65,14 @@ function customer_current(): ?array
     }
     $_SESSION['customer']['_last_activity'] = $now;
 
-    // 2. Re-validate against database at most every 60 seconds
+    // 2. Re-validate against database (every request in /account/ or every 15s elsewhere)
     $lastValidated = (int)($c['_last_validated'] ?? 0);
-    if (($now - $lastValidated) > 60) {
+    $isAccountArea = str_contains($_SERVER['REQUEST_URI'] ?? '', '/account');
+    if ($isAccountArea || ($now - $lastValidated) > 15) {
         try {
+            customer_ensure_session_version_column();
             $stmt = db()->prepare(
-                "SELECT id, name, email, phone, status, email_verified_at, password_hash, deleted_at
+                "SELECT id, name, email, phone, status, email_verified_at, password_hash, deleted_at, session_version
                  FROM customers WHERE id = :id LIMIT 1"
             );
             $stmt->execute([':id' => (int)$c['id']]);
@@ -58,6 +90,13 @@ function customer_current(): ?array
                 return null;
             }
 
+            // Check if this session was evicted from Security -> Signed-in Devices
+            $dbVer = (int)($row['session_version'] ?? 1);
+            if (isset($c['session_version']) && (int)$c['session_version'] !== $dbVer) {
+                customer_logout();
+                return null;
+            }
+
             // Update session cache with fresh fields
             $_SESSION['customer']['name'] = $row['name'];
             $_SESSION['customer']['email'] = $row['email'];
@@ -65,6 +104,7 @@ function customer_current(): ?array
             $_SESSION['customer']['status'] = $row['status'];
             $_SESSION['customer']['verified'] = !empty($row['email_verified_at']);
             $_SESSION['customer']['pwd_stamp'] = $currentStamp;
+            $_SESSION['customer']['session_version'] = $dbVer;
             $_SESSION['customer']['_last_validated'] = $now;
         } catch (Throwable $e) {
             // Keep existing session on transient DB error
@@ -202,21 +242,42 @@ function customer_register(array $in): array
     auth_attempt_log('register', $email, $ip, true);
 
     if ($requireVerify) {
-        $ttlHours = (int)setting('customer_verify_token_hours', '48');
-        $token = token_issue($customerId, 'verify_email', $ttlHours * 3600);
-        $verifyUrl = shop_url('verify_email.php?t=' . urlencode($token));
+        $otpTtl = 300; // 5 minutes short-lived OTP
+        token_revoke_all($customerId, 'verify_otp');
+        $otpCode = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $otpHash = hash('sha256', $otpCode);
+        $otpExp  = date('Y-m-d H:i:s', time() + $otpTtl);
+        $pdo->prepare(
+            "INSERT INTO customer_tokens (customer_id, type, token_hash, payload, expires_at, created_at)
+             VALUES (:cid, 'verify_otp', :th, :pl, :exp, NOW())"
+        )->execute([
+            ':cid' => $customerId,
+            ':th'  => $otpHash,
+            ':pl'  => $email,
+            ':exp' => $otpExp,
+        ]);
 
-        mail_queue_template('customer_verify_email', $email, $name, [
-            'customer_name' => $name,
-            'verify_url'    => $verifyUrl,
-            'expires_in'    => $ttlHours . ' hours',
+        $siteName = setting('site_name', 'Jinishpotro');
+        $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $otpHtml = "<p>Hi {$safeName},</p>"
+            . "<p>Your verification code for <strong>{$siteName}</strong> is:</p>"
+            . "<div style=\"margin:20px 0;padding:16px 24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;text-align:center;\">"
+            . "<span style=\"font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;font-family:monospace;\">{$otpCode}</span>"
+            . "</div>"
+            . "<p style=\"color:#64748b;font-size:13px;\">This code will expire in <strong>5 minutes</strong>. If you did not request this, you can safely ignore this email.</p>";
+
+        mail_queue($email, $name, "Your {$siteName} Verification Code: {$otpCode}", $otpHtml, [
+            'body_text' => "Hi {$name},\n\nYour verification code for {$siteName} is: {$otpCode}\n\nThis code will expire in 5 minutes.",
         ]);
 
         return [
             'ok'            => true,
+            'pending_otp'   => true,
+            'email'         => $email,
+            'expires_in'    => $otpTtl,
             'customer_id'   => $customerId,
             'status'        => 'pending',
-            'message'       => 'Registration successful! Please check your email to activate your account.',
+            'message'       => 'We sent a 6-digit verification code to your email. Please enter it below within 5 minutes.',
         ];
     } else {
         // Direct activation
@@ -390,6 +451,18 @@ function customer_session_start(array $data): void
     }
     session_regenerate_id(true);
 
+    $sessVer = (int)($data['session_version'] ?? 0);
+    if ($sessVer <= 0 && !empty($data['id'])) {
+        try {
+            customer_ensure_session_version_column();
+            $stVer = db()->prepare("SELECT session_version FROM customers WHERE id = :id LIMIT 1");
+            $stVer->execute([':id' => (int)$data['id']]);
+            $sessVer = (int)($stVer->fetchColumn() ?: 1);
+        } catch (Throwable $e) {
+            $sessVer = 1;
+        }
+    }
+
     $_SESSION['customer'] = [
         'id'              => (int)$data['id'],
         'name'            => $data['name'],
@@ -398,6 +471,7 @@ function customer_session_start(array $data): void
         'status'          => $data['status'] ?? 'active',
         'verified'        => !empty($data['verified']),
         'pwd_stamp'       => md5($data['password_hash'] ?? ''),
+        'session_version' => $sessVer ?: 1,
         '_last_validated' => time(),
         '_last_activity'  => time(),
     ];
@@ -1112,7 +1186,72 @@ function customer_verify_email(string $rawToken): array
 }
 
 /**
- * Resend email verification link (Prompt 12).
+ * Verify a 6-digit registration OTP code (5-minute TTL).
+ */
+function customer_verify_otp(string $email, string $otp): array
+{
+    $email = strtolower(trim($email));
+    $otp   = preg_replace('/\D/', '', $otp);
+    $ip    = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($otp) !== 6) {
+        return ['ok' => false, 'error' => 'Please enter a valid email and 6-digit verification code.'];
+    }
+
+    if (auth_rate_limited('verify_otp', $email, $ip)) {
+        return ['ok' => false, 'error' => 'Too many invalid attempts. Please wait a few minutes and request a new code.'];
+    }
+
+    $pdo = db();
+    $stmtC = $pdo->prepare("SELECT * FROM customers WHERE email = :e AND deleted_at IS NULL LIMIT 1");
+    $stmtC->execute([':e' => $email]);
+    $customer = $stmtC->fetch();
+
+    if (!$customer) {
+        auth_attempt_log('verify_otp', $email, $ip, false);
+        return ['ok' => false, 'error' => 'Invalid or expired verification code.'];
+    }
+
+    $otpHash = hash('sha256', $otp);
+    $stmtT = $pdo->prepare(
+        "SELECT id FROM customer_tokens
+         WHERE customer_id = :cid AND type = 'verify_otp' AND token_hash = :th
+           AND used_at IS NULL AND expires_at > NOW()
+         ORDER BY id DESC LIMIT 1"
+    );
+    $stmtT->execute([':cid' => (int)$customer['id'], ':th' => $otpHash]);
+    $tokenId = $stmtT->fetchColumn();
+
+    if (!$tokenId) {
+        auth_attempt_log('verify_otp', $email, $ip, false);
+        return ['ok' => false, 'error' => 'Invalid or expired verification code. Please request a new code.'];
+    }
+
+    $pdo->prepare("UPDATE customer_tokens SET used_at = NOW() WHERE id = :id")->execute([':id' => (int)$tokenId]);
+    auth_attempt_log('verify_otp', $email, $ip, true);
+
+    $pdo->prepare(
+        "UPDATE customers
+         SET email_verified_at = IF(email_verified_at IS NULL, NOW(), email_verified_at),
+             status = 'active',
+             updated_at = NOW()
+         WHERE id = :id"
+    )->execute([':id' => (int)$customer['id']]);
+
+    $claimedCount = customer_claim_guest_orders((int)$customer['id'], $email);
+    $customer['status'] = 'active';
+    $customer['verified'] = true;
+    customer_session_start($customer);
+
+    return [
+        'ok'      => true,
+        'claimed' => $claimedCount,
+        'message' => 'Your email has been verified and your account is now active!',
+    ];
+}
+
+/**
+ * Resend email verification OTP (5-minute TTL).
  * Anti-enumeration: returns uniform success response.
  */
 function customer_resend_verification(?string $email = null): array
@@ -1142,19 +1281,33 @@ function customer_resend_verification(?string $email = null): array
         if ($customer && empty($customer['email_verified_at'])) {
             auth_attempt_log('resend', $email, $ip, true);
 
-            // Revoke prior unconsumed verification tokens
-            token_revoke_all((int)$customer['id'], 'verify_email');
+            token_revoke_all((int)$customer['id'], 'verify_otp');
+            $otpTtl  = 300;
+            $otpCode = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $otpHash = hash('sha256', $otpCode);
+            $otpExp  = date('Y-m-d H:i:s', time() + $otpTtl);
 
-            $verifyHours = (int)setting('customer_verify_token_hours', '48');
-            $ttlSeconds = max(3600, $verifyHours * 3600);
-            $token = token_issue((int)$customer['id'], 'verify_email', $ttlSeconds);
-            $verifyUrl = shop_url('verify_email.php?t=' . urlencode($token));
+            $pdo->prepare(
+                "INSERT INTO customer_tokens (customer_id, type, token_hash, payload, expires_at, created_at)
+                 VALUES (:cid, 'verify_otp', :th, :pl, :exp, NOW())"
+            )->execute([
+                ':cid' => (int)$customer['id'],
+                ':th'  => $otpHash,
+                ':pl'  => $email,
+                ':exp' => $otpExp,
+            ]);
 
-            mail_queue_template('customer_verify_email', $email, $customer['name'], [
-                'customer_name' => $customer['name'],
-                'verify_url'    => $verifyUrl,
-                'expires_in'    => $verifyHours . ' hours',
-                'site_name'     => setting('site_name', 'Store'),
+            $siteName = setting('site_name', 'Jinishpotro');
+            $safeName = htmlspecialchars($customer['name'], ENT_QUOTES, 'UTF-8');
+            $otpHtml = "<p>Hi {$safeName},</p>"
+                . "<p>Your new verification code for <strong>{$siteName}</strong> is:</p>"
+                . "<div style=\"margin:20px 0;padding:16px 24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;text-align:center;\">"
+                . "<span style=\"font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;font-family:monospace;\">{$otpCode}</span>"
+                . "</div>"
+                . "<p style=\"color:#64748b;font-size:13px;\">This code expires in <strong>5 minutes</strong>.</p>";
+
+            mail_queue($email, $customer['name'], "Your {$siteName} Verification Code: {$otpCode}", $otpHtml, [
+                'body_text' => "Hi {$customer['name']},\n\nYour new verification code for {$siteName} is: {$otpCode}\n\nThis code expires in 5 minutes.",
             ]);
         } else {
             auth_attempt_log('resend', $email, $ip, false);
@@ -1165,8 +1318,9 @@ function customer_resend_verification(?string $email = null): array
     }
 
     return [
-        'ok'      => true,
-        'message' => 'If your account is awaiting verification, a new link has been sent to your inbox.',
+        'ok'         => true,
+        'expires_in' => 300,
+        'message'    => 'If your account is awaiting verification, a new 6-digit code has been sent to your inbox.',
     ];
 }
 

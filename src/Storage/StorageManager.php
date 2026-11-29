@@ -18,9 +18,9 @@ class StorageManager
 
     // Standard purpose limits in bytes
     public const MAX_SIZES = [
-        'avatar'   => 2 * 1024 * 1024,   // 2 MB
+        'avatar'   => 15 * 1024 * 1024,  // 15 MB (auto-compressed to lightweight 400x400 WebP)
         'branding' => 2 * 1024 * 1024,   // 2 MB
-        'banner'   => 5 * 1024 * 1024,   // 5 MB
+        'banner'   => 50 * 1024 * 1024,  // 50 MB (supports HD images and MP4/WebM videos)
         'product'  => 10 * 1024 * 1024,  // 10 MB
         'document' => 10 * 1024 * 1024,  // 10 MB
         'default'  => 10 * 1024 * 1024,  // 10 MB
@@ -30,7 +30,7 @@ class StorageManager
     public const ALLOWED_MIMES = [
         'avatar'   => ['image/jpeg', 'image/png', 'image/webp'],
         'branding' => ['image/png', 'image/jpeg', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml'],
-        'banner'   => ['image/jpeg', 'image/png', 'image/webp'],
+        'banner'   => ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'],
         'product'  => ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
         'document' => ['application/pdf', 'application/json', 'text/csv', 'text/plain'],
     ];
@@ -45,6 +45,8 @@ class StorageManager
         'image/svg+xml'            => 'svg',
         'image/x-icon'             => 'ico',
         'image/vnd.microsoft.icon' => 'ico',
+        'video/mp4'                => 'mp4',
+        'video/webm'               => 'webm',
         'application/pdf'          => 'pdf',
         'application/json'         => 'json',
         'text/csv'                 => 'csv',

@@ -101,13 +101,28 @@ if (!function_exists('shop_url')) {
     }
 }
 
+/** Ensure categories.parent_id column exists (self-healing for legacy DBs). */
+function ensure_category_parent_column(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $col = db()->query("SHOW COLUMNS FROM categories LIKE 'parent_id'")->fetch();
+        if (!$col) {
+            db()->exec("ALTER TABLE `categories` ADD COLUMN `parent_id` INT NULL DEFAULT NULL AFTER `id`, ADD INDEX `idx_categories_parent` (`parent_id`)");
+        }
+    } catch (Throwable $e) {}
+}
+
 /** Active category list for the navbar (cached 15 min). */
 function shop_active_categories(): array
 {
     return FileCache::remember('categories:tree', 900, function () {
         try {
+            ensure_category_parent_column();
             return db()->query(
-                "SELECT id, name, slug FROM categories
+                "SELECT id, parent_id, name, slug FROM categories
                  WHERE status = 'active'
                  ORDER BY name ASC"
             )->fetchAll() ?: [];
@@ -115,6 +130,28 @@ function shop_active_categories(): array
             return [];
         }
     });
+}
+
+/** Active category tree (top-level categories with nested 'children' subcategories). */
+function shop_category_tree(): array
+{
+    $flat = shop_active_categories();
+    if (!$flat) return [];
+    $byId = [];
+    foreach ($flat as $c) {
+        $c['children'] = [];
+        $byId[(int)$c['id']] = $c;
+    }
+    $tree = [];
+    foreach ($byId as $cid => $c) {
+        $pid = !empty($c['parent_id']) ? (int)$c['parent_id'] : 0;
+        if ($pid > 0 && isset($byId[$pid])) {
+            $byId[$pid]['children'][] = &$byId[$cid];
+        } else {
+            $tree[] = &$byId[$cid];
+        }
+    }
+    return $tree;
 }
 
 /** Effective price for a product (sale_price if set, otherwise price). */

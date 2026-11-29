@@ -5,6 +5,25 @@ require_permission('banners.manage');
 $id = (int)($_GET['id'] ?? 0);
 $banner = null;
 
+// Self-healing schema migration for banner media_type, video_url, and customizable colors
+try {
+    $pdo = db();
+    $cols = $pdo->query("SHOW COLUMNS FROM storefront_banners")->fetchAll(PDO::FETCH_COLUMN);
+    $addCols = [
+        'media_type'        => "ALTER TABLE storefront_banners ADD COLUMN media_type VARCHAR(16) NOT NULL DEFAULT 'image' AFTER file_id",
+        'video_url'         => "ALTER TABLE storefront_banners ADD COLUMN video_url VARCHAR(500) NULL DEFAULT NULL AFTER media_type",
+        'title_color'       => "ALTER TABLE storefront_banners ADD COLUMN title_color VARCHAR(20) NULL DEFAULT '#ffffff' AFTER video_url",
+        'subtitle_color'    => "ALTER TABLE storefront_banners ADD COLUMN subtitle_color VARCHAR(20) NULL DEFAULT '#e2e8f0' AFTER title_color",
+        'button_bg_color'   => "ALTER TABLE storefront_banners ADD COLUMN button_bg_color VARCHAR(20) NULL DEFAULT '#111827' AFTER subtitle_color",
+        'button_text_color' => "ALTER TABLE storefront_banners ADD COLUMN button_text_color VARCHAR(20) NULL DEFAULT '#ffffff' AFTER button_bg_color",
+    ];
+    foreach ($addCols as $colName => $sql) {
+        if (!in_array($colName, $cols, true)) {
+            $pdo->exec($sql);
+        }
+    }
+} catch (Throwable $e) {}
+
 if ($id > 0) {
     $stmt = db()->prepare("SELECT * FROM storefront_banners WHERE id = :id");
     $stmt->execute([':id' => $id]);
@@ -36,6 +55,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $startsAt   = !empty($_POST['starts_at']) ? $_POST['starts_at'] : null;
     $endsAt     = !empty($_POST['ends_at']) ? $_POST['ends_at'] : null;
     $status     = in_array($_POST['status'] ?? '', ['active', 'inactive'], true) ? $_POST['status'] : 'active';
+    $mediaType  = in_array($_POST['media_type'] ?? '', ['image', 'video'], true) ? $_POST['media_type'] : 'image';
+    $videoUrl   = trim((string)($_POST['video_url'] ?? ''));
+
+    $sanitizeHex = static function (?string $v, string $fallback): string {
+        $v = trim((string)$v);
+        return preg_match('/^#[0-9a-fA-F]{6}$/', $v) ? $v : $fallback;
+    };
+    $titleColor      = $sanitizeHex($_POST['title_color'] ?? null, '#ffffff');
+    $subtitleColor   = $sanitizeHex($_POST['subtitle_color'] ?? null, '#e2e8f0');
+    $buttonBgColor   = $sanitizeHex($_POST['button_bg_color'] ?? null, '#111827');
+    $buttonTextColor = $sanitizeHex($_POST['button_text_color'] ?? null, '#ffffff');
 
     if ($title === '') {
         $errors[] = 'Banner title is required.';
@@ -44,6 +74,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $imageName = $banner['image'] ?? null;
 
     $bannerFileId = $banner['file_id'] ?? null;
+
+    // Handle video upload if selected
+    if (!empty($_FILES['video_file']['tmp_name']) && is_uploaded_file($_FILES['video_file']['tmp_name'])) {
+        try {
+            $storedVid = storage()->storeUploadedFile('banner', $_FILES['video_file'], [
+                'owner_type' => 'banner_video',
+                'owner_id'   => $id ?: null,
+                'visibility' => 'public',
+            ]);
+            $videoUrl  = $storedVid['storage_key'];
+            $mediaType = 'video';
+        } catch (Throwable $e) {
+            $errors[] = 'Failed to upload banner video: ' . $e->getMessage();
+        }
+    }
 
     // Handle image upload via StorageManager
     if (!empty($_FILES['image']['tmp_name']) && is_uploaded_file($_FILES['image']['tmp_name'])) {
@@ -77,7 +122,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare(
                 "UPDATE storefront_banners
                  SET title = :t, subtitle = :sub, button_text = :bt, button_url = :bu,
-                     image = :img, file_id = :fid, placement = :pl, position = :pos, starts_at = :st, ends_at = :en, status = :stat
+                     image = :img, file_id = :fid, media_type = :mt, video_url = :vu,
+                     title_color = :tc, subtitle_color = :sc, button_bg_color = :bbc, button_text_color = :btc,
+                     placement = :pl, position = :pos, starts_at = :st, ends_at = :en, status = :stat
                  WHERE id = :id"
             )->execute([
                 ':t'    => $title,
@@ -86,6 +133,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':bu'   => $buttonUrl ?: null,
                 ':img'  => $imageName,
                 ':fid'  => $bannerFileId,
+                ':mt'   => $mediaType,
+                ':vu'   => $videoUrl ?: null,
+                ':tc'   => $titleColor,
+                ':sc'   => $subtitleColor,
+                ':bbc'  => $buttonBgColor,
+                ':btc'  => $buttonTextColor,
                 ':pl'   => $placement,
                 ':pos'  => $position,
                 ':st'   => $startsAt,
@@ -97,8 +150,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', 'Banner updated successfully.');
         } else {
             db()->prepare(
-                "INSERT INTO storefront_banners (title, subtitle, button_text, button_url, image, file_id, placement, position, starts_at, ends_at, status)
-                 VALUES (:t, :sub, :bt, :bu, :img, :fid, :pl, :pos, :st, :en, :stat)"
+                "INSERT INTO storefront_banners (title, subtitle, button_text, button_url, image, file_id, media_type, video_url, title_color, subtitle_color, button_bg_color, button_text_color, placement, position, starts_at, ends_at, status)
+                 VALUES (:t, :sub, :bt, :bu, :img, :fid, :mt, :vu, :tc, :sc, :bbc, :btc, :pl, :pos, :st, :en, :stat)"
             )->execute([
                 ':t'    => $title,
                 ':sub'  => $subtitle ?: null,
@@ -106,6 +159,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':bu'   => $buttonUrl ?: null,
                 ':img'  => $imageName,
                 ':fid'  => $bannerFileId,
+                ':mt'   => $mediaType,
+                ':vu'   => $videoUrl ?: null,
+                ':tc'   => $titleColor,
+                ':sc'   => $subtitleColor,
+                ':bbc'  => $buttonBgColor,
+                ':btc'  => $buttonTextColor,
                 ':pl'   => $placement,
                 ':pos'  => $position,
                 ':st'   => $startsAt,
@@ -196,18 +255,86 @@ include __DIR__ . '/includes/header.php';
             </div>
           </div>
 
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Banner Background Image</label>
-            <input type="file" name="image" class="form-control" accept="image/png,image/jpeg,image/webp">
-            <div class="form-text">Recommended: 1600 &times; 600 px (Hero Slider) or 600 &times; 450 px (Category Showcase, 4:3 ratio). Max 4MB.</div>
-            <?php $bannerUrl = !empty($banner['image']) ? banner_image_url($banner['image']) : null; ?>
-            <?php if ($bannerUrl): ?>
-              <div class="mt-2 p-2 bg-light rounded border d-inline-block">
-                <img src="<?= e($bannerUrl) ?>" alt="Current image" style="max-height: 80px;" class="rounded">
-                <span class="small text-muted ms-2"><?= e($banner['image']) ?></span>
-              </div>
-            <?php endif; ?>
+          <?php
+            $curTitleColor   = $_POST['title_color'] ?? ($banner['title_color'] ?? '#ffffff');
+            $curSubColor     = $_POST['subtitle_color'] ?? ($banner['subtitle_color'] ?? '#e2e8f0');
+            $curBtnBgColor   = $_POST['button_bg_color'] ?? ($banner['button_bg_color'] ?? '#111827');
+            $curBtnTextColor = $_POST['button_text_color'] ?? ($banner['button_text_color'] ?? '#ffffff');
+            $curMediaType    = $_POST['media_type'] ?? ($banner['media_type'] ?? 'image');
+            $curVideoUrl     = $_POST['video_url'] ?? ($banner['video_url'] ?? '');
+          ?>
+
+          <!-- Color Customization Controls -->
+          <div class="row g-3 mb-3 p-3 bg-light rounded border">
+            <div class="col-12">
+              <span class="small fw-semibold text-secondary"><i class="bi bi-palette me-1"></i> Banner Text &amp; Button Colors</span>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold mb-1">Title Color</label>
+              <input type="color" name="title_color" id="titleColorInput" class="form-control form-control-color w-100"
+                     value="<?= e($curTitleColor) ?>"
+                     oninput="document.getElementById('prevTitle').style.color = this.value;">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold mb-1">Subtitle Color</label>
+              <input type="color" name="subtitle_color" id="subColorInput" class="form-control form-control-color w-100"
+                     value="<?= e($curSubColor) ?>"
+                     oninput="document.getElementById('prevSub').style.color = this.value;">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold mb-1">Button Background</label>
+              <input type="color" name="button_bg_color" id="btnBgColorInput" class="form-control form-control-color w-100"
+                     value="<?= e($curBtnBgColor) ?>"
+                     oninput="var b=document.getElementById('prevBtn'); b.style.backgroundColor=this.value; b.style.borderColor=this.value;">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold mb-1">Button Text</label>
+              <input type="color" name="button_text_color" id="btnTextColorInput" class="form-control form-control-color w-100"
+                     value="<?= e($curBtnTextColor) ?>"
+                     oninput="document.getElementById('prevBtn').style.color = this.value;">
+            </div>
           </div>
+
+          <!-- Media Type & Upload (Image or Video) -->
+          <div class="mb-3 p-3 bg-light rounded border">
+            <label class="form-label fw-semibold">Background Media Type</label>
+            <div class="d-flex gap-3 mb-3">
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="media_type" id="mediaTypeImage" value="image" <?= $curMediaType === 'image' ? 'checked' : '' ?> onchange="toggleBannerMediaType('image')">
+                <label class="form-check-label fw-semibold" for="mediaTypeImage"><i class="bi bi-image me-1"></i> Image</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="media_type" id="mediaTypeVideo" value="video" <?= $curMediaType === 'video' ? 'checked' : '' ?> onchange="toggleBannerMediaType('video')">
+                <label class="form-check-label fw-semibold" for="mediaTypeVideo"><i class="bi bi-camera-video me-1"></i> Video (MP4 / WebM)</label>
+              </div>
+            </div>
+
+            <div id="bannerImageUploadWrap" style="display: <?= $curMediaType === 'video' ? 'none' : 'block' ?>;">
+              <label class="form-label small fw-semibold">Banner Background Image</label>
+              <input type="file" name="image" class="form-control" accept="image/png,image/jpeg,image/webp">
+              <div class="form-text">Storefront automatically adapts to your image aspect ratio without zooming/cropping.</div>
+              <?php $bannerUrl = !empty($banner['image']) ? banner_image_url($banner['image']) : null; ?>
+              <?php if ($bannerUrl): ?>
+                <div class="mt-2 p-2 bg-white rounded border d-inline-block">
+                  <img src="<?= e($bannerUrl) ?>" alt="Current image" style="max-height: 80px;" class="rounded">
+                  <span class="small text-muted ms-2"><?= e($banner['image']) ?></span>
+                </div>
+              <?php endif; ?>
+            </div>
+
+            <div id="bannerVideoUploadWrap" style="display: <?= $curMediaType === 'video' ? 'block' : 'none' ?>;">
+              <label class="form-label small fw-semibold">Upload Video (MP4 / WebM, max 50MB)</label>
+              <input type="file" name="video_file" class="form-control mb-2" accept="video/mp4,video/webm">
+              <label class="form-label small fw-semibold">Or Video URL / Storage Key</label>
+              <input type="text" name="video_url" class="form-control" value="<?= e($curVideoUrl) ?>" placeholder="https://... or banner/2026/...mp4">
+            </div>
+          </div>
+          <script>
+            function toggleBannerMediaType(type) {
+              document.getElementById('bannerImageUploadWrap').style.display = (type === 'video') ? 'none' : 'block';
+              document.getElementById('bannerVideoUploadWrap').style.display = (type === 'video') ? 'block' : 'none';
+            }
+          </script>
 
           <div class="row g-3 mb-3">
             <div class="col-md-5">
@@ -267,15 +394,16 @@ include __DIR__ . '/includes/header.php';
         <h6 class="mb-0 fw-semibold"><i class="bi bi-eye text-primary me-2"></i> Live Storefront Preview</h6>
       </div>
       <div class="card-body p-4">
-        <div class="p-4 rounded border bg-dark text-white text-center position-relative overflow-hidden"
-             style="min-height: 240px; display: flex; flex-direction: column; justify-content: center; align-items: center; background: linear-gradient(135deg, #1f2937, #111827);">
-          <h4 id="prevTitle" class="fw-bold mb-2">
+        <?php $prevBgStyle = !empty($bannerUrl) ? "background-image: linear-gradient(rgba(15,23,42,0.45), rgba(15,23,42,0.45)), url('" . e($bannerUrl) . "'); background-size: cover; background-position: center;" : "background: linear-gradient(135deg, #1f2937, #111827);"; ?>
+        <div class="p-4 rounded border text-center position-relative overflow-hidden"
+             style="min-height: 240px; display: flex; flex-direction: column; justify-content: center; align-items: center; <?= $prevBgStyle ?>">
+          <h4 id="prevTitle" class="fw-bold mb-2" style="color: <?= e($curTitleColor) ?>;">
             <?= e($banner['title'] ?? 'Banner Title') ?>
           </h4>
-          <p id="prevSub" class="text-white-50 small mb-3" style="max-width: 320px;">
+          <p id="prevSub" class="small mb-3" style="max-width: 320px; color: <?= e($curSubColor) ?>;">
             <?= e($banner['subtitle'] ?? 'Banner Subtitle text goes here.') ?>
           </p>
-          <button type="button" id="prevBtn" class="btn btn-primary btn-sm px-3">
+          <button type="button" id="prevBtn" class="btn btn-sm px-3 fw-semibold" style="background-color: <?= e($curBtnBgColor) ?>; border-color: <?= e($curBtnBgColor) ?>; color: <?= e($curBtnTextColor) ?>;">
             <?= e($banner['button_text'] ?? 'Explore Now') ?>
           </button>
         </div>

@@ -54,8 +54,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtUp = $pdo->prepare("UPDATE customers SET password_hash = :h, updated_at = NOW() WHERE id = :id");
                 $stmtUp->execute([':h' => $newHash, ':id' => $cid]);
 
-                // Invalidate all other remember-me tokens
+                // Invalidate all other remember-me tokens and active sessions
                 token_revoke_all($cid, 'remember_me');
+                if (function_exists('customer_bump_session_version')) {
+                    customer_bump_session_version($cid, true);
+                }
 
                 // Update current session's pwd_stamp so this session remains logged in
                 $newStamp = md5($newHash);
@@ -66,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'customer_name' => $freshCustomer['name'],
                     'ip'            => $ip,
                     'changed_at'    => date('Y-m-d H:i:s'),
-                    'reset_url'     => shop_url('forgot_password.php'),
+                    'reset_url'     => mail_absolute_url('storefront/auth/forgot-password.php'),
                     'site_name'     => setting('site_name', 'Store'),
                 ]);
 
@@ -97,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Issue single-use email_change token (TTL 1 hour)
                 token_revoke_all($cid, 'email_change');
                 $token = token_issue($cid, 'email_change', 3600, $newEmail);
-                $verifyUrl = shop_url('verify_email.php?t=' . urlencode($token));
+                $verifyUrl = mail_absolute_url('storefront/auth/verify-email.php?t=' . urlencode($token));
 
                 // Send confirmation to NEW address
                 mail_queue_template('customer_email_change', $newEmail, $freshCustomer['name'], [
@@ -119,6 +122,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($tokenId > 0) {
             $pdo->prepare("DELETE FROM customer_tokens WHERE id = :tid AND customer_id = :cid AND type = 'remember_me'")
                 ->execute([':tid' => $tokenId, ':cid' => $cid]);
+            if (function_exists('customer_bump_session_version')) {
+                customer_bump_session_version($cid, false);
+            }
             flash('success', 'Device signed out successfully.');
             header('Location: ' . shop_url('account/security.php#devices'));
             exit;
@@ -129,6 +135,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($action === 'revoke_all_devices') {
         token_revoke_all($cid, 'remember_me');
         remember_me_cookie_clear();
+        if (function_exists('customer_bump_session_version')) {
+            customer_bump_session_version($cid, true);
+        }
         flash('success', 'All other signed-in devices have been logged out.');
         header('Location: ' . shop_url('account/security.php#devices'));
         exit;
@@ -382,10 +391,10 @@ account_layout_start('security', 'Account Security', $freshCustomer);
 
     <?php if ($allowDelete): ?>
       <div class="col-md-6">
-        <div class="p-3 border border-danger border-opacity-25 rounded bg-danger bg-opacity-10 h-100 d-flex flex-column justify-content-between">
+        <div class="p-3 rounded h-100 d-flex flex-column justify-content-between" style="background-color: #fef2f2; border: 1px solid #fecaca;">
           <div>
-            <h6 class="fw-bold text-danger mb-1"><?= icon('trash', 'me-1') ?> Delete Account</h6>
-            <p class="text-muted small mb-3">Permanently close and anonymize your account and personal details. Past completed orders are retained anonymously for accounting records.</p>
+            <h6 class="fw-bold mb-1" style="color: #991b1b;"><?= icon('trash', 'me-1') ?> Delete Account</h6>
+            <p class="small mb-3" style="color: #7f1d1d;">Permanently close and anonymize your account and personal details. Past completed orders are retained anonymously for accounting records.</p>
           </div>
           <div>
             <a href="<?= e(shop_url('account/delete.php')) ?>" class="btn btn-danger btn-sm">

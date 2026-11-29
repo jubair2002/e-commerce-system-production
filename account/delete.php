@@ -115,7 +115,7 @@ account_layout_start('security', 'Delete Account', $freshCustomer);
     <h2 class="account-card-title text-danger"><?= icon('alert-circle', 'i-sm me-2 text-danger') ?> Delete Customer Account</h2>
   </div>
 
-  <div class="alert alert-danger bg-danger bg-opacity-10 border-danger small mb-4">
+  <div class="alert small mb-4" style="background-color: #fef2f2; color: #7f1d1d; border: 1px solid #fecaca;">
     <strong>Warning: This action is permanent and cannot be undone.</strong>
     <ul class="mb-0 mt-2 ps-3">
       <li>Your personal information, profile photo, and delivery addresses will be permanently erased.</li>
