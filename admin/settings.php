@@ -502,6 +502,99 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         admin_redirect('settings.php?tab=storefront');
     }
 
+    if ($action === 'create_home_section' || $action === 'update_home_section') {
+        homepage_sections_ensure_tables();
+        $secId     = (int)($_POST['section_id'] ?? 0);
+        $secTitle  = trim((string)($_POST['section_title'] ?? ''));
+        $secSub    = trim((string)($_POST['section_subtitle'] ?? ''));
+        $maxItems  = max(2, min(40, (int)($_POST['section_max_items'] ?? 8)));
+        $sortOrder = (int)($_POST['section_sort_order'] ?? 0);
+        $isActive  = isset($_POST['section_is_active']) ? 1 : 0;
+
+        if ($secTitle === '') {
+            flash('danger', 'Product grid title is required.');
+            admin_redirect('settings.php?tab=storefront');
+        }
+
+        $pdo = db();
+        if ($action === 'create_home_section') {
+            $baseSlug = slugify($secTitle) ?: 'grid';
+            $slug     = $baseSlug;
+            $n        = 2;
+            $chk      = $pdo->prepare("SELECT id FROM homepage_sections WHERE slug = :s LIMIT 1");
+            while (true) {
+                $chk->execute([':s' => $slug]);
+                if (!$chk->fetch()) {
+                    break;
+                }
+                $slug = $baseSlug . '-' . $n++;
+            }
+            $pdo->prepare(
+                "INSERT INTO homepage_sections (title, subtitle, slug, max_items, sort_order, is_active)
+                 VALUES (:t, :sub, :s, :mi, :so, :act)"
+            )->execute([
+                ':t'   => $secTitle,
+                ':sub' => $secSub !== '' ? $secSub : null,
+                ':s'   => $slug,
+                ':mi'  => $maxItems,
+                ':so'  => $sortOrder,
+                ':act' => $isActive,
+            ]);
+            log_activity('settings.home_section.create', "Created homepage product grid: {$secTitle}");
+            flash('success', "Product grid \"{$secTitle}\" created. You can now assign products to it in Products.");
+        } elseif ($secId > 0) {
+            $pdo->prepare(
+                "UPDATE homepage_sections
+                 SET title = :t, subtitle = :sub, max_items = :mi, sort_order = :so, is_active = :act
+                 WHERE id = :id"
+            )->execute([
+                ':t'   => $secTitle,
+                ':sub' => $secSub !== '' ? $secSub : null,
+                ':mi'  => $maxItems,
+                ':so'  => $sortOrder,
+                ':act' => $isActive,
+                ':id'  => $secId,
+            ]);
+            log_activity('settings.home_section.update', "Updated homepage product grid #{$secId}: {$secTitle}");
+            flash('success', "Product grid \"{$secTitle}\" updated.");
+        }
+
+        if (function_exists('cache_invalidate_namespaces')) {
+            cache_invalidate_namespaces(['home']);
+        }
+        admin_redirect('settings.php?tab=storefront');
+    }
+
+    if ($action === 'toggle_home_section') {
+        homepage_sections_ensure_tables();
+        $secId = (int)($_POST['section_id'] ?? 0);
+        if ($secId > 0) {
+            db()->prepare("UPDATE homepage_sections SET is_active = 1 - is_active WHERE id = :id")
+                ->execute([':id' => $secId]);
+            if (function_exists('cache_invalidate_namespaces')) {
+                cache_invalidate_namespaces(['home']);
+            }
+            flash('success', 'Product grid visibility updated.');
+        }
+        admin_redirect('settings.php?tab=storefront');
+    }
+
+    if ($action === 'delete_home_section') {
+        homepage_sections_ensure_tables();
+        $secId = (int)($_POST['section_id'] ?? 0);
+        if ($secId > 0) {
+            $pdo = db();
+            $pdo->prepare("DELETE FROM homepage_section_products WHERE section_id = :id")->execute([':id' => $secId]);
+            $pdo->prepare("DELETE FROM homepage_sections WHERE id = :id")->execute([':id' => $secId]);
+            if (function_exists('cache_invalidate_namespaces')) {
+                cache_invalidate_namespaces(['home']);
+            }
+            log_activity('settings.home_section.delete', "Deleted homepage product grid #{$secId}");
+            flash('success', 'Custom product grid deleted.');
+        }
+        admin_redirect('settings.php?tab=storefront');
+    }
+
     if ($action === 'save_storefront') {
         $rules = [
             'home_show_hero'           => ['type' => 'bool'],
@@ -1197,19 +1290,88 @@ include __DIR__ . '/includes/header.php';
             <div class="col-md-4">
               <div class="form-check form-switch">
                 <input class="form-check-input" type="checkbox" name="home_show_new_arrivals" value="1" <?= setting('home_show_new_arrivals', '1') == '1' ? 'checked' : '' ?>>
-                <label class="form-check-label fw-medium">New Arrivals Section</label>
+                <label class="form-check-label fw-medium">New Arrival Grid</label>
               </div>
             </div>
             <div class="col-md-4">
               <div class="form-check form-switch">
                 <input class="form-check-input" type="checkbox" name="home_show_best_sellers" value="1" <?= setting('home_show_best_sellers', '1') == '1' ? 'checked' : '' ?>>
-                <label class="form-check-label fw-medium">Best Sellers Section</label>
+                <label class="form-check-label fw-medium">Best Sellers Grid</label>
               </div>
             </div>
             <div class="col-md-4">
               <label class="form-label small fw-semibold">Featured Products Count</label>
               <input type="number" name="home_featured_count" class="form-control form-control-sm" min="1" max="40" value="<?= e(setting('home_featured_count', '8')) ?>">
             </div>
+          </div>
+
+          <?php $customHomeSections = homepage_sections_get(false); ?>
+          <div class="p-3 bg-light rounded border mb-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+              <div>
+                <h6 class="fw-bold mb-0">Custom Product Grids</h6>
+                <div class="small text-muted">Create custom homepage product grids and assign products to them from the Add/Edit Product page.</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openHomeSectionModal()">
+                <i class="bi bi-plus-lg me-1"></i> Add Product Grid
+              </button>
+            </div>
+
+            <?php if (empty($customHomeSections)): ?>
+              <div class="text-muted small py-2">
+                No custom product grids created yet. Click <strong>Add Product Grid</strong> to create one (e.g. &ldquo;Eid Collection&rdquo;, &ldquo;Flash Deals&rdquo;).
+              </div>
+            <?php else: ?>
+              <div class="table-responsive bg-white rounded border">
+                <table class="table table-sm align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Grid Title</th>
+                      <th>Subtitle</th>
+                      <th class="text-center">Max Items</th>
+                      <th class="text-center">Products</th>
+                      <th class="text-center">Order</th>
+                      <th class="text-center">Status</th>
+                      <th class="text-end">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <?php foreach ($customHomeSections as $cs): ?>
+                      <tr>
+                        <td class="fw-semibold"><?= e($cs['title']) ?></td>
+                        <td class="small text-muted"><?= e($cs['subtitle'] ?: '—') ?></td>
+                        <td class="text-center"><?= (int)$cs['max_items'] ?></td>
+                        <td class="text-center"><span class="badge bg-secondary-subtle text-dark border"><?= (int)$cs['product_count'] ?></span></td>
+                        <td class="text-center"><?= (int)$cs['sort_order'] ?></td>
+                        <td class="text-center">
+                          <button type="button" class="btn btn-sm py-0 px-2 <?= (int)$cs['is_active'] === 1 ? 'btn-success' : 'btn-outline-secondary' ?>"
+                                  onclick="toggleHomeSection(<?= (int)$cs['id'] ?>)">
+                            <?= (int)$cs['is_active'] === 1 ? 'Active' : 'Hidden' ?>
+                          </button>
+                        </td>
+                        <td class="text-end text-nowrap">
+                          <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 me-1"
+                                  onclick='openHomeSectionModal(<?= json_encode([
+                                    "id" => (int)$cs["id"],
+                                    "title" => $cs["title"],
+                                    "subtitle" => $cs["subtitle"] ?? "",
+                                    "max_items" => (int)$cs["max_items"],
+                                    "sort_order" => (int)$cs["sort_order"],
+                                    "is_active" => (int)$cs["is_active"],
+                                  ], JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'>
+                            <i class="bi bi-pencil"></i> Edit
+                          </button>
+                          <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2"
+                                  onclick="deleteHomeSection(<?= (int)$cs['id'] ?>, <?= json_encode($cs['title'], JSON_HEX_APOS | JSON_HEX_QUOT) ?>)">
+                            <i class="bi bi-trash"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    <?php endforeach; ?>
+                  </tbody>
+                </table>
+              </div>
+            <?php endif; ?>
           </div>
 
           <h6 class="fw-bold border-bottom pb-2 mb-3">Shop Catalog & Badges</h6>
@@ -1526,6 +1688,87 @@ include __DIR__ . '/includes/header.php';
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="flush_app_cache">
         </form>
+        <form method="post" id="toggleHomeSectionForm" class="d-none">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="toggle_home_section">
+          <input type="hidden" name="section_id" id="toggleHomeSectionId" value="">
+        </form>
+        <form method="post" id="deleteHomeSectionForm" class="d-none">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="delete_home_section">
+          <input type="hidden" name="section_id" id="deleteHomeSectionId" value="">
+        </form>
+
+        <!-- Add / Edit Custom Product Grid Modal -->
+        <div class="modal fade" id="homeSectionModal" tabindex="-1" aria-hidden="true">
+          <div class="modal-dialog">
+            <form method="post" class="modal-content" id="homeSectionModalForm">
+              <?= csrf_field() ?>
+              <input type="hidden" name="action" id="homeSectionAction" value="create_home_section">
+              <input type="hidden" name="section_id" id="homeSectionId" value="0">
+              <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="homeSectionModalTitle">Add Custom Product Grid</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <div class="modal-body">
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Grid Title <span class="text-danger">*</span></label>
+                  <input type="text" name="section_title" id="homeSectionTitleInput" class="form-control" required maxlength="120" placeholder="e.g. Trending Gadgets">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Subtitle (Optional)</label>
+                  <input type="text" name="section_subtitle" id="homeSectionSubInput" class="form-control" maxlength="255" placeholder="e.g. Curated top picks this week">
+                </div>
+                <div class="row g-3 mb-3">
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Max Products Shown</label>
+                    <input type="number" name="section_max_items" id="homeSectionMaxInput" class="form-control" min="2" max="40" value="8">
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Sort Order</label>
+                    <input type="number" name="section_sort_order" id="homeSectionOrderInput" class="form-control" value="0">
+                  </div>
+                </div>
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" name="section_is_active" id="homeSectionActiveInput" value="1" checked>
+                  <label class="form-check-label fw-medium" for="homeSectionActiveInput">Active (visible on homepage)</label>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="homeSectionSubmitBtn">Create Grid</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <script>
+          function openHomeSectionModal(sec) {
+            var isEdit = !!(sec && sec.id);
+            document.getElementById('homeSectionAction').value = isEdit ? 'update_home_section' : 'create_home_section';
+            document.getElementById('homeSectionId').value = isEdit ? sec.id : 0;
+            document.getElementById('homeSectionModalTitle').textContent = isEdit ? 'Edit Custom Product Grid' : 'Add Custom Product Grid';
+            document.getElementById('homeSectionSubmitBtn').textContent = isEdit ? 'Save Changes' : 'Create Grid';
+            document.getElementById('homeSectionTitleInput').value = isEdit ? (sec.title || '') : '';
+            document.getElementById('homeSectionSubInput').value = isEdit ? (sec.subtitle || '') : '';
+            document.getElementById('homeSectionMaxInput').value = isEdit ? (sec.max_items || 8) : 8;
+            document.getElementById('homeSectionOrderInput').value = isEdit ? (sec.sort_order || 0) : 0;
+            document.getElementById('homeSectionActiveInput').checked = isEdit ? (parseInt(sec.is_active, 10) === 1) : true;
+            var modalEl = document.getElementById('homeSectionModal');
+            if (window.bootstrap && bootstrap.Modal) {
+              bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+          }
+          function toggleHomeSection(id) {
+            document.getElementById('toggleHomeSectionId').value = id;
+            document.getElementById('toggleHomeSectionForm').submit();
+          }
+          function deleteHomeSection(id, title) {
+            if (!confirm('Delete custom product grid "' + title + '"? Products will remain intact.')) return;
+            document.getElementById('deleteHomeSectionId').value = id;
+            document.getElementById('deleteHomeSectionForm').submit();
+          }
+        </script>
       </div>
     </div>
   <?php endif; ?>

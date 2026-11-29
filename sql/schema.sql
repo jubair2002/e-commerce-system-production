@@ -1271,3 +1271,24 @@ INSERT INTO `email_templates` (`slug`,`name`,`audience`,`subject`,`body_html`,`v
   '<p>{{author_name}} left a {{rating}}-star review on <strong>{{product_name}}</strong>:</p><blockquote>{{body}}</blockquote><p><a href="{{admin_review_url}}">Moderate</a></p>',
   'author_name, rating, product_name, body, admin_review_url')
 ON DUPLICATE KEY UPDATE `slug` = `slug`;
+
+CREATE TABLE IF NOT EXISTS `homepage_sections` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `title` VARCHAR(120) NOT NULL,
+  `subtitle` VARCHAR(255) NULL DEFAULT NULL,
+  `slug` VARCHAR(120) NOT NULL UNIQUE,
+  `max_items` INT NOT NULL DEFAULT 8,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `homepage_section_products` (
+  `section_id` INT NOT NULL,
+  `product_id` INT NOT NULL,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`section_id`, `product_id`),
+  KEY `idx_hsp_product` (`product_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

@@ -21,6 +21,8 @@ $product = [
 $existingOptions  = [];
 $existingVariants = [];
 $existingImages   = [];
+$customHomeSections = function_exists('homepage_sections_get') ? homepage_sections_get(false) : [];
+$assignedSectionIds = $id ? (function_exists('homepage_product_section_ids') ? homepage_product_section_ids($id) : []) : [];
 
 if ($id) {
     $stmt = db()->prepare('SELECT * FROM products WHERE id = :id');
@@ -421,6 +423,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
                 $stmtInsert->execute($insertData);
                 $id = (int)$pdo->lastInsertId();
+            }
+
+            if (function_exists('homepage_product_sync_sections') && $id) {
+                homepage_product_sync_sections($id, is_array($_POST['custom_sections'] ?? null) ? $_POST['custom_sections'] : []);
             }
 
             // Ensure primary image exists in product_images gallery table as well
@@ -1128,23 +1134,51 @@ include __DIR__ . '/includes/header.php';
             <input type="checkbox" name="is_new_arrival" id="is_new_arrival" class="form-check-input" value="1"
                    <?= ((int)($product['is_new_arrival'] ?? 1) === 1) ? 'checked' : '' ?>>
             <label for="is_new_arrival" class="form-check-label">
-              <i class="bi bi-sparkles text-info"></i> New Arrivals
+              <i class="bi bi-sparkles text-info"></i> New Arrival Grid
             </label>
           </div>
           <div class="form-check mt-2">
             <input type="checkbox" name="featured" id="featured" class="form-check-input" value="1"
                    <?= ((int)($product['featured'] ?? 0) === 1) ? 'checked' : '' ?>>
             <label for="featured" class="form-check-label">
-              <i class="bi bi-star-fill text-warning"></i> Featured Products
+              <i class="bi bi-star-fill text-warning"></i> Featured Products Grid
             </label>
           </div>
           <div class="form-check mt-2">
             <input type="checkbox" name="is_best_seller" id="is_best_seller" class="form-check-input" value="1"
                    <?= ((int)($product['is_best_seller'] ?? 0) === 1) ? 'checked' : '' ?>>
             <label for="is_best_seller" class="form-check-label">
-              <i class="bi bi-fire text-danger"></i> Best Sellers
+              <i class="bi bi-fire text-danger"></i> Best Sellers Grid
             </label>
           </div>
+          <?php if (!empty($customHomeSections)): ?>
+            <div class="small fw-semibold text-muted mt-3 mb-2">Custom Product Grids</div>
+            <?php
+              $selectedCustomIds = ($_SERVER['REQUEST_METHOD'] === 'POST')
+                  ? array_map('intval', (array)($_POST['custom_sections'] ?? []))
+                  : $assignedSectionIds;
+            ?>
+            <?php foreach ($customHomeSections as $cs):
+              $csId = (int)$cs['id'];
+            ?>
+              <div class="form-check mt-1">
+                <input type="checkbox" name="custom_sections[]" id="custom_sec_<?= $csId ?>" class="form-check-input" value="<?= $csId ?>"
+                       <?= in_array($csId, $selectedCustomIds, true) ? 'checked' : '' ?>>
+                <label for="custom_sec_<?= $csId ?>" class="form-check-label">
+                  <i class="bi bi-grid-3x3-gap text-primary"></i> <?= e($cs['title']) ?>
+                  <?php if ((int)$cs['is_active'] !== 1): ?>
+                    <span class="badge bg-light text-muted border ms-1" style="font-size: 0.68rem;">Hidden</span>
+                  <?php endif; ?>
+                </label>
+              </div>
+            <?php endforeach; ?>
+          <?php else: ?>
+            <div class="mt-2">
+              <a href="<?= e(admin_url('settings.php?tab=storefront')) ?>" class="small text-decoration-none text-muted">
+                <i class="bi bi-plus-circle me-1"></i>Create custom product grids in Settings
+              </a>
+            </div>
+          <?php endif; ?>
           <hr class="my-2">
           <div class="form-check mt-2">
             <input type="checkbox" name="is_preorder" id="is_preorder" class="form-check-input" value="1"

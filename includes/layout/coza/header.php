@@ -11,6 +11,70 @@ if ($siteBrand === '' || $siteBrand === 'PHP Admin Panel' || $siteBrand === 'Sto
 $storeLogoUrl = store_logo_url();
 $announcementText = trim((string)setting('announcement_bar_text', ''));
 $announcementEnabled = (int)setting('announcement_bar_enabled', '0') === 1 && $announcementText !== '';
+
+if (!function_exists('coza_category_contains_slug')) {
+    function coza_category_contains_slug(array $cat, string $slug): bool
+    {
+        if ($slug === '') {
+            return false;
+        }
+        if (($cat['slug'] ?? '') === $slug) {
+            return true;
+        }
+        foreach (($cat['children'] ?? []) as $child) {
+            if (coza_category_contains_slug($child, $slug)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function coza_render_desktop_submenu(array $parentCat, bool $includeAll = true): void
+    {
+        $children = $parentCat['children'] ?? [];
+        if (empty($children)) {
+            return;
+        }
+        echo '<ul class="sub-menu">';
+        if ($includeAll) {
+            echo '<li><a href="' . htmlspecialchars(route('category', ['slug' => $parentCat['slug']]), ENT_QUOTES, 'UTF-8') . '">All ' . htmlspecialchars($parentCat['name'], ENT_QUOTES, 'UTF-8') . '</a></li>';
+        }
+        foreach ($children as $subCat) {
+            $hasGrand = !empty($subCat['children']);
+            echo '<li>';
+            echo '<a href="' . htmlspecialchars(route('category', ['slug' => $subCat['slug']]), ENT_QUOTES, 'UTF-8') . '">';
+            echo htmlspecialchars($subCat['name'], ENT_QUOTES, 'UTF-8');
+            if ($hasGrand) {
+                echo ' <i class="fa fa-angle-right float-right m-t-4" style="font-size: 11px; opacity: 0.7;"></i>';
+            }
+            echo '</a>';
+            if ($hasGrand) {
+                coza_render_desktop_submenu($subCat, true);
+            }
+            echo '</li>';
+        }
+        echo '</ul>';
+    }
+
+    function coza_render_mobile_cat_item(array $cat): void
+    {
+        $children = $cat['children'] ?? [];
+        $hasChildren = !empty($children);
+        $isActive = (route_is('category') && coza_category_contains_slug($cat, (string)($_GET['slug'] ?? '')));
+        echo '<li class="' . ($isActive ? 'active-menu' : '') . '">';
+        echo '<a href="' . htmlspecialchars(route('category', ['slug' => $cat['slug']]), ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($cat['name'], ENT_QUOTES, 'UTF-8') . '</a>';
+        if ($hasChildren) {
+            echo '<ul class="sub-menu-m">';
+            echo '<li><a href="' . htmlspecialchars(route('category', ['slug' => $cat['slug']]), ENT_QUOTES, 'UTF-8') . '">All ' . htmlspecialchars($cat['name'], ENT_QUOTES, 'UTF-8') . '</a></li>';
+            foreach ($children as $subCat) {
+                coza_render_mobile_cat_item($subCat);
+            }
+            echo '</ul>';
+            echo '<span class="arrow-main-menu-m"><i class="fa fa-angle-right" aria-hidden="true"></i></span>';
+        }
+        echo '</li>';
+    }
+}
 ?>
 	<!-- Header -->
 	<header class="<?= !empty($headerClass) ? htmlspecialchars($headerClass, ENT_QUOTES, 'UTF-8') : 'header-v4' ?>">
@@ -75,28 +139,13 @@ $announcementEnabled = (int)setting('announcement_bar_enabled', '0') === 1 && $a
 
 							<?php foreach ($categoryTree as $topCat): 
 								$hasChildren = !empty($topCat['children']);
-								$isCatActive = (route_is('category') && ($_GET['slug'] ?? '') === $topCat['slug']);
+								$isCatActive = (route_is('category') && coza_category_contains_slug($topCat, (string)($_GET['slug'] ?? '')));
 							?>
 								<li class="<?= $isCatActive ? 'active-menu' : '' ?>">
 									<a href="<?= htmlspecialchars(route('category', ['slug' => $topCat['slug']]), ENT_QUOTES, 'UTF-8') ?>">
 										<?= htmlspecialchars($topCat['name'], ENT_QUOTES, 'UTF-8') ?><?php if ($hasChildren): ?> <i class="fa fa-angle-down m-l-4" style="font-size: 11px; opacity: 0.7;"></i><?php endif; ?>
 									</a>
-									<?php if ($hasChildren): ?>
-										<ul class="sub-menu">
-											<li>
-												<a href="<?= htmlspecialchars(route('category', ['slug' => $topCat['slug']]), ENT_QUOTES, 'UTF-8') ?>">
-													All <?= htmlspecialchars($topCat['name'], ENT_QUOTES, 'UTF-8') ?>
-												</a>
-											</li>
-											<?php foreach ($topCat['children'] as $subCat): ?>
-												<li>
-													<a href="<?= htmlspecialchars(route('category', ['slug' => $subCat['slug']]), ENT_QUOTES, 'UTF-8') ?>">
-														<?= htmlspecialchars($subCat['name'], ENT_QUOTES, 'UTF-8') ?>
-													</a>
-												</li>
-											<?php endforeach; ?>
-										</ul>
-									<?php endif; ?>
+									<?php if ($hasChildren) { coza_render_desktop_submenu($topCat, true); } ?>
 								</li>
 							<?php endforeach; ?>
 						</ul>
@@ -218,22 +267,11 @@ $announcementEnabled = (int)setting('announcement_bar_enabled', '0') === 1 && $a
 
 				<li class="<?= route_is('shop') ? 'active-menu' : '' ?>">
 					<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">Shop</a>
-					<?php if (!empty($categories)): ?>
-						<ul class="sub-menu-m">
-							<li><a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">All Products</a></li>
-							<?php foreach ($categories as $cat): ?>
-								<li>
-									<a href="<?= htmlspecialchars(route('category', ['slug' => $cat['slug']]), ENT_QUOTES, 'UTF-8') ?>">
-										<?= htmlspecialchars($cat['name'], ENT_QUOTES, 'UTF-8') ?>
-									</a>
-								</li>
-							<?php endforeach; ?>
-						</ul>
-						<span class="arrow-main-menu-m">
-							<i class="fa fa-angle-right" aria-hidden="true"></i>
-						</span>
-					<?php endif; ?>
 				</li>
+
+				<?php foreach ($categoryTree as $topCat): ?>
+					<?php coza_render_mobile_cat_item($topCat); ?>
+				<?php endforeach; ?>
 			</ul>
 		</div>
 

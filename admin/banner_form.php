@@ -75,6 +75,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $bannerFileId = $banner['file_id'] ?? null;
 
+    // Handle explicit removal of existing image
+    if (($_POST['remove_image'] ?? '0') === '1' && empty($_FILES['image']['tmp_name'])) {
+        if (!empty($banner['file_id']) && function_exists('storage')) {
+            try {
+                storage()->deleteFile((int)$banner['file_id']);
+            } catch (Throwable $e) {}
+        }
+        if (!empty($imageName)) {
+            $destDir = UPLOADS_PATH . '/banners';
+            if (file_exists($destDir . '/' . $imageName)) {
+                @unlink($destDir . '/' . $imageName);
+            }
+        }
+        $imageName    = null;
+        $bannerFileId = null;
+    }
+
+    // Handle explicit removal of existing video
+    if (($_POST['remove_video'] ?? '0') === '1' && empty($_FILES['video_file']['tmp_name'])) {
+        $videoUrl = '';
+    }
+
     // Handle video upload if selected
     if (!empty($_FILES['video_file']['tmp_name']) && is_uploaded_file($_FILES['video_file']['tmp_name'])) {
         try {
@@ -310,28 +332,84 @@ include __DIR__ . '/includes/header.php';
 
             <div id="bannerImageUploadWrap" style="display: <?= $curMediaType === 'video' ? 'none' : 'block' ?>;">
               <label class="form-label small fw-semibold">Banner Background Image</label>
-              <input type="file" name="image" class="form-control" accept="image/png,image/jpeg,image/webp">
+              <input type="file" name="image" id="bannerImageInput" class="form-control" accept="image/png,image/jpeg,image/webp" onchange="onBannerImageSelected(this)">
+              <input type="hidden" name="remove_image" id="removeBannerImageInput" value="0">
               <div class="form-text">Storefront automatically adapts to your image aspect ratio without zooming/cropping.</div>
               <?php $bannerUrl = !empty($banner['image']) ? banner_image_url($banner['image']) : null; ?>
-              <?php if ($bannerUrl): ?>
-                <div class="mt-2 p-2 bg-white rounded border d-inline-block">
-                  <img src="<?= e($bannerUrl) ?>" alt="Current image" style="max-height: 80px;" class="rounded">
-                  <span class="small text-muted ms-2"><?= e($banner['image']) ?></span>
-                </div>
-              <?php endif; ?>
+              <div id="bannerCurrentImageBox" class="mt-2 p-2 bg-white rounded border align-items-center gap-2 <?= $bannerUrl ? 'd-inline-flex' : 'd-none' ?>">
+                <img id="bannerCurrentImageThumb" src="<?= $bannerUrl ? e($bannerUrl) : '' ?>" alt="Current image" style="max-height: 80px;" class="rounded">
+                <span id="bannerCurrentImageLabel" class="small text-muted"><?= e($banner['image'] ?? '') ?></span>
+                <button type="button" class="btn btn-sm btn-outline-danger ms-2" onclick="removeBannerImage()" title="Remove attached image">
+                  <i class="bi bi-trash me-1"></i> Remove
+                </button>
+              </div>
             </div>
 
             <div id="bannerVideoUploadWrap" style="display: <?= $curMediaType === 'video' ? 'block' : 'none' ?>;">
               <label class="form-label small fw-semibold">Upload Video (MP4 / WebM, max 50MB)</label>
-              <input type="file" name="video_file" class="form-control mb-2" accept="video/mp4,video/webm">
-              <label class="form-label small fw-semibold">Or Video URL / Storage Key</label>
-              <input type="text" name="video_url" class="form-control" value="<?= e($curVideoUrl) ?>" placeholder="https://... or banner/2026/...mp4">
+              <input type="file" name="video_file" id="bannerVideoFileInput" class="form-control mb-2" accept="video/mp4,video/webm">
+              <input type="hidden" name="remove_video" id="removeBannerVideoInput" value="0">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label class="form-label small fw-semibold mb-0">Or Video URL / Storage Key</label>
+                <?php if (!empty($curVideoUrl)): ?>
+                  <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeBannerVideo()" title="Remove video attachment">
+                    <i class="bi bi-trash me-1"></i> Remove Video
+                  </button>
+                <?php endif; ?>
+              </div>
+              <input type="text" name="video_url" id="bannerVideoUrlInput" class="form-control" value="<?= e($curVideoUrl) ?>" placeholder="https://... or banner/2026/...mp4">
             </div>
           </div>
           <script>
             function toggleBannerMediaType(type) {
               document.getElementById('bannerImageUploadWrap').style.display = (type === 'video') ? 'none' : 'block';
               document.getElementById('bannerVideoUploadWrap').style.display = (type === 'video') ? 'block' : 'none';
+            }
+            function removeBannerImage() {
+              var fileInput = document.getElementById('bannerImageInput');
+              var removeInput = document.getElementById('removeBannerImageInput');
+              var box = document.getElementById('bannerCurrentImageBox');
+              var preview = document.getElementById('livePreviewCard');
+              if (fileInput) fileInput.value = '';
+              if (removeInput) removeInput.value = '1';
+              if (box) {
+                box.classList.remove('d-inline-flex');
+                box.classList.add('d-none');
+              }
+              if (preview) {
+                preview.style.backgroundImage = 'linear-gradient(135deg, #1f2937, #111827)';
+              }
+            }
+            function onBannerImageSelected(input) {
+              var removeInput = document.getElementById('removeBannerImageInput');
+              var box = document.getElementById('bannerCurrentImageBox');
+              var thumb = document.getElementById('bannerCurrentImageThumb');
+              var label = document.getElementById('bannerCurrentImageLabel');
+              var preview = document.getElementById('livePreviewCard');
+              if (removeInput) removeInput.value = '0';
+              if (input.files && input.files[0]) {
+                var file = input.files[0];
+                var url = URL.createObjectURL(file);
+                if (thumb) thumb.src = url;
+                if (label) label.textContent = file.name;
+                if (box) {
+                  box.classList.remove('d-none');
+                  box.classList.add('d-inline-flex');
+                }
+                if (preview) {
+                  preview.style.backgroundImage = "linear-gradient(rgba(15,23,42,0.45), rgba(15,23,42,0.45)), url('" + url + "')";
+                  preview.style.backgroundSize = 'cover';
+                  preview.style.backgroundPosition = 'center';
+                }
+              }
+            }
+            function removeBannerVideo() {
+              var vf = document.getElementById('bannerVideoFileInput');
+              var vu = document.getElementById('bannerVideoUrlInput');
+              var rv = document.getElementById('removeBannerVideoInput');
+              if (vf) vf.value = '';
+              if (vu) vu.value = '';
+              if (rv) rv.value = '1';
             }
           </script>
 
@@ -394,7 +472,7 @@ include __DIR__ . '/includes/header.php';
       </div>
       <div class="card-body p-4">
         <?php $prevBgStyle = !empty($bannerUrl) ? "background-image: linear-gradient(rgba(15,23,42,0.45), rgba(15,23,42,0.45)), url('" . e($bannerUrl) . "'); background-size: cover; background-position: center;" : "background: linear-gradient(135deg, #1f2937, #111827);"; ?>
-        <div class="p-4 rounded border text-center position-relative overflow-hidden"
+        <div id="livePreviewCard" class="p-4 rounded border text-center position-relative overflow-hidden"
              style="min-height: 240px; display: flex; flex-direction: column; justify-content: center; align-items: center; <?= $prevBgStyle ?>">
           <h4 id="prevTitle" class="fw-bold mb-2" style="color: <?= e($curTitleColor) ?>;">
             <?= e($banner['title'] ?? 'Banner Title') ?>

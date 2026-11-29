@@ -135,7 +135,44 @@ if ($showFeatured) {
     } catch (Throwable $e) { $featured = []; }
 }
 
-// 5. Customer Reviews (cached 5 min)
+// 5. Custom Homepage Product Grids (cached 5 min)
+$customSections = [];
+try {
+    $rawSections = FileCache::remember('home:custom_sections', 300, function () {
+        return function_exists('homepage_sections_get') ? homepage_sections_get(true) : [];
+    });
+    foreach ($rawSections as $sec) {
+        $secId = (int)$sec['id'];
+        $lim   = max(2, min(40, (int)($sec['max_items'] ?? 8)));
+        $secProducts = FileCache::remember("home:section:{$secId}:{$lim}", 300, function () use ($pdo, $productCols, $secId, $lim) {
+            $stmt = $pdo->prepare(
+                "SELECT {$productCols}, c.name AS category_name, c.slug AS category_slug
+                 FROM homepage_section_products hsp
+                 JOIN products p ON p.id = hsp.product_id
+                 LEFT JOIN categories c ON c.id = p.category_id
+                 WHERE hsp.section_id = :sid AND p.status = 'active'
+                 ORDER BY hsp.sort_order ASC, p.created_at DESC, p.id DESC
+                 LIMIT :lim"
+            );
+            $stmt->bindValue(':sid', $secId, PDO::PARAM_INT);
+            $stmt->bindValue(':lim', $lim, PDO::PARAM_INT);
+            $stmt->execute();
+            $rows = $stmt->fetchAll() ?: [];
+            if (!empty($rows)) {
+                products_attach_card_data($rows);
+            }
+            return $rows;
+        });
+        if (!empty($secProducts)) {
+            $sec['products'] = $secProducts;
+            $customSections[] = $sec;
+        }
+    }
+} catch (Throwable $e) {
+    $customSections = [];
+}
+
+// 6. Customer Reviews (cached 5 min)
 $homeReviews = [];
 if ($showReviews) {
     try {
@@ -197,16 +234,16 @@ include __DIR__ . '/includes/partials/header.php';
 					];
 					$anim = $animations[$idx % 3];
 				?>
-				<div class="item-slick1 position-relative overflow-hidden" style="<?= $hasMedia ? 'height: auto; min-height: 360px; background: #0f172a;' : 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);' ?>">
+				<div class="item-slick1" style="position: relative; overflow: hidden; <?= $hasMedia ? 'min-height: 360px; background: #0f172a;' : 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);' ?>">
 					<?php if ($mediaType === 'video' && $vidUrl !== ''): ?>
-						<video autoplay muted loop playsinline style="width: 100%; height: auto; max-height: 680px; display: block; object-fit: contain;">
+						<video autoplay muted loop playsinline style="position: relative; z-index: 1; width: 100%; height: 100%; max-height: 680px; display: block; object-fit: contain;">
 							<source src="<?= htmlspecialchars($vidUrl, ENT_QUOTES, 'UTF-8') ?>" type="<?= str_ends_with(strtolower($vidUrl), '.webm') ? 'video/webm' : 'video/mp4' ?>">
 						</video>
 					<?php elseif ($bgImg !== ''): ?>
-						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="width: 100%; height: auto; max-height: 680px; display: block; object-fit: contain;">
+						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="position: relative; z-index: 1; width: 100%; height: 100%; max-height: 680px; display: block; object-fit: contain;">
 					<?php endif; ?>
 
-					<div class="<?= $hasMedia ? 'position-absolute w-100 h-100 d-flex align-items-center' : 'container h-full' ?>" style="<?= $hasMedia ? 'top: 0; left: 0; background: linear-gradient(90deg, rgba(15,23,42,0.58) 0%, rgba(15,23,42,0.18) 65%, transparent 100%);' : '' ?>">
+					<div class="<?= $hasMedia ? 'd-flex align-items-center' : 'container h-full' ?>" style="<?= $hasMedia ? 'position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; z-index: 2; background: linear-gradient(90deg, rgba(15,23,42,0.58) 0%, rgba(15,23,42,0.18) 65%, transparent 100%);' : '' ?>">
 						<div class="container h-full">
 							<div class="flex-col-l-m h-full p-t-40 p-b-30 respon5">
 								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[0] ?>" data-delay="0">
@@ -628,6 +665,31 @@ include __DIR__ . '/includes/partials/header.php';
 	</div>
 </section>
 <?php endif; ?>
+
+<!-- =================== CUSTOM PRODUCT GRIDS =================== -->
+<?php foreach ($customSections as $cSec): ?>
+<section class="bg0 p-t-20 p-b-80" aria-label="<?= htmlspecialchars($cSec['title'], ENT_QUOTES, 'UTF-8') ?>">
+	<div class="container">
+		<div class="d-flex justify-content-between align-items-end p-b-30">
+			<div>
+				<h3 class="ltext-103 cl5"><?= htmlspecialchars($cSec['title'], ENT_QUOTES, 'UTF-8') ?></h3>
+				<?php if (!empty($cSec['subtitle'])): ?>
+					<p class="stext-102 cl6 m-t-4"><?= htmlspecialchars($cSec['subtitle'], ENT_QUOTES, 'UTF-8') ?></p>
+				<?php endif; ?>
+			</div>
+			<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>" class="stext-101 cl2 hov-cl1 trans-04">
+				View All <i class="zmdi zmdi-arrow-right m-l-4"></i>
+			</a>
+		</div>
+		<div class="row">
+			<?php foreach ($cSec['products'] as $p):
+				$productCardExtraClass = '';
+				include __DIR__ . '/includes/partials/product_card.php';
+			endforeach; ?>
+		</div>
+	</div>
+</section>
+<?php endforeach; ?>
 
 <!-- =================== CUSTOMER REVIEWS STRIP =================== -->
 <?php if ($showReviews && !empty($homeReviews)): ?>

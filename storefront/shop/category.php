@@ -55,8 +55,38 @@ $perPage = max(6, (int)setting('shop_products_per_page', '12'));
 $page    = max(1, (int)($_GET['page'] ?? 1));
 $offset  = ($page - 1) * $perPage;
 
-$where  = ["p.status = 'active'", 'p.category_id = :cid'];
-$params = [':cid' => (int)$category['id']];
+// Include active descendant subcategories when viewing a parent category
+$categoryIds = [(int)$category['id']];
+try {
+    $allCats = function_exists('shop_active_categories') ? shop_active_categories() : [];
+    $childrenByParent = [];
+    foreach ($allCats as $ac) {
+        $pid = !empty($ac['parent_id']) ? (int)$ac['parent_id'] : 0;
+        if ($pid > 0) {
+            $childrenByParent[$pid][] = (int)$ac['id'];
+        }
+    }
+    $queue = [$category['id']];
+    while ($queue) {
+        $curr = (int)array_shift($queue);
+        foreach (($childrenByParent[$curr] ?? []) as $childId) {
+            if (!in_array($childId, $categoryIds, true)) {
+                $categoryIds[] = $childId;
+                $queue[] = $childId;
+            }
+        }
+    }
+} catch (Throwable $e) {}
+
+$catPlaceholders = [];
+$params = [];
+foreach ($categoryIds as $idx => $cidVal) {
+    $ph = ':cid_' . $idx;
+    $catPlaceholders[] = $ph;
+    $params[$ph] = $cidVal;
+}
+
+$where  = ["p.status = 'active'", 'p.category_id IN (' . implode(', ', $catPlaceholders) . ')'];
 
 if ($inStockOnly === '1') {
     $where[] = '(p.track_inventory = 0 OR p.allow_backorder = 1 OR COALESCE(vps.total_stock, p.stock) > 0)';

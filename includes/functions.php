@@ -1211,3 +1211,118 @@ function render_coza_pagination(int $currentPage, int $totalPages, array $queryP
     return $html;
 }
 
+/**
+ * Ensure custom homepage product grid tables exist (self-healing).
+ */
+function homepage_sections_ensure_tables(): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+    try {
+        $pdo = db();
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `homepage_sections` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `title` VARCHAR(120) NOT NULL,
+                `subtitle` VARCHAR(255) NULL DEFAULT NULL,
+                `slug` VARCHAR(120) NOT NULL UNIQUE,
+                `max_items` INT NOT NULL DEFAULT 8,
+                `sort_order` INT NOT NULL DEFAULT 0,
+                `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `homepage_section_products` (
+                `section_id` INT NOT NULL,
+                `product_id` INT NOT NULL,
+                `sort_order` INT NOT NULL DEFAULT 0,
+                PRIMARY KEY (`section_id`, `product_id`),
+                KEY `idx_hsp_product` (`product_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    } catch (Throwable $e) {
+        // Ignore on read-only / restricted contexts
+    }
+}
+
+/**
+ * Fetch custom homepage product grids.
+ */
+function homepage_sections_get(bool $activeOnly = false): array
+{
+    try {
+        homepage_sections_ensure_tables();
+        $where = $activeOnly ? 'WHERE hs.is_active = 1' : '';
+        return db()->query(
+            "SELECT hs.*, COUNT(hsp.product_id) AS product_count
+             FROM homepage_sections hs
+             LEFT JOIN homepage_section_products hsp ON hsp.section_id = hs.id
+             {$where}
+             GROUP BY hs.id
+             ORDER BY hs.sort_order ASC, hs.id ASC"
+        )->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Fetch custom homepage section IDs assigned to a product.
+ */
+function homepage_product_section_ids(int $productId): array
+{
+    if ($productId <= 0) {
+        return [];
+    }
+    try {
+        homepage_sections_ensure_tables();
+        $stmt = db()->prepare("SELECT section_id FROM homepage_section_products WHERE product_id = :pid");
+        $stmt->execute([':pid' => $productId]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Sync custom homepage section assignments for a product.
+ */
+function homepage_product_sync_sections(int $productId, array $sectionIds): void
+{
+    if ($productId <= 0) {
+        return;
+    }
+    try {
+        homepage_sections_ensure_tables();
+        $pdo = db();
+        $pdo->prepare("DELETE FROM homepage_section_products WHERE product_id = :pid")
+            ->execute([':pid' => $productId]);
+
+        $cleanIds = [];
+        foreach ($sectionIds as $sid) {
+            $sid = (int)$sid;
+            if ($sid > 0) {
+                $cleanIds[$sid] = $sid;
+            }
+        }
+        if ($cleanIds) {
+            $validStmt = $pdo->query("SELECT id FROM homepage_sections")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+            $validMap  = array_flip(array_map('intval', $validStmt));
+            $ins = $pdo->prepare("INSERT IGNORE INTO homepage_section_products (section_id, product_id, sort_order) VALUES (:sid, :pid, 0)");
+            foreach ($cleanIds as $sid) {
+                if (isset($validMap[$sid])) {
+                    $ins->execute([':sid' => $sid, ':pid' => $productId]);
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        // Non-fatal
+    }
+}
+
+

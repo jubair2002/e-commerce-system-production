@@ -86,7 +86,7 @@
 
     for(var i=0; i<arrowMainMenu.length; i++){
         $(arrowMainMenu[i]).on('click', function(){
-            $(this).parent().find('.sub-menu-m').slideToggle();
+            $(this).siblings('.sub-menu-m').slideToggle();
             $(this).toggleClass('turn-arrow-main-menu-m');
         })
     }

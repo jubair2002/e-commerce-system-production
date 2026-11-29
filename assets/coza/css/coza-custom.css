@@ -445,6 +445,7 @@ svg.i {
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
   padding: 6px 0 !important;
   min-width: 195px !important;
+  z-index: 1200 !important;
 }
 
 .sub-menu a {
@@ -1316,7 +1317,8 @@ svg.i {
 /* 10. Modern Dropdown Menu Styling */
 .main-menu>li>.sub-menu {
   border-radius: 10px;
-  overflow: hidden;
+  overflow: visible;
+  z-index: 1200;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
   border: 1px solid #eef0f3;
   padding: 8px 0;
@@ -1707,7 +1709,7 @@ svg.i {
   min-width: 175px;
   padding: 0 24px;
   background: #111827;
-  color: #ffffff !important;
+  color: #ffffff;
   border-radius: 8px;
   font-weight: 700;
   font-size: 14px;
