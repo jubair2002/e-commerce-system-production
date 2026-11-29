@@ -429,6 +429,15 @@ $response = [
         'slow'       => $slowRequests,
         'interfaces' => $knownInterfaces,
     ],
+    'redis'         => [
+        'cache_driver'  => strtolower((string)(function_exists('env') ? env('CACHE_DRIVER', 'file') : 'file')),
+        'session_driver'=> strtolower((string)(function_exists('env') ? env('SESSION_DRIVER', 'files') : 'files')),
+        'buffer_driver' => strtolower((string)(function_exists('env') ? env('TRAFFIC_BUFFER_DRIVER', 'db') : 'db')),
+        'cache_healthy' => class_exists('ConnectionManager', false) ? ConnectionManager::isHealthy('cache') : false,
+        'state_healthy' => class_exists('ConnectionManager', false) ? ConnectionManager::isHealthy('state') : false,
+        'cache_breaker' => class_exists('ConnectionManager', false) ? ConnectionManager::breakerState('cache') : 'unknown',
+        'state_breaker' => class_exists('ConnectionManager', false) ? ConnectionManager::breakerState('state') : 'unknown',
+    ],
 ];
 
 if (!headers_sent()) {

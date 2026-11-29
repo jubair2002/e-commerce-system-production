@@ -600,6 +600,21 @@ include __DIR__ . '/includes/header.php';
 
       <!-- TAB 3: ALERT RULES -->
       <div class="tab-pane fade" id="alertsTab">
+        <div class="card border-0 shadow-sm mb-3">
+          <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+            <div>
+              <strong>Redis Drivers:</strong>
+              Cache=<code><?= e(env('CACHE_DRIVER', 'file')) ?></code>,
+              Session=<code><?= e(env('SESSION_DRIVER', 'files')) ?></code>,
+              RateLimit=<code><?= e(env('RATE_LIMIT_DRIVER', 'file')) ?></code>,
+              Telemetry=<code><?= e(env('TRAFFIC_BUFFER_DRIVER', 'db')) ?></code>
+            </div>
+            <div>
+              <span class="badge <?= ConnectionManager::isHealthy('cache') ? 'bg-success' : 'bg-secondary' ?>">Cache: <?= e(ConnectionManager::breakerState('cache')) ?></span>
+              <span class="badge <?= ConnectionManager::isHealthy('state') ? 'bg-success' : 'bg-secondary' ?>">State: <?= e(ConnectionManager::breakerState('state')) ?></span>
+            </div>
+          </div>
+        </div>
         <div class="d-flex justify-content-between align-items-center mb-3">
           <div>
             <h6 class="fw-bold mb-0">System Health Alert Triggers</h6>
