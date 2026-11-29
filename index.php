@@ -275,25 +275,31 @@ include __DIR__ . '/includes/partials/header.php';
 
 <!-- =================== CATEGORY BANNER CARDS =================== -->
 <?php if ($showCategories && (!empty($categoryBanners) || !empty($categories))): ?>
-<div class="sec-banner bg0 p-t-80 p-b-50">
+<section class="sec-banner bg0 p-t-60 p-b-40">
 	<div class="container">
-		<div class="row">
+		<div class="d-flex justify-content-between align-items-end m-b-25">
+			<div>
+				<h3 class="ltext-103 cl5" style="font-size: 26px;">Shop by Category</h3>
+				<p class="stext-102 cl6 m-t-4">Explore our curated collections</p>
+			</div>
+			<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>" class="stext-101 cl2 hov-cl1 trans-04">
+				All Products <i class="zmdi zmdi-arrow-right m-l-4"></i>
+			</a>
+		</div>
+
+		<div class="jp-cat-grid">
 			<?php if (!empty($categoryBanners)): ?>
 				<?php 
-				$bannerCount = count($categoryBanners);
-				$colClass = $bannerCount >= 4 ? 'col-md-6 col-xl-3' : ($bannerCount === 2 ? 'col-md-6' : 'col-md-6 col-xl-4');
 				foreach ($categoryBanners as $b): 
 					$bImg    = !empty($b['image']) ? banner_image_url($b['image']) : '';
 					$bTitle  = $b['title'];
 					$bSub    = $b['subtitle'] ?? '';
-					$bBtnTxt = !empty($b['button_text']) ? $b['button_text'] : 'Shop Now';
 					$bUrl    = !empty($b['button_url']) ? $b['button_url'] : route('shop');
 
 					$displaySub = $bSub;
 					$matchedCount = null;
 					$matchedCat = null;
 					if (!empty($categories)) {
-						// 1. Try URL slug or ID exact match
 						$urlSlug = null;
 						$urlCatId = null;
 						if (!empty($bUrl)) {
@@ -329,7 +335,6 @@ include __DIR__ . '/includes/partials/header.php';
 							}
 						}
 
-						// 2. Try exact name match or slugified name match
 						if (!$matchedCat) {
 							foreach ($categories as $cat) {
 								if (strcasecmp($cat['name'], $bTitle) === 0 || strcasecmp($cat['slug'], slugify($bTitle)) === 0) {
@@ -339,7 +344,6 @@ include __DIR__ . '/includes/partials/header.php';
 							}
 						}
 
-						// 3. Try word boundary match (prevents "Men" matching inside "Women")
 						if (!$matchedCat) {
 							foreach ($categories as $cat) {
 								if (preg_match('/\b' . preg_quote($cat['name'], '/') . '\b/i', $bTitle) ||
@@ -355,7 +359,6 @@ include __DIR__ . '/includes/partials/header.php';
 						}
 					}
 
-					// Fallback dynamic count query if banner title was not matched in category array
 					if ($matchedCount === null) {
 						try {
 							$term = '%' . strtolower(trim($bTitle)) . '%';
@@ -374,80 +377,67 @@ include __DIR__ . '/includes/partials/header.php';
 					} else {
 						$displaySub = 'Explore Collection';
 					}
+					$initial = strtoupper(mb_substr(trim($bTitle), 0, 1));
 				?>
-				<div class="<?= $colClass ?> p-b-30 m-lr-auto">
-					<!-- Block1 -->
-					<div class="block1 wrap-pic-w">
+				<a href="<?= htmlspecialchars($bUrl, ENT_QUOTES, 'UTF-8') ?>" class="jp-cat-card">
+					<div class="jp-cat-media">
 						<?php if ($bImg): ?>
-							<img src="<?= htmlspecialchars($bImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="width: 100%; aspect-ratio: 4/3; object-fit: cover;">
+							<img src="<?= htmlspecialchars($bImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
 						<?php else: ?>
-							<div class="block1-fallback-box" style="width: 100%; aspect-ratio: 4/3; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); display: flex; align-items: center; justify-content: center;">
-								<span style="font-size: 16px; font-weight: 700; color: #94a3b8; letter-spacing: 2px; text-transform: uppercase;"><?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?></span>
+							<div class="jp-cat-placeholder">
+								<span class="jp-cat-monogram"><?= htmlspecialchars($initial, ENT_QUOTES, 'UTF-8') ?></span>
 							</div>
 						<?php endif; ?>
-
-						<a href="<?= htmlspecialchars($bUrl, ENT_QUOTES, 'UTF-8') ?>" class="block1-txt ab-t-l s-full flex-col-l-sb p-lr-38 p-tb-34 trans-03 respon3">
-							<div class="block1-txt-child1 flex-col-l">
-								<span class="block1-name ltext-102 trans-04 p-b-8">
-									<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>
-								</span>
-
-								<?php if ($displaySub !== ''): ?>
-								<span class="block1-info stext-102 trans-04">
-									<?= htmlspecialchars($displaySub, ENT_QUOTES, 'UTF-8') ?>
-								</span>
-								<?php endif; ?>
-							</div>
-
-							<div class="block1-txt-child2 p-b-4 trans-05">
-								<div class="block1-link stext-101 cl0 trans-09">
-									<?= htmlspecialchars($bBtnTxt, ENT_QUOTES, 'UTF-8') ?>
-								</div>
-							</div>
-						</a>
 					</div>
-				</div>
+					<div class="jp-cat-body">
+						<div class="jp-cat-info">
+							<h4 class="jp-cat-title"><?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?></h4>
+							<?php if ($displaySub !== ''): ?>
+								<span class="jp-cat-sub"><?= htmlspecialchars($displaySub, ENT_QUOTES, 'UTF-8') ?></span>
+							<?php endif; ?>
+						</div>
+						<span class="jp-cat-arrow" aria-hidden="true">
+							<i class="zmdi zmdi-arrow-right"></i>
+						</span>
+					</div>
+				</a>
 				<?php endforeach; ?>
 			<?php else: ?>
 				<?php 
-				// Fallback to active categories from DB
-				$bannerCats = array_slice($categories, 0, 3);
+				$bannerCats = array_slice($categories, 0, 6);
 				foreach ($bannerCats as $cat): 
-					$catImg = category_image_url($cat['image'] ?? null);
+					$catImg = !empty($cat['image']) ? category_image_url($cat['image']) : '';
 					$pCount = (int)($cat['product_count'] ?? 0);
 					$catSub = ($pCount > 0)
 						? ($pCount === 1 ? '1 Product' : "{$pCount} Products")
 						: (!empty($cat['description']) ? $cat['description'] : 'Explore Collection');
+					$initial = strtoupper(mb_substr(trim($cat['name']), 0, 1));
 				?>
-				<div class="col-md-6 col-xl-4 p-b-30 m-lr-auto">
-					<!-- Block1 -->
-					<div class="block1 wrap-pic-w">
-						<img src="<?= htmlspecialchars($catImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($cat['name'], ENT_QUOTES, 'UTF-8') ?>" style="width: 100%; aspect-ratio: 4/3; object-fit: cover;">
-
-						<a href="<?= htmlspecialchars(route('category', ['slug' => $cat['slug']]), ENT_QUOTES, 'UTF-8') ?>" class="block1-txt ab-t-l s-full flex-col-l-sb p-lr-38 p-tb-34 trans-03 respon3">
-							<div class="block1-txt-child1 flex-col-l">
-								<span class="block1-name ltext-102 trans-04 p-b-8">
-									<?= htmlspecialchars($cat['name'], ENT_QUOTES, 'UTF-8') ?>
-								</span>
-
-								<span class="block1-info stext-102 trans-04">
-									<?= htmlspecialchars($catSub, ENT_QUOTES, 'UTF-8') ?>
-								</span>
+				<a href="<?= htmlspecialchars(route('category', ['slug' => $cat['slug']]), ENT_QUOTES, 'UTF-8') ?>" class="jp-cat-card">
+					<div class="jp-cat-media">
+						<?php if ($catImg): ?>
+							<img src="<?= htmlspecialchars($catImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($cat['name'], ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
+						<?php else: ?>
+							<div class="jp-cat-placeholder">
+								<span class="jp-cat-monogram"><?= htmlspecialchars($initial, ENT_QUOTES, 'UTF-8') ?></span>
 							</div>
-
-							<div class="block1-txt-child2 p-b-4 trans-05">
-								<div class="block1-link stext-101 cl0 trans-09">
-									Shop Now
-								</div>
-							</div>
-						</a>
+						<?php endif; ?>
 					</div>
-				</div>
+					<div class="jp-cat-body">
+						<div class="jp-cat-info">
+							<h4 class="jp-cat-title"><?= htmlspecialchars($cat['name'], ENT_QUOTES, 'UTF-8') ?></h4>
+							<span class="jp-cat-sub"><?= htmlspecialchars($catSub, ENT_QUOTES, 'UTF-8') ?></span>
+						</div>
+						<span class="jp-cat-arrow" aria-hidden="true">
+							<i class="zmdi zmdi-arrow-right"></i>
+						</span>
+					</div>
+				</a>
 				<?php endforeach; ?>
 			<?php endif; ?>
 		</div>
 	</div>
-</div>
+</section>
 <?php endif; ?>
 
 <!-- =================== NEW ARRIVALS SECTION =================== -->

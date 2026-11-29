@@ -246,6 +246,175 @@ svg.i {
   flex-shrink: 0 !important;
 }
 
+/* Redesigned Category Showcase Grid (Desktop + Mobile) */
+.jp-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 18px;
+}
+
+.jp-cat-card {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  text-decoration: none !important;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.jp-cat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.09);
+  border-color: #cbd5e1;
+}
+
+.jp-cat-media {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #f8fafc;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.jp-cat-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.jp-cat-card:hover .jp-cat-media img {
+  transform: scale(1.04);
+}
+
+.jp-cat-placeholder {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2f6 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jp-cat-monogram {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 22px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.jp-cat-body {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.jp-cat-info {
+  min-width: 0;
+}
+
+.jp-cat-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jp-cat-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jp-cat-arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #0f172a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 14px;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.jp-cat-card:hover .jp-cat-arrow {
+  background: #0f172a;
+  color: #ffffff;
+  transform: translateX(2px);
+}
+
+@media (max-width: 767.98px) {
+  .jp-cat-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .jp-cat-body {
+    padding: 10px 12px;
+  }
+  .jp-cat-title {
+    font-size: 13.5px;
+  }
+  .jp-cat-sub {
+    font-size: 11.5px;
+  }
+  .jp-cat-arrow {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+}
+
+[data-theme="dark"] .jp-cat-card {
+  background: #1e293b;
+  border-color: #334155;
+}
+[data-theme="dark"] .jp-cat-media,
+[data-theme="dark"] .jp-cat-placeholder {
+  background: #0f172a;
+  border-color: #334155;
+}
+[data-theme="dark"] .jp-cat-monogram {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+[data-theme="dark"] .jp-cat-title {
+  color: #f8fafc;
+}
+[data-theme="dark"] .jp-cat-sub {
+  color: #94a3b8;
+}
+[data-theme="dark"] .jp-cat-arrow {
+  background: #334155;
+  color: #f8fafc;
+}
+
 .main-menu>li>a:hover {
   color: #ef4444 !important;
 }
