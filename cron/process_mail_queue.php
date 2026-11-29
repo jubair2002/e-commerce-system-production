@@ -114,6 +114,9 @@ try {
     }
 
     update_setting('mail_last_run', (string)time());
+    if (function_exists('cron_record_heartbeat')) {
+        cron_record_heartbeat('process_mail_queue', 'ok', "sent={$sent} failed={$failed}");
+    }
 
     $elapsed = round(microtime(true) - $start, 3);
     echo "[" . date('Y-m-d H:i:s') . "] Processed: " . count($claimedIds) . ", Sent: {$sent}, Failed: {$failed} in {$elapsed}s.\n";

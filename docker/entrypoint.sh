@@ -4,8 +4,30 @@ set -e
 APP_ROLE="${APP_ROLE:-all}"
 echo "=== Starting Jinishpotro Container (APP_ROLE=${APP_ROLE}) ==="
 
-# 1. Export container environment variables to /etc/environment cleanly (overwrite, deduplicated)
-env | grep -E '^(DB_|AWS_|S3_|STORAGE_|APP_|BASE_|SITE_|METRICS_|MAIL_|FORCE_HTTPS|REDIS_|CACHE_|SESSION_|RATE_|TRAFFIC_|TRUSTED_|UPLOADS_|LOCAL_)' | sort -u > /etc/environment 2>/dev/null || true
+# 1. Export container environment variables to /etc/environment cleanly (properly quoted + exported for cron)
+php -r '
+$prefixes = ["DB_","AWS_","S3_","STORAGE_","APP_","BASE_","SITE_","METRICS_","MAIL_","FORCE_HTTPS","REDIS_","CACHE_","SESSION_","RATE_","TRAFFIC_","TRUSTED_","UPLOADS_","LOCAL_"];
+$lines = [];
+foreach ($_ENV as $k => $v) {
+    foreach ($prefixes as $p) {
+        if (str_starts_with($k, $p)) {
+            $lines[$k] = "export " . $k . "=" . escapeshellarg((string)$v);
+            break;
+        }
+    }
+}
+foreach (getenv() as $k => $v) {
+    if (isset($lines[$k])) continue;
+    foreach ($prefixes as $p) {
+        if (str_starts_with($k, $p)) {
+            $lines[$k] = "export " . $k . "=" . escapeshellarg((string)$v);
+            break;
+        }
+    }
+}
+ksort($lines);
+file_put_contents("/etc/environment", implode("\n", $lines) . "\n");
+' 2>/dev/null || true
 
 # 2. Wait for MySQL database to be accessible
 echo "Waiting for MySQL database at ${DB_HOST:-db}:${DB_PORT:-3306}..."

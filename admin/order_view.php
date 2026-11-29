@@ -165,19 +165,21 @@ include __DIR__ . '/includes/header.php';
 
 <div class="d-flex justify-content-between flex-wrap align-items-center mb-4 gap-2">
   <div>
-    <a href="<?= e(admin_url('orders.php')) ?>" class="text-decoration-none small text-muted">
-      <i class="bi bi-arrow-left"></i> Back to Orders
-    </a>
-    <h3 class="mt-1 mb-0">
-      Order #<?= e($order['order_number']) ?>
-      <span class="badge <?= e($statusBadge[$order['status']] ?? 'text-bg-secondary') ?> align-middle ms-2 text-uppercase fs-6">
-        <?= e($order['status']) ?>
-      </span>
-      <?php if (!empty($order['stock_restored'])): ?>
-        <span class="badge bg-secondary align-middle ms-1" style="font-size: 11px;">Stock Restored</span>
-      <?php endif; ?>
-    </h3>
-    <div class="text-muted small">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <a href="<?= e(admin_url('orders.php')) ?>" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i> Back to Orders
+      </a>
+      <h3 class="mb-0">
+        Order #<?= e($order['order_number']) ?>
+        <span class="badge <?= e($statusBadge[$order['status']] ?? 'text-bg-secondary') ?> align-middle ms-2 text-uppercase fs-6">
+          <?= e($order['status']) ?>
+        </span>
+        <?php if (!empty($order['stock_restored'])): ?>
+          <span class="badge bg-secondary align-middle ms-1" style="font-size: 11px;">Stock Restored</span>
+        <?php endif; ?>
+      </h3>
+    </div>
+    <div class="text-muted small mt-1">
       Placed on <?= date('F j, Y \a\t g:i a', strtotime($order['created_at'])) ?> · IP: <?= e($order['ip_address'] ?: 'N/A') ?>
     </div>
   </div>

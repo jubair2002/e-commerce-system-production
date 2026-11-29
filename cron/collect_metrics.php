@@ -21,24 +21,30 @@ require_once __DIR__ . '/../includes/shop_bootstrap.php';
 // Command-line flags
 $opts = getopt('', ['force', 'verbose']);
 $verbose = isset($opts['verbose']);
+$force   = isset($opts['force']);
 
 if ($verbose) {
     echo "[" . date('Y-m-d H:i:s') . "] Starting system metrics collection...\n";
 }
 
-// Lock file protection
+// Lock file protection (55s TTL so 1-min cron never skips, --force bypasses lock wait)
 $lockDir = __DIR__ . '/../storage';
 if (!is_dir($lockDir)) {
     @mkdir($lockDir, 0755, true);
 }
 require_once __DIR__ . '/../includes/FileCache.php';
-$lockToken = cache_lock('cron:collect_metrics', 300, 0);
+$lockToken = $force ? null : cache_lock('cron:collect_metrics', 55, 0);
 
-if ($lockToken === null) {
+if (!$force && $lockToken === null) {
     if ($verbose) {
         echo "Collector already running. Skipping execution.\n";
     }
     exit(0);
+}
+if ($lockToken !== null) {
+    register_shutdown_function(static function () use ($lockToken): void {
+        cache_unlock('cron:collect_metrics', $lockToken);
+    });
 }
 
 // State storage for delta calculations (QPS, CPU, network rates)
@@ -736,8 +742,14 @@ if (($now - $lastPurge) > 86400) {
 // Save state to disk
 @file_put_contents($stateFile, json_encode($state, JSON_PRETTY_PRINT));
 
+if (function_exists('cron_record_heartbeat')) {
+    cron_record_heartbeat('collect_metrics', 'ok', "CPU={$cpuPercent}% QPS={$dbQps}");
+}
+
 // Release lock
-cache_unlock('cron:collect_metrics', $lockToken);
+if ($lockToken !== null) {
+    cache_unlock('cron:collect_metrics', $lockToken);
+}
 
 if ($verbose) {
     echo "[" . date('Y-m-d H:i:s') . "] Completed successfully.\n";

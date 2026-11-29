@@ -331,4 +331,55 @@ final class ConnectionManager
         }
         return $deleted;
     }
+
+    /**
+     * Return safe, fail-open diagnostic stats for a Redis role.
+     */
+    public static function stats(string $role): array
+    {
+        $base = [
+            'healthy' => self::isHealthy($role),
+            'breaker' => self::breakerState($role),
+            'used_memory_human' => null,
+            'connected_clients' => null,
+            'uptime_in_seconds' => null,
+            'hit_rate_pct'      => null,
+            'keys_count'        => null,
+        ];
+        $client = self::get($role);
+        if (!$client) {
+            return $base;
+        }
+        try {
+            $info = $client->info();
+            if (is_array($info)) {
+                $flat = [];
+                foreach ($info as $k => $v) {
+                    if (is_array($v)) {
+                        foreach ($v as $sk => $sv) {
+                            $flat[$sk] = $sv;
+                        }
+                    } else {
+                        $flat[$k] = $v;
+                    }
+                }
+                $base['used_memory_human'] = $flat['used_memory_human'] ?? null;
+                $base['connected_clients'] = isset($flat['connected_clients']) ? (int)$flat['connected_clients'] : null;
+                $base['uptime_in_seconds'] = isset($flat['uptime_in_seconds']) ? (int)$flat['uptime_in_seconds'] : null;
+                $hits   = (int)($flat['keyspace_hits'] ?? 0);
+                $misses = (int)($flat['keyspace_misses'] ?? 0);
+                if ($hits + $misses > 0) {
+                    $base['hit_rate_pct'] = round(($hits / ($hits + $misses)) * 100, 1);
+                }
+            }
+            if (method_exists($client, 'dbSize')) {
+                $base['keys_count'] = (int)$client->dbSize();
+            } elseif (method_exists($client, 'dbsize')) {
+                $base['keys_count'] = (int)$client->dbsize();
+            }
+        } catch (Throwable $e) {
+            // Fail-open diagnostics
+        }
+        return $base;
+    }
 }

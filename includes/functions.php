@@ -1325,4 +1325,34 @@ function homepage_product_sync_sections(int $productId, array $sectionIds): void
     }
 }
 
+/**
+ * Record a cron job execution heartbeat in storage/cron_heartbeats.json.
+ */
+function cron_record_heartbeat(string $jobName, string $status = 'ok', string $note = ''): void
+{
+    try {
+        $dir = defined('ROOT_PATH') ? ROOT_PATH . '/storage' : dirname(__DIR__) . '/storage';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $file = $dir . '/cron_heartbeats.json';
+        $data = [];
+        if (file_exists($file)) {
+            $raw = @file_get_contents($file);
+            if ($raw) {
+                $data = json_decode($raw, true) ?: [];
+            }
+        }
+        $data[$jobName] = [
+            'last_run_at' => date('Y-m-d H:i:s'),
+            'last_run_ts' => time(),
+            'status'      => $status,
+            'note'        => $note,
+        ];
+        @file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT), LOCK_EX);
+    } catch (Throwable $e) {
+        // Non-fatal
+    }
+}
+
 

@@ -135,6 +135,48 @@ try {
 $reqPerMin = round($recentReqCount / 5, 1);
 $errorRate = ($recentReqCount > 0) ? round(($recentErrors / $recentReqCount) * 100, 2) : 0.0;
 
+// Live MySQL diagnostics (always fresh even if collector hasn't run in last few seconds)
+$dbLive = [
+    'threads_connected' => isset($latestSM['db_threads']) ? (int)$latestSM['db_threads'] : 0,
+    'threads_running'   => 0,
+    'max_connections'   => 151,
+    'conn_pct'          => 0.0,
+    'uptime_sec'        => 0,
+    'buffer_hit_pct'    => 100.0,
+    'aborted_connects'  => 0,
+    'table_locks_waited'=> 0,
+    'slow_queries'      => isset($latestSM['db_slow_queries']) ? (int)$latestSM['db_slow_queries'] : 0,
+    'size_bytes'        => isset($latestSM['db_size_bytes']) ? (int)$latestSM['db_size_bytes'] : 0,
+];
+try {
+    $stRows = $pdo->query(
+        "SHOW GLOBAL STATUS WHERE Variable_name IN (
+            'Threads_connected', 'Threads_running', 'Slow_queries', 'Uptime',
+            'Aborted_connects', 'Table_locks_waited',
+            'Innodb_buffer_pool_reads', 'Innodb_buffer_pool_read_requests'
+        )"
+    )->fetchAll(PDO::FETCH_KEY_PAIR);
+    $maxConn = (int)($pdo->query("SELECT @@max_connections")->fetchColumn() ?: 151);
+    $dbLive['threads_connected'] = (int)($stRows['Threads_connected'] ?? $dbLive['threads_connected']);
+    $dbLive['threads_running']   = (int)($stRows['Threads_running'] ?? 0);
+    $dbLive['max_connections']   = max(1, $maxConn);
+    $dbLive['conn_pct']          = round(($dbLive['threads_connected'] / $dbLive['max_connections']) * 100, 1);
+    $dbLive['uptime_sec']        = (int)($stRows['Uptime'] ?? 0);
+    $dbLive['slow_queries']      = (int)($stRows['Slow_queries'] ?? $dbLive['slow_queries']);
+    $dbLive['aborted_connects']  = (int)($stRows['Aborted_connects'] ?? 0);
+    $dbLive['table_locks_waited']= (int)($stRows['Table_locks_waited'] ?? 0);
+    $bpReq   = (float)($stRows['Innodb_buffer_pool_read_requests'] ?? 0);
+    $bpReads = (float)($stRows['Innodb_buffer_pool_reads'] ?? 0);
+    if ($bpReq > 0) {
+        $dbLive['buffer_hit_pct'] = max(0.0, min(100.0, round((1 - ($bpReads / $bpReq)) * 100, 2)));
+    }
+    if ($dbLive['size_bytes'] === 0) {
+        $dbLive['size_bytes'] = (int)($pdo->query("SELECT SUM(data_length + index_length) FROM information_schema.TABLES WHERE table_schema = DATABASE()")->fetchColumn() ?: 0);
+    }
+} catch (Throwable $e) {
+    log_monitor_ajax_error("Failed to fetch live MySQL diagnostics", $e);
+}
+
 $tiles = [
     'cpu_percent'       => isset($latestSM['cpu_percent']) && $latestSM['cpu_percent'] !== null ? (float)$latestSM['cpu_percent'] : 0.0,
     'cpu_cores'         => (int)($latestSM['cpu_cores'] ?? 1),
@@ -153,10 +195,17 @@ $tiles = [
     'net_rx_rate'       => (int)($latestSM['net_rx_rate'] ?? 0),
     'net_tx_rate'       => (int)($latestSM['net_tx_rate'] ?? 0),
     'uptime_sec'        => (int)($latestSM['uptime_sec'] ?? 0),
-    'db_threads'        => isset($latestSM['db_threads']) && $latestSM['db_threads'] !== null ? (int)$latestSM['db_threads'] : 0,
+    'db_threads'        => $dbLive['threads_connected'],
+    'db_threads_running'=> $dbLive['threads_running'],
+    'db_max_connections'=> $dbLive['max_connections'],
+    'db_conn_pct'       => $dbLive['conn_pct'],
     'db_qps'            => isset($latestSM['db_qps']) && $latestSM['db_qps'] !== null ? (float)$latestSM['db_qps'] : 0.0,
-    'db_slow_queries'   => isset($latestSM['db_slow_queries']) && $latestSM['db_slow_queries'] !== null ? (int)$latestSM['db_slow_queries'] : 0,
-    'db_size_bytes'     => isset($latestSM['db_size_bytes']) && $latestSM['db_size_bytes'] !== null ? (int)$latestSM['db_size_bytes'] : 0,
+    'db_slow_queries'   => $dbLive['slow_queries'],
+    'db_size_bytes'     => $dbLive['size_bytes'],
+    'db_uptime_sec'     => $dbLive['uptime_sec'],
+    'db_buffer_hit_pct' => $dbLive['buffer_hit_pct'],
+    'db_aborted_connects'=> $dbLive['aborted_connects'],
+    'db_table_locks_waited'=> $dbLive['table_locks_waited'],
     'php_version'       => $latestSM['php_version'] ?? PHP_VERSION,
     'req_per_min'       => $reqPerMin,
     'error_rate'        => $errorRate,
@@ -414,6 +463,33 @@ $quotaGb = (float)setting('monitor_bandwidth_quota_gb', '0');
 $quotaBytes = $quotaGb * 1073741824;
 $quotaPercent = ($quotaBytes > 0) ? min(100, round(($monthBandwidthBytes / $quotaBytes) * 100, 1)) : 0.0;
 
+// Cron heartbeats & Mail Queue stats
+$cronHeartbeats = [];
+$hbFile = dirname(__DIR__, 2) . '/storage/cron_heartbeats.json';
+if (file_exists($hbFile)) {
+    $rawHb = @file_get_contents($hbFile);
+    if ($rawHb) {
+        $cronHeartbeats = json_decode($rawHb, true) ?: [];
+    }
+}
+if (!isset($cronHeartbeats['collect_metrics']) && $lastCollectedAt) {
+    $cronHeartbeats['collect_metrics'] = [
+        'last_run_at' => $lastCollectedAt,
+        'last_run_ts' => strtotime($lastCollectedAt),
+        'status'      => $collectorRunning ? 'ok' : 'stale',
+        'note'        => '',
+    ];
+}
+$mailQueueStats = ['pending' => 0, 'failed' => 0];
+try {
+    $mqRows = $pdo->query("SELECT status, COUNT(*) AS cnt FROM mail_queue GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $mailQueueStats['pending'] = (int)($mqRows['pending'] ?? 0);
+    $mailQueueStats['failed']  = (int)($mqRows['failed'] ?? 0);
+} catch (Throwable $e) {}
+
+$redisCacheStats = class_exists('ConnectionManager', false) ? ConnectionManager::stats('cache') : ['healthy' => false, 'breaker' => 'unavailable'];
+$redisStateStats = class_exists('ConnectionManager', false) ? ConnectionManager::stats('state') : ['healthy' => false, 'breaker' => 'unavailable'];
+
 $response = [
     'generated_at'  => date('Y-m-d H:i:s'),
     'range'         => $range,
@@ -429,14 +505,21 @@ $response = [
         'slow'       => $slowRequests,
         'interfaces' => $knownInterfaces,
     ],
+    'cron'          => [
+        'jobs'       => $cronHeartbeats,
+        'mail_queue' => $mailQueueStats,
+    ],
     'redis'         => [
         'cache_driver'  => strtolower((string)(function_exists('env') ? env('CACHE_DRIVER', 'file') : 'file')),
         'session_driver'=> strtolower((string)(function_exists('env') ? env('SESSION_DRIVER', 'files') : 'files')),
+        'rate_driver'   => strtolower((string)(function_exists('env') ? env('RATE_LIMIT_DRIVER', 'file') : 'file')),
         'buffer_driver' => strtolower((string)(function_exists('env') ? env('TRAFFIC_BUFFER_DRIVER', 'db') : 'db')),
-        'cache_healthy' => class_exists('ConnectionManager', false) ? ConnectionManager::isHealthy('cache') : false,
-        'state_healthy' => class_exists('ConnectionManager', false) ? ConnectionManager::isHealthy('state') : false,
-        'cache_breaker' => class_exists('ConnectionManager', false) ? ConnectionManager::breakerState('cache') : 'unknown',
-        'state_breaker' => class_exists('ConnectionManager', false) ? ConnectionManager::breakerState('state') : 'unknown',
+        'cache_healthy' => $redisCacheStats['healthy'],
+        'state_healthy' => $redisStateStats['healthy'],
+        'cache_breaker' => $redisCacheStats['breaker'],
+        'state_breaker' => $redisStateStats['breaker'],
+        'cache_stats'   => $redisCacheStats,
+        'state_stats'   => $redisStateStats,
     ],
 ];
 

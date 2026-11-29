@@ -448,6 +448,26 @@ include __DIR__ . '/includes/header.php';
       </div>
     </div>
   </div>
+
+  <!-- Chart 7: Database Activity (MySQL QPS & Active Threads) -->
+  <div class="col-12">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-database-fill-gear text-primary me-2"></i> Database Activity (MySQL QPS &amp; Active Connections)</h6>
+        <div class="d-flex flex-wrap gap-2 small">
+          <span class="badge text-bg-light border text-dark">Buffer Hit: <strong id="badgeDbBufHit">--%</strong></span>
+          <span class="badge text-bg-light border text-dark">Connections: <strong id="badgeDbConns">-- / --</strong></span>
+          <span class="badge text-bg-light border text-dark">Slow Queries: <strong id="badgeDbSlow">--</strong></span>
+          <span class="badge text-bg-light border text-dark">Error Rate: <strong id="badgeAppErrRate">0%</strong></span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="height: 240px;">
+          <canvas id="chartDatabase"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Tabs Section: Slow Requests, Server Environment, Alert Rules, Integrations -->
@@ -550,8 +570,11 @@ include __DIR__ . '/includes/header.php';
               <div class="card-body p-3">
                 <table class="table table-sm table-borderless mb-0">
                   <tr><td class="text-muted">Database Engine:</td><td class="fw-bold text-end"><?= e($dbVersion) ?></td></tr>
-                  <tr><td class="text-muted">Total DB Size:</td><td class="fw-bold text-end"><?= round($dbSize / 1048576, 2) ?> MB</td></tr>
+                  <tr><td class="text-muted">Total DB Size:</td><td class="fw-bold text-end" id="dbSizeSpan"><?= round($dbSize / 1048576, 2) ?> MB</td></tr>
                   <tr><td class="text-muted">Active Connections:</td><td class="fw-bold text-end" id="dbThreadsSpan"><?= e($latestSample['db_threads'] ?? 1) ?></td></tr>
+                  <tr><td class="text-muted">Running Queries:</td><td class="fw-bold text-end" id="dbRunningSpan">--</td></tr>
+                  <tr><td class="text-muted">InnoDB Buffer Hit:</td><td class="fw-bold text-end" id="dbBufHitSpan">--%</td></tr>
+                  <tr><td class="text-muted">Slow / Aborted:</td><td class="fw-bold text-end" id="dbSlowAbortedSpan">-- / --</td></tr>
                 </table>
                 <hr class="my-2">
                 <div class="small fw-semibold mb-2">Largest Database Tables:</div>
@@ -567,13 +590,23 @@ include __DIR__ . '/includes/header.php';
             </div>
           </div>
 
-          <!-- Storage Breakdown & Cleanup -->
+          <!-- Redis & Cron Diagnostics -->
           <div class="col-12 col-xl-4">
             <div class="card h-100 border">
               <div class="card-header bg-light py-2 fw-semibold d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-archive text-primary me-2"></i> Storage Breakdown</span>
+                <span><i class="bi bi-lightning-charge text-primary me-2"></i> Redis, Cron &amp; Storage</span>
               </div>
               <div class="card-body p-3">
+                <div class="small fw-semibold mb-2">Redis Cache &amp; State</div>
+                <table class="table table-sm table-borderless mb-2">
+                  <tr><td class="text-muted">Cache Driver:</td><td class="fw-bold text-end" id="redisCacheInfo">--</td></tr>
+                  <tr><td class="text-muted">State Driver:</td><td class="fw-bold text-end" id="redisStateInfo">--</td></tr>
+                  <tr><td class="text-muted">Mail Queue:</td><td class="fw-bold text-end" id="mailQueueInfo">--</td></tr>
+                </table>
+                <div class="small fw-semibold mb-1">Cron Jobs Heartbeat</div>
+                <ul class="list-group list-group-flush small mb-3" id="cronJobsList">
+                  <li class="list-group-item px-0 py-1 text-muted">Loading cron status...</li>
+                </ul>
                 <table class="table table-sm table-borderless mb-0">
                   <tr><td class="text-muted">Uploads Directory:</td><td class="fw-bold text-end"><?= round($uploadsSize / 1048576, 2) ?> MB</td></tr>
                   <tr><td class="text-muted">Metrics Retention:</td><td class="fw-bold text-end"><?= e(setting('monitor_retention_days', '14')) ?> Days</td></tr>
@@ -817,6 +850,7 @@ document.addEventListener('DOMContentLoaded', function () {
     let chartBandwidth = null;
     let chartRequests = null;
     let chartStatus  = null;
+    let chartDatabase = null;
 
     function formatBytes(bytes, decimals = 1) {
         if (!bytes || bytes <= 0) return '0 B';
@@ -916,6 +950,20 @@ document.addEventListener('DOMContentLoaded', function () {
                 y: { stacked: true, grid: { color: gridColor } }
             }}
         });
+
+        // 7. Database Activity (QPS & Active Threads)
+        chartDatabase = new Chart(document.getElementById('chartDatabase').getContext('2d'), {
+            type: 'line',
+            data: { labels: [], datasets: [
+                { label: 'MySQL QPS', data: [], borderColor: '#6366f1', backgroundColor: 'rgba(99, 102, 241, 0.12)', yAxisID: 'yQps', fill: true, tension: 0.3 },
+                { label: 'Active Connections', data: [], borderColor: '#0ea5e9', borderDash: [4, 4], yAxisID: 'yThreads', fill: false, tension: 0.3 }
+            ]},
+            options: { responsive: true, maintainAspectRatio: false, scales: {
+                x: { grid: { color: gridColor } },
+                yQps: { type: 'linear', position: 'left', min: 0, grid: { color: gridColor } },
+                yThreads: { type: 'linear', position: 'right', min: 0, grid: { drawOnChartArea: false } }
+            }}
+        });
     }
 
     createCharts();
@@ -930,6 +978,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 updateCharts(data.series);
                 updateBandwidth(data.bandwidth);
                 updateTables(data.tables);
+                updateDiagnostics(data.redis, data.cron);
                 updateCsvLink();
             })
             .catch(err => {
@@ -977,6 +1026,73 @@ document.addEventListener('DOMContentLoaded', function () {
         // DB / Req
         document.getElementById('tileDbQps').textContent = t.db_qps !== null ? t.db_qps.toFixed(1) : '--';
         document.getElementById('tileReqMin').textContent = t.req_per_min || 0;
+
+        // Live DB & Diagnostics badges
+        const elBuf = document.getElementById('badgeDbBufHit');
+        if (elBuf) elBuf.textContent = (t.db_buffer_hit_pct !== undefined ? t.db_buffer_hit_pct.toFixed(1) + '%' : '--%');
+        const elCon = document.getElementById('badgeDbConns');
+        if (elCon) elCon.textContent = (t.db_threads || 0) + ' / ' + (t.db_max_connections || '--');
+        const elSlw = document.getElementById('badgeDbSlow');
+        if (elSlw) elSlw.textContent = t.db_slow_queries !== undefined ? t.db_slow_queries : '--';
+        const elErr = document.getElementById('badgeAppErrRate');
+        if (elErr) elErr.textContent = (t.error_rate !== undefined ? t.error_rate.toFixed(2) + '%' : '0%');
+
+        const elThSpan = document.getElementById('dbThreadsSpan');
+        if (elThSpan) elThSpan.textContent = (t.db_threads || 0) + ' / ' + (t.db_max_connections || '--') + ' (' + (t.db_conn_pct || 0) + '%)';
+        const elRunSpan = document.getElementById('dbRunningSpan');
+        if (elRunSpan) elRunSpan.textContent = t.db_threads_running !== undefined ? t.db_threads_running : '--';
+        const elBufSpan = document.getElementById('dbBufHitSpan');
+        if (elBufSpan) elBufSpan.textContent = (t.db_buffer_hit_pct !== undefined ? t.db_buffer_hit_pct.toFixed(2) + '%' : '--%');
+        const elSlwSpan = document.getElementById('dbSlowAbortedSpan');
+        if (elSlwSpan) elSlwSpan.textContent = (t.db_slow_queries || 0) + ' / ' + (t.db_aborted_connects || 0);
+        const elSzSpan = document.getElementById('dbSizeSpan');
+        if (elSzSpan && t.db_size_bytes) elSzSpan.textContent = formatBytes(t.db_size_bytes, 2);
+    }
+
+    function updateDiagnostics(redis, cron) {
+        if (redis) {
+            const cEl = document.getElementById('redisCacheInfo');
+            if (cEl) {
+                const cs = redis.cache_stats || {};
+                cEl.innerHTML = '<code>' + redis.cache_driver + '</code> ' +
+                    (redis.cache_healthy ? '<span class="badge bg-success">OK</span>' : '<span class="badge bg-secondary">' + redis.cache_breaker + '</span>') +
+                    (cs.used_memory_human ? ' <span class="text-muted small">(' + cs.used_memory_human + ')</span>' : '');
+            }
+            const sEl = document.getElementById('redisStateInfo');
+            if (sEl) {
+                const ss = redis.state_stats || {};
+                sEl.innerHTML = '<code>' + redis.session_driver + '</code> ' +
+                    (redis.state_healthy ? '<span class="badge bg-success">OK</span>' : '<span class="badge bg-secondary">' + redis.state_breaker + '</span>') +
+                    (ss.used_memory_human ? ' <span class="text-muted small">(' + ss.used_memory_human + ')</span>' : '');
+            }
+        }
+        if (cron) {
+            const mqEl = document.getElementById('mailQueueInfo');
+            if (mqEl && cron.mail_queue) {
+                mqEl.innerHTML = '<span class="badge bg-primary">' + cron.mail_queue.pending + ' pending</span> <span class="badge ' + (cron.mail_queue.failed > 0 ? 'bg-danger' : 'bg-secondary') + '">' + cron.mail_queue.failed + ' failed</span>';
+            }
+            const listEl = document.getElementById('cronJobsList');
+            if (listEl) {
+                const jobs = cron.jobs || {};
+                const names = Object.keys(jobs);
+                if (names.length === 0) {
+                    listEl.innerHTML = '<li class="list-group-item px-0 py-1 text-muted">No cron heartbeats recorded yet.</li>';
+                } else {
+                    const nowSec = Math.floor(Date.now() / 1000);
+                    let h = '';
+                    names.forEach(name => {
+                        const j = jobs[name];
+                        const lag = nowSec - (j.last_run_ts || 0);
+                        const ok = lag <= 180;
+                        h += '<li class="list-group-item d-flex justify-content-between align-items-center px-0 py-1">' +
+                             '<span><code>' + name + '</code></span>' +
+                             '<span class="badge ' + (ok ? 'bg-success' : 'bg-warning text-dark') + '">' + (j.last_run_at || '--') + '</span>' +
+                             '</li>';
+                    });
+                    listEl.innerHTML = h;
+                }
+            }
+        }
     }
 
     function updateCharts(s) {
@@ -1020,6 +1136,14 @@ document.addEventListener('DOMContentLoaded', function () {
         chartStatus.data.datasets[2].data = s.status ? s.status.s4xx : [];
         chartStatus.data.datasets[3].data = s.status ? s.status.s5xx : [];
         chartStatus.update('none');
+
+        // Database Activity
+        if (chartDatabase) {
+            chartDatabase.data.labels = labels;
+            chartDatabase.data.datasets[0].data = s.db_qps || [];
+            chartDatabase.data.datasets[1].data = s.db_threads || [];
+            chartDatabase.update('none');
+        }
     }
 
     function updateBandwidth(bw) {

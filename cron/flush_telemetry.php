@@ -161,6 +161,10 @@ try {
     error_log('[flush_telemetry] Analytics flush error: ' . $e->getMessage());
 }
 
+if (function_exists('cron_record_heartbeat')) {
+    cron_record_heartbeat('flush_telemetry', 'ok', "traffic={$flushedTraffic} analytics={$flushedAnalytics}");
+}
+
 if (in_array('--verbose', $argv ?? [], true)) {
     echo "Flushed {$flushedTraffic} traffic buckets and {$flushedAnalytics} analytics events.\n";
 }
