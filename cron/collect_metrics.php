@@ -507,7 +507,10 @@ try {
     $pdo = db();
 
     // Ensure schema is up to date before querying or inserting
-    ensure_monitoring_schema($pdo);
+    if (in_array('--init-schema', $argv ?? [], true) || FileCache::get('telemetry:schema_checked') === null) {
+        ensure_monitoring_schema($pdo);
+        FileCache::set('telemetry:schema_checked', 1, 86400);
+    }
 
     // SHOW GLOBAL STATUS
     $statusRows = $pdo->query("SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected', 'Questions', 'Slow_queries', 'Uptime')")->fetchAll(PDO::FETCH_KEY_PAIR);
