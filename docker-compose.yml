@@ -205,10 +205,9 @@ services:
     image: redis:7.4-alpine
     restart: unless-stopped
     command: >
-      sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
-      --requirepass "$${REDIS_CACHE_PASSWORD}"'
+      sh -c 'if [ -n "$$REDIS_CACHE_PASSWORD" ]; then exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDIS_CACHE_PASSWORD"; else exec redis-server /usr/local/etc/redis/redis.conf; fi'
     environment:
-      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:?REDIS_CACHE_PASSWORD is required}
+      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:-}
     volumes:
       - ./docker/redis/redis-cache.conf:/usr/local/etc/redis/redis.conf:ro
     deploy:
@@ -216,7 +215,7 @@ services:
         limits:
           memory: 600M
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_CACHE_PASSWORD\" redis-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_CACHE_PASSWORD\" ]; then REDISCLI_AUTH=\"$$REDIS_CACHE_PASSWORD\" redis-cli ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -239,10 +238,9 @@ services:
     image: redis:7.4-alpine
     restart: unless-stopped
     command: >
-      sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
-      --requirepass "$${REDIS_STATE_PASSWORD}"'
+      sh -c 'if [ -n "$$REDIS_STATE_PASSWORD" ]; then exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDIS_STATE_PASSWORD"; else exec redis-server /usr/local/etc/redis/redis.conf; fi'
     environment:
-      REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:?REDIS_STATE_PASSWORD is required}
+      REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:-}
     volumes:
       - ./docker/redis/redis-state.conf:/usr/local/etc/redis/redis.conf:ro
       - redis_state_data:/data
@@ -251,7 +249,7 @@ services:
         limits:
           memory: 340M
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_STATE_PASSWORD\" redis-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_STATE_PASSWORD\" ]; then REDISCLI_AUTH=\"$$REDIS_STATE_PASSWORD\" redis-cli ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi"]
       interval: 10s
       timeout: 3s
       retries: 5
