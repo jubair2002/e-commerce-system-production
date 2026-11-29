@@ -9,10 +9,11 @@ require_once __DIR__ . '/../includes/shop_bootstrap.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
-// Read customer session then immediately release session lock
+// Read customer session and verify CSRF then immediately release session lock
 $customer = function_exists('customer_current') ? customer_current() : null;
 $customerId = $customer ? (int)$customer['id'] : 0;
-$csrfToken = $_SESSION['_csrf'] ?? '';
+$submittedCsrf = (string)($_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+$csrfValid = csrf_verify($submittedCsrf);
 session_write_close();
 
 $action = trim((string)($_GET['action'] ?? $_POST['action'] ?? 'toggle'));
@@ -79,8 +80,7 @@ if ($action === 'toggle') {
     }
 
     // CSRF verification
-    $submittedCsrf = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-    if (empty($csrfToken) || !hash_equals($csrfToken, (string)$submittedCsrf)) {
+    if (!$csrfValid) {
         echo json_encode([
             'ok'    => false,
             'error' => 'Invalid or expired session token.',
