@@ -119,26 +119,27 @@ account_layout_start('wishlist', 'Saved Wishlist', $customer);
       <?php
       $isVariable = (($p['product_type'] ?? '') === 'variable');
       $cardData = $p['card_data'] ?? [];
+      $stock = isset($cardData['stock']) ? (int)$cardData['stock'] : (int)($p['stock'] ?? 0);
       $imageUrl = $cardData['image_url'] ?? (!empty($p['featured_image']) ? product_image_url($p['featured_image']) : (!empty($p['image']) ? product_image_url($p['image']) : ''));
       $priceHtml = $cardData['price_html'] ?? price($p['price']);
 
       // Live availability status badge
       $stockBadge = '';
-      if ($stock <= 0 && (!empty($p['manage_stock']) || $isVariable)) {
-          $stockBadge = '<span class="badge bg-secondary">Sold Out</span>';
-      } elseif ($stock > 0 && $stock <= 5 && !empty($p['manage_stock'])) {
-          $stockBadge = '<span class="badge bg-warning text-dark">Only ' . $stock . ' left</span>';
+      if ($stock <= 0 && (!empty($p['track_inventory']) || $isVariable)) {
+          $stockBadge = '<span class="badge badge-secondary" style="background:#64748b;color:#fff;">Sold Out</span>';
+      } elseif ($stock > 0 && $stock <= 5 && !empty($p['track_inventory'])) {
+          $stockBadge = '<span class="badge badge-warning" style="background:#fef3c7;color:#92400e;">Only ' . $stock . ' left</span>';
       } else {
-          $stockBadge = '<span class="badge bg-success bg-opacity-75">In Stock</span>';
+          $stockBadge = '<span class="badge badge-success" style="background:#10b981;color:#fff;">In Stock</span>';
       }
       ?>
-      <div class="col-sm-6 col-md-4 col-xl-3">
-        <div class="card h-100 border shadow-sm product-card">
+      <div class="col-sm-6 col-lg-4 mb-4">
+        <div class="card h-100 border shadow-sm product-card" style="border-radius: 10px; overflow: hidden;">
           <!-- Thumbnail & Badges -->
-          <div class="position-relative overflow-hidden bg-light" style="height: 220px;">
+          <div class="position-relative overflow-hidden bg-light" style="height: 210px;">
             <a href="<?= e(shop_url('product.php?slug=' . urlencode($p['slug']))) ?>" class="d-block w-100 h-100">
               <?php if (!empty($imageUrl)): ?>
-                <img src="<?= e($imageUrl) ?>" alt="<?= e($p['name']) ?>" class="w-100 h-100 object-fit-cover">
+                <img src="<?= e($imageUrl) ?>" alt="<?= e($p['name']) ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;">
               <?php else: ?>
                 <div class="w-100 h-100 d-flex align-items-center justify-content-center text-muted">
                   <?= icon('box', 'i-xl text-muted') ?>
@@ -146,15 +147,15 @@ account_layout_start('wishlist', 'Saved Wishlist', $customer);
               <?php endif; ?>
             </a>
             <!-- Stock Badge overlay -->
-            <div class="position-absolute top-0 start-0 m-2">
+            <div class="position-absolute" style="top: 10px; left: 10px; z-index: 2;">
               <?= $stockBadge ?>
             </div>
-            <!-- Remove heart button -->
-            <form method="post" action="wishlist.php" class="position-absolute top-0 end-0 m-2 m-0 p-0">
+            <!-- Remove button -->
+            <form method="post" action="wishlist.php" class="position-absolute m-0 p-0" style="top: 10px; right: 10px; z-index: 2;">
               <?= csrf_field() ?>
               <input type="hidden" name="action" value="remove">
               <input type="hidden" name="product_id" value="<?= (int)$p['id'] ?>">
-              <button type="submit" class="btn btn-sm btn-light rounded-circle shadow-sm p-1 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;" title="Remove from wishlist" aria-label="Remove item">
+              <button type="submit" class="btn btn-sm btn-light rounded-circle shadow-sm p-1 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; border: 1px solid #e2e8f0;" title="Remove from wishlist" aria-label="Remove item">
                 <?= icon('trash', 'i-sm text-danger') ?>
               </button>
             </form>
