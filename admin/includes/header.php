@@ -126,7 +126,7 @@ if (!in_array($themeCookie, ['light', 'dark'], true)) {
                 </span>
               <?php endif; ?>
             </a>
-            <div class="dropdown-menu dropdown-menu-lg dropdown-menu-end shadow-sm p-0">
+            <div class="dropdown-menu dropdown-menu-lg dropdown-menu-end shadow-sm p-0" style="min-width: 320px; max-width: 360px;">
               <div class="dropdown-header fw-bold border-bottom py-2 px-3 d-flex justify-content-between align-items-center">
                 <span><?= $rawNotifCount ?> Notification<?= $rawNotifCount !== 1 ? 's' : '' ?></span>
                 <?php if ($rawNotifCount > 0): ?>
@@ -162,8 +162,8 @@ if (!in_array($themeCookie, ['light', 'dark'], true)) {
                   </a>
                 <?php endif; ?>
                 <?php if ($rawNotifCount === 0): ?>
-                  <div class="p-3 text-center text-muted small">
-                    <i class="bi bi-check-circle-fill text-success d-block fs-4 mb-1"></i>
+                  <div class="py-4 px-3 text-center text-muted small">
+                    <i class="bi bi-check-circle-fill text-success d-block fs-3 mb-2"></i>
                     All caught up! No active alerts.
                   </div>
                 <?php endif; ?>
