@@ -136,29 +136,33 @@ account_layout_start('wishlist', 'Saved Wishlist', $customer);
       <div class="col-sm-6 col-lg-4 mb-4">
         <div class="card h-100 border shadow-sm product-card" style="border-radius: 10px; overflow: hidden;">
           <!-- Thumbnail & Badges -->
-          <div class="position-relative overflow-hidden bg-light" style="height: 210px;">
-            <a href="<?= e(shop_url('product.php?slug=' . urlencode($p['slug']))) ?>" class="d-block w-100 h-100">
+          <div style="position: relative; overflow: hidden; background: #f8fafc; height: 210px; flex-shrink: 0;">
+            <a href="<?= e(shop_url('product.php?slug=' . urlencode($p['slug']))) ?>" style="display: block; width: 100%; height: 100%;">
               <?php if (!empty($imageUrl)): ?>
                 <img src="<?= e($imageUrl) ?>" alt="<?= e($p['name']) ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;">
               <?php else: ?>
-                <div class="w-100 h-100 d-flex align-items-center justify-content-center text-muted">
+                <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #94a3b8;">
                   <?= icon('box', 'i-xl text-muted') ?>
                 </div>
               <?php endif; ?>
             </a>
             <!-- Stock Badge overlay -->
-            <div class="position-absolute" style="top: 10px; left: 10px; z-index: 2;">
+            <div style="position: absolute; top: 10px; left: 10px; z-index: 2;">
               <?= $stockBadge ?>
             </div>
-            <!-- Remove button -->
-            <form method="post" action="wishlist.php" class="position-absolute m-0 p-0" style="top: 10px; right: 10px; z-index: 2;">
-              <?= csrf_field() ?>
-              <input type="hidden" name="action" value="remove">
-              <input type="hidden" name="product_id" value="<?= (int)$p['id'] ?>">
-              <button type="submit" class="btn btn-sm btn-light rounded-circle shadow-sm p-1 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; border: 1px solid #e2e8f0;" title="Remove from wishlist" aria-label="Remove item">
-                <?= icon('trash', 'i-sm text-danger') ?>
-              </button>
-            </form>
+            <!-- Remove button — stays inside image area -->
+            <div style="position: absolute; top: 10px; right: 10px; z-index: 2;">
+              <form method="post" action="wishlist.php" style="margin: 0; padding: 0; display: inline;">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="remove">
+                <input type="hidden" name="product_id" value="<?= (int)$p['id'] ?>">
+                <button type="submit"
+                        style="width: 32px; height: 32px; border-radius: 50%; border: 1px solid #e2e8f0; background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.1);"
+                        title="Remove from wishlist" aria-label="Remove item">
+                  <?= icon('trash', 'i-sm text-danger') ?>
+                </button>
+              </form>
+            </div>
           </div>
 
           <!-- Body -->
