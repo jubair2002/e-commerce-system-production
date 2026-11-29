@@ -124,9 +124,14 @@ function pretty_urls_active(): bool
     if ($active !== null) {
         return $active;
     }
-    $settingOn = function_exists('setting') ? ((int)setting('pretty_urls', '0') === 1) : false;
-    $lockFileOn = file_exists(__DIR__ . '/../storage/pretty_urls.on');
-    $active = ($settingOn || $lockFileOn);
+    if (function_exists('setting')) {
+        $dbVal = setting('pretty_urls', null);
+        if ($dbVal !== null) {
+            $active = ((int)$dbVal === 1);
+            return $active;
+        }
+    }
+    $active = file_exists(__DIR__ . '/../storage/pretty_urls.on');
     return $active;
 }
 
@@ -372,6 +377,9 @@ function update_setting(string $key, string $value): void
     $cache = &setting_cache();
     $cache[$key] = $value;
     FileCache::delete('settings:all');
+    if (function_exists('cache_bump')) {
+        cache_bump('settings');
+    }
 }
 
 /**

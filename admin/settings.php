@@ -550,9 +550,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             update_setting('theme_accent_color', $_POST['theme_accent_color']);
         }
 
-        // Pretty URLs lockfile toggle
+        // Pretty URLs lockfile toggle + DB/cache sync for multi-container deployments
+        $prettyOn = !empty($_POST['pretty_urls']);
+        update_setting('pretty_urls', $prettyOn ? '1' : '0');
         $lockFile = __DIR__ . '/../storage/pretty_urls.on';
-        if (!empty($_POST['pretty_urls'])) {
+        if ($prettyOn) {
             @file_put_contents($lockFile, date('c'));
         } else {
             if (file_exists($lockFile)) {

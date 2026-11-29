@@ -1,0 +1,14 @@
+Read: includes/FileCache.php (full), includes/functions.php:335-479 (setting cache/update), and every FileCache call site listed in docs/REDIS_INTEL.md section 5.
+
+1. Create includes/cache/: CacheInterface, RedisCache, FileCacheDriver (the existing file logic moved as-is), NullCache, ArrayCache (per-request L1), ConnectionManager (lazy connect, persistent connections, timeouts, circuit breaker, phpredis or Predis, standalone/sentinel/cluster, URL form, TLS, per-role connections, read-replica option off by default, SCAN across all masters in cluster mode).
+2. FileCache becomes a facade with the SAME public API (get, set, delete, deletePattern, remember, flush, getStorageDir, normalizeKey) delegating to the driver chosen by CACHE_DRIVER. No existing call site needs changing. Semantics:
+   - key -> {prefix}{ns}:v{N}:rest where ns = first segment; N is a per-namespace version key.
+   - deletePattern('ns:*') = O(1) version bump. Any other pattern uses SCAN+UNLINK inside that namespace (batched), never KEYS.
+   - flush() bumps CACHE_SCHEMA_VERSION-scoped namespaces, never FLUSHALL.
+   - remember(): stampede lock (SET NX PX), others wait up to 300 ms then serve stale if available else compute; TTL jitter +/-10%; add rememberSwr(). Negative caching option.
+   - Values: igbinary when available else JSON (preserve zero fraction); one format byte; compress >2 KB. A round-trip test must prove PDO row arrays (ints, numeric strings, null, floats) come back identical so rendered HTML is identical.
+3. New helpers: cache_lock/cache_unlock (SET NX PX + Lua unlock, file-lock fallback), cache_bump(ns), cache_forget(key), cache_stats().
+4. Settings: update setting_cache()/settings:all to use it (60-min TTL kept, per-request static L1 kept); update_setting()/settings_save() bump the settings namespace so every node sees changes within one request. Review storage/pretty_urls.on (admin/settings.php:554-561) and make pretty_urls_active() multi-node safe.
+5. Stats counters per namespace (hits/misses/errors) kept in the state role with a short TTL, shown with ?timing=1 / development mode.
+6. tests/test_cache_suite.php: hit/miss/TTL, jitter, parallel stampede (pcntl or parallel PHP processes), version bump, pattern shim, object-injection rejected (keep tests/test_performance_security.php expectations), fallback when Redis is stopped mid-run, prefix isolation, big values, cluster/sentinel connection modes via the compose test profiles.
+Acceptance: CACHE_DRIVER=file reproduces today's behavior byte for byte; CACHE_DRIVER=redis serves the same pages; Redis killed = no errors.

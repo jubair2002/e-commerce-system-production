@@ -6,8 +6,8 @@ Branch: `feat/redis-implementation`
 |---|---|---|---|
 | Prompt 0 | Context, rules, discrepancies, test runner | Completed | Created `DISCREPANCIES.md`, `PROGRESS.md`, `bin/run-tests.sh` |
 | Prompt 1 | Docker, Redis configs, health endpoints, crontab, `redis-check.php`, `SECRETS.md` | Completed | Added `redis-cache` & `redis-state`, `scale`/`monitoring`/`debug` profiles, `/healthz`, `/readyz`, `GET_LOCK` migration, `redis-check.php` |
-| Prompt 2 | `includes/cache/` drivers, `FileCache` facade, `ConnectionManager`, settings, `test_cache_suite.php` | In Progress | |
-| Prompt 3 | `RedisSessionHandler`, `RateLimiter`, `auth_is_rate_limited`, `TRUSTED_PROXIES`, distributed locks | Pending | |
+| Prompt 2 | `includes/cache/` drivers, `FileCache` facade, `ConnectionManager`, settings, `test_cache_suite.php` | Completed | Added `CacheInterface`, `ArrayCache`, `NullCache`, `FileCacheDriver`, `ConnectionManager`, `RedisCache`, `helpers.php`, `FileCache` facade, `pretty_urls` DB/cache sync, `?timing=1` cache stats, `test_cache_suite.php` |
+| Prompt 3 | `RedisSessionHandler`, `RateLimiter`, `auth_is_rate_limited`, `TRUSTED_PROXIES`, distributed locks | In Progress | |
 | Prompt 4 | Central invalidation, cache-aside additions, ETag/SSE fixes, `INVALIDATION_MATRIX.md` | Pending | |
 | Prompt 5 | Telemetry buffering (`traffic_record`, `analytics_track`, `flush_telemetry.php`) | Pending | |
 | Prompt 6 | Admin monitoring/settings, `metrics.php`, alerts, drills, docs (`ROLLOUT.md`, `OPERATIONS.md`, `SCALING.md`, `FINAL_REPORT.md`) | Pending | |
