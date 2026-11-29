@@ -61,7 +61,7 @@ $stmtP = $pdo->prepare(
             c.name AS category_name, c.slug AS category_slug
      FROM products p
      LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.status = 'active'
+     WHERE p.status = 'active' AND p.deleted_at IS NULL
        AND (p.name LIKE :q1 OR p.sku LIKE :q2 OR p.short_description LIKE :q3)
      ORDER BY
        CASE WHEN p.name LIKE :exact THEN 1

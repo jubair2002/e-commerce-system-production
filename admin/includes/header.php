@@ -66,7 +66,7 @@ if (!in_array($themeCookie, ['light', 'dark'], true)) {
           try {
               $notifPendingOrders = (int)db()->query("SELECT COUNT(*) FROM orders WHERE status = 'pending'")->fetchColumn();
               $thresh = (int)setting('low_stock_threshold', '5');
-              $notifLowStock = (int)db()->query("SELECT COUNT(*) FROM products WHERE status = 'active' AND track_stock = 1 AND stock <= {$thresh}")->fetchColumn();
+              $notifLowStock = (int)db()->query("SELECT COUNT(*) FROM products WHERE status = 'active' AND deleted_at IS NULL AND track_stock = 1 AND stock <= {$thresh}")->fetchColumn();
               $notifFailedMail = (int)db()->query("SELECT COUNT(*) FROM email_queue WHERE status = 'failed'")->fetchColumn();
           } catch (Throwable $e) {}
           $rawNotifCount = $notifPendingOrders + $notifLowStock + $notifFailedMail;
@@ -234,6 +234,9 @@ if (!in_array($themeCookie, ['light', 'dark'], true)) {
         <?php foreach (get_flashes() as $f): ?>
           <div class="alert alert-<?= e($f['type']) ?> alert-dismissible fade show shadow-sm" role="alert">
             <?= e($f['message']) ?>
+            <?php if (!empty($f['link_url']) && !empty($f['link_label'])): ?>
+              <a href="<?= e($f['link_url']) ?>" class="alert-link ms-2"><?= e($f['link_label']) ?></a>
+            <?php endif; ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
           </div>
         <?php endforeach; ?>

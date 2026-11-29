@@ -31,6 +31,10 @@ if ($id) {
         flash('warning', 'Product not found.');
         admin_redirect('products.php');
     }
+    if (!empty($product['deleted_at'])) {
+        flash('warning', 'This product is in the Recycle Bin. Restore it before editing.');
+        admin_redirect('recycle_bin.php');
+    }
 
     $existingOptions  = product_options_get($id);
     $allDbVariants    = variants_get($id, false); // include inactive for admin editing
@@ -169,16 +173,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Sale price must be less than the regular price.';
     }
 
+    // Slug conflict check against trashed products when explicitly provided
+    if ($slug !== '') {
+        $chkSlug = db()->prepare("SELECT id, deleted_at FROM products WHERE slug = ? AND id <> ? LIMIT 1");
+        $chkSlug->execute([$slug, $id]);
+        $slugRow = $chkSlug->fetch(PDO::FETCH_ASSOC);
+        if ($slugRow) {
+            if (!empty($slugRow['deleted_at'])) {
+                $errors[] = "The slug \"{$slug}\" is used by a product in the Recycle Bin: restore it or delete it permanently.";
+            } else {
+                $errors[] = "The slug \"{$slug}\" is already in use by another product.";
+            }
+        }
+    }
+
     // SKU uniqueness across products and variants
     if ($sku !== '') {
         $stmt = db()->prepare(
-            'SELECT id FROM products WHERE sku = ? AND id <> ?
+            'SELECT id, deleted_at FROM products WHERE sku = ? AND id <> ?
              UNION
-             SELECT product_id FROM product_variants WHERE sku = ? AND product_id <> ?'
+             SELECT p.id, p.deleted_at FROM product_variants pv JOIN products p ON p.id = pv.product_id WHERE pv.sku = ? AND pv.product_id <> ?'
         );
         $stmt->execute([$sku, $id, $sku, $id]);
-        if ($stmt->fetch()) {
-            $errors[] = 'The product SKU is already in use by another product or variant.';
+        if ($skuHit = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            if (!empty($skuHit['deleted_at'])) {
+                $errors[] = "The SKU \"{$sku}\" is used by a product in the Recycle Bin: restore it or delete it permanently.";
+            } else {
+                $errors[] = 'The product SKU is already in use by another product or variant.';
+            }
         }
     }
 
@@ -235,13 +257,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // Check against other products in DB
                 $stmtCheckSku = db()->prepare(
-                    "SELECT id FROM products WHERE sku = ? AND id <> ?
+                    "SELECT id, deleted_at FROM products WHERE sku = ? AND id <> ?
                      UNION
-                     SELECT product_id FROM product_variants WHERE sku = ? AND product_id <> ?"
+                     SELECT p.id, p.deleted_at FROM product_variants pv JOIN products p ON p.id = pv.product_id WHERE pv.sku = ? AND pv.product_id <> ?"
                 );
                 $stmtCheckSku->execute([$vSku, $id, $vSku, $id]);
-                if ($stmtCheckSku->fetch()) {
-                    $errors[] = "The variant SKU \"{$vSku}\" is already used by another product or variant.";
+                if ($vSkuHit = $stmtCheckSku->fetch(PDO::FETCH_ASSOC)) {
+                    if (!empty($vSkuHit['deleted_at'])) {
+                        $errors[] = "The variant SKU \"{$vSku}\" is used by a product in the Recycle Bin: restore it or delete it permanently.";
+                    } else {
+                        $errors[] = "The variant SKU \"{$vSku}\" is already used by another product or variant.";
+                    }
                 }
             }
         }

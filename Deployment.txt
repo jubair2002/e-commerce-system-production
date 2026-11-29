@@ -76,5 +76,6 @@ EOF'
    * * * * * php /var/www/html/cron/flush_telemetry.php
    */30 * * * * php /var/www/html/cron/rebuild_sales_summary.php
    0 1 * * * php /var/www/html/cron/analytics_rollup.php
+   15 3 * * * php /var/www/html/cron/purge_recycle_bin.php
    30 3 * * * php /var/www/html/cron/cleanup_logs.php
 4. Verify: php bin/redis-check.php

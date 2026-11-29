@@ -193,4 +193,4 @@ sudo nginx -t && sudo systemctl reload nginx
 - Schedule cron scripts (`cron/collect_metrics.php`, `cron/flush_telemetry.php`, `cron/process_mail_queue.php`, `cron/rebuild_sales_summary.php`, `cron/analytics_rollup.php`, `cron/cleanup_logs.php`, `cron/customer_maintenance.php`, `bin/sync-storage.php`, `bin/cleanup-orphans.php`) via Windows Task Scheduler.
 
 ## Updated Crontab (All Modes)
-See `docker/cron/crontab` for the full schedule including `flush_telemetry.php` (`* * * * *`), `rebuild_sales_summary.php` (`*/30 * * * *`), `analytics_rollup.php` (`0 1 * * *`), and `cleanup_logs.php` (`30 3 * * *`).
+See `docker/cron/crontab` for the full schedule including `flush_telemetry.php` (`* * * * *`), `rebuild_sales_summary.php` (`*/30 * * * *`), `analytics_rollup.php` (`0 1 * * *`), `purge_recycle_bin.php` (`15 3 * * *`), and `cleanup_logs.php` (`30 3 * * *`).

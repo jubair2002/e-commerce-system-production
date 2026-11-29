@@ -31,7 +31,7 @@ function product_get_by_slug(string $slug, bool $forceReload = false): ?array
         return $runtimeCache[$slug];
     }
     $fetcher = static function () use ($slug): ?array {
-        $stmt = db()->prepare("SELECT * FROM products WHERE slug = :slug AND status = 'active' LIMIT 1");
+        $stmt = db()->prepare("SELECT * FROM products WHERE slug = :slug AND status = 'active' AND deleted_at IS NULL LIMIT 1");
         $stmt->execute([':slug' => $slug]);
         $row = $stmt->fetch();
         return $row ?: null;

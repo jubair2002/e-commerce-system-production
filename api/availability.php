@@ -43,7 +43,7 @@ if (isset($_GET['ids'])) {
     $results = [];
     if (!empty($ids)) {
         $inClause = implode(',', $ids);
-        $statusFilter = $isAdmin ? '' : "AND p.status = 'active'";
+        $statusFilter = $isAdmin ? "AND p.deleted_at IS NULL" : "AND p.status = 'active' AND p.deleted_at IS NULL";
         $stmt = db()->query(
             "SELECT p.id, p.product_type, p.track_inventory, p.allow_backorder, p.low_stock_threshold,
                     COALESCE(vps.total_stock, p.stock) AS total_stock,

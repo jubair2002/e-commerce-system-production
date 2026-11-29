@@ -28,7 +28,7 @@ $warmed++;
 
 // 3. Top 50 active products by slug & options
 try {
-    $rows = db()->query("SELECT id, slug FROM products WHERE status = 'active' ORDER BY id DESC LIMIT 50")->fetchAll();
+    $rows = db()->query("SELECT id, slug FROM products WHERE status = 'active' AND deleted_at IS NULL ORDER BY id DESC LIMIT 50")->fetchAll();
     foreach ($rows as $r) {
         if (!empty($r['slug'])) {
             product_get_by_slug((string)$r['slug']);

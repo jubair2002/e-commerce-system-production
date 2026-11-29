@@ -97,12 +97,12 @@ try {
     echo emit_metric('ecommerce_customers_total', $customers, [], 'Total registered customer accounts', 'gauge');
 
     // Products
-    $prodStmt = $pdo->query("SELECT COUNT(*) FROM products WHERE status = 'active'");
+    $prodStmt = $pdo->query("SELECT COUNT(*) FROM products WHERE status = 'active' AND deleted_at IS NULL");
     $products = (int)$prodStmt->fetchColumn();
     echo emit_metric('ecommerce_products_active', $products, [], 'Total active products in catalog', 'gauge');
 
     // Low / Out of stock products
-    $stockStmt = $pdo->query("SELECT COUNT(*) FROM products WHERE stock <= 5 AND status = 'active'");
+    $stockStmt = $pdo->query("SELECT COUNT(*) FROM products WHERE stock <= 5 AND status = 'active' AND deleted_at IS NULL");
     $lowStock = (int)$stockStmt->fetchColumn();
     echo emit_metric('ecommerce_products_low_stock', $lowStock, [], 'Products with stock quantity <= 5', 'gauge');
 

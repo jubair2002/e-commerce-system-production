@@ -83,12 +83,16 @@ CREATE TABLE IF NOT EXISTS `products` (
   `is_preorder`      TINYINT(1)    NOT NULL DEFAULT 0,
   `created_at`       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at`       DATETIME      NULL DEFAULT NULL,
+  `deleted_by`       INT           NULL DEFAULT NULL,
+  `deleted_prev_status` VARCHAR(20) NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_products_category` (`category_id`),
   KEY `idx_products_cat_status` (`category_id`, `status`),
   KEY `idx_products_status`   (`status`),
   KEY `idx_products_sku`      (`sku`),
   KEY `idx_products_featured` (`featured`),
+  KEY `idx_products_deleted_at` (`deleted_at`),
   CONSTRAINT `fk_products_category`
       FOREIGN KEY (`category_id`) REFERENCES `categories`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

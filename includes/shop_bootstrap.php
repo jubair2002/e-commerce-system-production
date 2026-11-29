@@ -531,7 +531,7 @@ function cart_load(bool $forceReload = false): array
         $qty     = $itemMeta['qty'];
 
         $product = $productsById[$pid] ?? null;
-        if (!$product || $product['status'] !== 'active') {
+        if (!$product || $product['status'] !== 'active' || !empty($product['deleted_at'])) {
             unset($_SESSION['cart'][$cartKey]);
             $alerts[] = 'An item in your cart is no longer available and was removed.';
             continue;

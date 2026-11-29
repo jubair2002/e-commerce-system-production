@@ -55,7 +55,19 @@ function admin_permissions_catalog(): array
                 ],
                 'products.delete' => [
                     'label'       => 'Delete Products',
-                    'description' => 'Delete products and bulk-remove catalog items.',
+                    'description' => 'Move products to the Recycle Bin and bulk-remove catalog items.',
+                ],
+                'recycle_bin.view' => [
+                    'label'       => 'View Product Recycle Bin',
+                    'description' => 'Browse trashed products in the Recycle Bin.',
+                ],
+                'recycle_bin.restore' => [
+                    'label'       => 'Restore Trashed Products',
+                    'description' => 'Restore products from the Recycle Bin back to the catalog.',
+                ],
+                'recycle_bin.purge' => [
+                    'label'       => 'Purge Trashed Products',
+                    'description' => 'Permanently delete products from the Recycle Bin and configure retention.',
                 ],
                 'categories.manage' => [
                     'label'       => 'Manage Categories',
@@ -225,7 +237,8 @@ function admin_roles_catalog(): array
             'description' => 'Full access to sales, catalog, customers, inventory, analytics, and marketing.',
             'permissions' => [
                 'orders.view', 'orders.manage', 'orders.print',
-                'products.view', 'products.create', 'products.edit', 'products.delete', 'categories.manage',
+                'products.view', 'products.create', 'products.edit', 'products.delete',
+                'recycle_bin.view', 'recycle_bin.restore', 'categories.manage',
                 'inventory.view', 'inventory.manage',
                 'customers.view', 'customers.manage', 'reviews.view', 'reviews.manage',
                 'analytics.view', 'analytics.export', 'banners.manage', 'pages.manage',

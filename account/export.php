@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "SELECT p.name, p.slug, w.created_at
                  FROM wishlists w
                  JOIN products p ON p.id = w.product_id
-                 WHERE w.customer_id = :cid
+                 WHERE w.customer_id = :cid AND p.deleted_at IS NULL
                  ORDER BY w.created_at DESC"
             );
             $stmtW->execute([':cid' => $cid]);

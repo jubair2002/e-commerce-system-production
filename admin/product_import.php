@@ -319,7 +319,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     if (empty($errors)) {
                         // Load existing SKUs and Names for duplicate detection
                         $existingProducts = [];
-                        $stmtP = $pdo->query("SELECT id, name, sku, stock FROM products");
+                        $stmtP = $pdo->query("SELECT id, name, sku, stock, deleted_at FROM products");
                         while ($pRow = $stmtP->fetch(PDO::FETCH_ASSOC)) {
                             if (!empty($pRow['sku'])) {
                                 $existingProducts['sku:' . strtolower(trim($pRow['sku']))] = $pRow;
@@ -527,7 +527,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 
                             $actionType = 'create';
                             if ($matchedExisting) {
-                                if ($duplicateMode === 'skip') {
+                                if (!empty($matchedExisting['deleted_at'])) {
+                                    $rowErrors[] = ($sku !== '' ? "SKU \"{$sku}\"" : "Product \"{$name}\"") . ' is used by a product in the Recycle Bin: restore it or delete it permanently.';
+                                } elseif ($duplicateMode === 'skip') {
                                     $actionType = 'skip';
                                 } else {
                                     $actionType = 'update';
@@ -726,10 +728,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
             if ($r['action'] === 'update' && !empty($r['existing_id'])) {
                 $existingId = (int)$r['existing_id'];
 
-                // Fetch current stock
-                $stmtOld = $pdo->prepare("SELECT stock, image FROM products WHERE id = :id");
+                // Fetch current stock & ensure product is not in Recycle Bin
+                $stmtOld = $pdo->prepare("SELECT stock, image, deleted_at FROM products WHERE id = :id");
                 $stmtOld->execute([':id' => $existingId]);
                 $oldP = $stmtOld->fetch(PDO::FETCH_ASSOC);
+                if (!$oldP || !empty($oldP['deleted_at'])) {
+                    throw new RuntimeException('Product is in the Recycle Bin and cannot be updated via import.');
+                }
                 $oldStock = (int)($oldP['stock'] ?? 0);
 
                 if (!$productImage && !empty($oldP['image'])) {

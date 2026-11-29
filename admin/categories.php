@@ -45,7 +45,7 @@ $total = (int) $stmt->fetchColumn();
 $pages = max(1, (int) ceil($total / $perPage));
 
 $stmt = db()->prepare(
-    "SELECT c.*, pc.name AS parent_name, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count
+    "SELECT c.*, pc.name AS parent_name, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.deleted_at IS NULL) AS product_count
      FROM categories c
      LEFT JOIN categories pc ON pc.id = c.parent_id
      $whereSql ORDER BY c.created_at DESC LIMIT :lim OFFSET :off"

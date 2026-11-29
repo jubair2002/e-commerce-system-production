@@ -10,6 +10,7 @@ $canSeeEcommerce = has_permission(
     'analytics.view', 'orders.view', 'orders.manage',
     'customers.view', 'customers.manage',
     'products.view', 'products.create', 'products.edit',
+    'recycle_bin.view', 'recycle_bin.restore', 'recycle_bin.purge',
     'inventory.view', 'inventory.manage',
     'categories.manage', 'banners.manage',
     'reviews.view', 'reviews.manage'
@@ -117,6 +118,22 @@ $canSeeConfig = has_permission(
                  class="nav-link <?= active_if($current === 'products.php' || $current === 'product_form.php' || $current === 'product_import.php') ?>">
                 <i class="nav-icon bi bi-box-seam"></i>
                 <p>Products</p>
+              </a>
+            </li>
+          <?php endif; ?>
+
+          <?php if (has_permission('recycle_bin.view', 'recycle_bin.restore', 'recycle_bin.purge') || has_role('admin')): ?>
+            <li class="nav-item">
+              <a href="<?= e(admin_url('recycle_bin.php')) ?>"
+                 class="nav-link <?= active_if($current === 'recycle_bin.php') ?>">
+                <i class="nav-icon bi bi-trash3"></i>
+                <p>
+                  Recycle Bin
+                  <?php $rbCount = function_exists('product_recycle_bin_count') ? product_recycle_bin_count() : 0; ?>
+                  <?php if ($rbCount > 0): ?>
+                    <span class="badge text-bg-secondary ms-auto"><?= $rbCount ?></span>
+                  <?php endif; ?>
+                </p>
               </a>
             </li>
           <?php endif; ?>

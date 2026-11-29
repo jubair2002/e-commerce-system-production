@@ -11,41 +11,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $action = $_POST['action'] ?? '';
 
-    // Single product delete
+    // Single product move to Recycle Bin
     if ($action === 'delete') {
         require_permission('products.delete');
         $id = (int)($_POST['id'] ?? 0);
-        $stmt = db()->prepare('SELECT id, name, image, file_id FROM products WHERE id = :id');
-        $stmt->execute([':id' => $id]);
-        if ($p = $stmt->fetch()) {
-            // Delete product primary file via StorageManager
-            if (!empty($p['file_id']) && function_exists('storage')) {
-                storage()->deleteFile((int)$p['file_id']);
+        $adminId = (int)(current_user()['id'] ?? 0);
+        $res = product_trash($id, $adminId);
+        if ($res['ok']) {
+            $msg = "1 product moved to Recycle Bin.";
+            if (!empty($res['open_orders'])) {
+                $msg .= " Note: {$res['open_orders']} open order(s) reference this product.";
             }
-            if ($p['image'] && file_exists(UPLOADS_PATH . '/products/' . $p['image'])) {
-                @unlink(UPLOADS_PATH . '/products/' . $p['image']);
-            }
-
-            // Delete gallery images
-            $stmtGal = db()->prepare('SELECT file_id, filename FROM product_images WHERE product_id = :id');
-            $stmtGal->execute([':id' => $id]);
-            while ($g = $stmtGal->fetch()) {
-                if (!empty($g['file_id']) && function_exists('storage')) {
-                    storage()->deleteFile((int)$g['file_id']);
-                }
-                if ($g['filename'] && file_exists(UPLOADS_PATH . '/products/' . $g['filename'])) {
-                    @unlink(UPLOADS_PATH . '/products/' . $g['filename']);
-                }
-            }
-
-            db()->prepare('DELETE FROM products WHERE id = :id')->execute([':id' => $id]);
-            if (class_exists('FileCache')) {
-                cache_invalidate_product();
-            }
-            log_activity('product.delete', 'Deleted product ' . $p['name']);
-            flash('success', 'Product deleted.');
+            flash_with_link('success', $msg, admin_url('recycle_bin.php'), 'View Recycle Bin');
         } else {
-            flash('warning', 'Product not found.');
+            flash('warning', $res['message'] ?? 'Product not found.');
         }
         admin_redirect('products.php');
     }
@@ -58,37 +37,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($selectedIds) {
             $inClause = implode(',', $selectedIds);
             if ($bulkOp === 'activate') {
-                db()->exec("UPDATE products SET status = 'active' WHERE id IN ($inClause)");
+                require_permission('products.edit');
+                db()->exec("UPDATE products SET status = 'active' WHERE id IN ($inClause) AND deleted_at IS NULL");
                 log_activity('product.bulk_activate', 'Activated ' . count($selectedIds) . ' products');
                 flash('success', count($selectedIds) . ' products activated.');
             } elseif ($bulkOp === 'deactivate') {
-                db()->exec("UPDATE products SET status = 'inactive' WHERE id IN ($inClause)");
+                require_permission('products.edit');
+                db()->exec("UPDATE products SET status = 'inactive' WHERE id IN ($inClause) AND deleted_at IS NULL");
                 log_activity('product.bulk_deactivate', 'Deactivated ' . count($selectedIds) . ' products');
                 flash('success', count($selectedIds) . ' products deactivated.');
             } elseif ($bulkOp === 'delete') {
                 require_permission('products.delete');
-                $stmtImgs = db()->query("SELECT id, image, file_id FROM products WHERE id IN ($inClause)");
-                while ($pRow = $stmtImgs->fetch()) {
-                    if (!empty($pRow['file_id']) && function_exists('storage')) {
-                        storage()->deleteFile((int)$pRow['file_id']);
-                    }
-                    if ($pRow['image'] && file_exists(UPLOADS_PATH . '/products/' . $pRow['image'])) {
-                        @unlink(UPLOADS_PATH . '/products/' . $pRow['image']);
-                    }
-                }
-                // Delete gallery images for bulk deleted products
-                $stmtGalBulk = db()->query("SELECT file_id, filename FROM product_images WHERE product_id IN ($inClause)");
-                while ($gRow = $stmtGalBulk->fetch()) {
-                    if (!empty($gRow['file_id']) && function_exists('storage')) {
-                        storage()->deleteFile((int)$gRow['file_id']);
-                    }
-                    if ($gRow['filename'] && file_exists(UPLOADS_PATH . '/products/' . $gRow['filename'])) {
-                        @unlink(UPLOADS_PATH . '/products/' . $gRow['filename']);
+                $adminId = (int)(current_user()['id'] ?? 0);
+                $moved = 0;
+                $skipped = 0;
+                $openOrderWarnings = 0;
+                foreach ($selectedIds as $pid) {
+                    $res = product_trash($pid, $adminId);
+                    if ($res['ok']) {
+                        $moved++;
+                        $openOrderWarnings += (int)($res['open_orders'] ?? 0);
+                    } else {
+                        $skipped++;
                     }
                 }
-                db()->exec("DELETE FROM products WHERE id IN ($inClause)");
-                log_activity('product.bulk_delete', 'Deleted ' . count($selectedIds) . ' products');
-                flash('success', count($selectedIds) . ' products deleted.');
+                $msg = "{$moved} product(s) moved to Recycle Bin.";
+                if ($skipped > 0) {
+                    $msg .= " ({$skipped} skipped.)";
+                }
+                if ($openOrderWarnings > 0) {
+                    $msg .= " Note: {$openOrderWarnings} open order(s) reference trashed items.";
+                }
+                flash_with_link('success', $msg, admin_url('recycle_bin.php'), 'View Recycle Bin');
             }
             if (class_exists('FileCache')) {
                 cache_invalidate_product();
@@ -111,7 +91,8 @@ $perPage     = max(5, min(100, (int)($_GET['per_page'] ?? setting('items_per_pag
 $page        = max(1, (int) ($_GET['page'] ?? 1));
 $offset      = ($page - 1) * $perPage;
 
-$where = [];
+product_recycle_bin_ensure_columns();
+$where = ['p.deleted_at IS NULL'];
 $params = [];
 
 if ($search !== '') {
@@ -249,9 +230,9 @@ include __DIR__ . '/includes/header.php';
             <ul class="dropdown-menu">
               <li><button type="submit" name="bulk_op" value="activate" class="dropdown-item"><i class="bi bi-check-circle text-success me-1"></i> Activate selected</button></li>
               <li><button type="submit" name="bulk_op" value="deactivate" class="dropdown-item"><i class="bi bi-pause-circle text-warning me-1"></i> Deactivate selected</button></li>
-              <?php if (has_role('admin')): ?>
+              <?php if (has_permission('products.delete') || has_role('admin')): ?>
                 <li><hr class="dropdown-divider"></li>
-                <li><button type="submit" name="bulk_op" value="delete" class="dropdown-item text-danger" onclick="return confirm('Delete all selected products? This cannot be undone.');"><i class="bi bi-trash text-danger me-1"></i> Delete selected</button></li>
+                <li><button type="submit" name="bulk_op" value="delete" class="dropdown-item text-danger" onclick="return confirm('Move selected products to Recycle Bin? You can restore them later from Recycle Bin.');"><i class="bi bi-trash text-danger me-1"></i> Move to Recycle Bin</button></li>
               <?php endif; ?>
             </ul>
           </div>
@@ -373,9 +354,9 @@ include __DIR__ . '/includes/header.php';
                      href="<?= e(admin_url('product_form.php?id=' . (int)$p['id'])) ?>" title="Edit">
                     <i class="bi bi-pencil"></i>
                   </a>
-                  <?php if (has_role('admin')): ?>
+                  <?php if (has_permission('products.delete') || has_role('admin')): ?>
                     <button type="button" class="btn btn-sm btn-outline-danger delete-single-btn"
-                            data-id="<?= (int)$p['id'] ?>" data-name="<?= e($p['name']) ?>" title="Delete">
+                            data-id="<?= (int)$p['id'] ?>" data-name="<?= e($p['name']) ?>" title="Move to Recycle Bin">
                       <i class="bi bi-trash"></i>
                     </button>
                   <?php endif; ?>
@@ -454,7 +435,7 @@ document.addEventListener('DOMContentLoaded', function () {
     btn.addEventListener('click', function () {
       const id = this.dataset.id;
       const name = this.dataset.name;
-      if (confirm(`Delete product "${name}"? This cannot be undone.`)) {
+      if (confirm(`Move "${name}" to Recycle Bin? You can restore it later from Recycle Bin.`)) {
         document.getElementById('delete_target_id').value = id;
         document.getElementById('single_delete_form').submit();
       }

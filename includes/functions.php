@@ -8,6 +8,7 @@ require_once __DIR__ . '/FileCache.php';
 require_once __DIR__ . '/RateLimiter.php';
 require_once __DIR__ . '/cache_invalidation.php';
 require_once __DIR__ . '/images.php';
+require_once __DIR__ . '/recycle_bin.php';
 
 // ----------------------------------------------------------------
 // Output / escaping
@@ -363,9 +364,19 @@ function get_client_ip(): string
     return $remote;
 }
 
-function flash(string $type, string $message): void
+function flash(string $type, string $message, ?string $linkUrl = null, ?string $linkLabel = null): void
 {
-    $_SESSION['_flash'][] = ['type' => $type, 'message' => $message];
+    $_SESSION['_flash'][] = [
+        'type'       => $type,
+        'message'    => $message,
+        'link_url'   => $linkUrl,
+        'link_label' => $linkLabel,
+    ];
+}
+
+function flash_with_link(string $type, string $message, string $linkUrl, string $linkLabel): void
+{
+    flash($type, $message, $linkUrl, $linkLabel);
 }
 
 function get_flashes(): array

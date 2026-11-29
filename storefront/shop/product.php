@@ -19,7 +19,7 @@ try {
         "SELECT p.*, c.name AS category_name, c.slug AS category_slug
          FROM products p
          LEFT JOIN categories c ON c.id = p.category_id
-         WHERE p.slug = :slug AND p.status = 'active'
+         WHERE p.slug = :slug AND p.status = 'active' AND p.deleted_at IS NULL
          LIMIT 1"
     );
     $stmt->execute([':slug' => $slug]);

@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'previ
                     $vid = null;
 
                     // Check variants first
-                    $vStmt = db()->prepare("SELECT v.*, p.name as product_name FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.sku = :s LIMIT 1");
+                    $vStmt = db()->prepare("SELECT v.*, p.name as product_name FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.sku = :s AND p.deleted_at IS NULL LIMIT 1");
                     $vStmt->execute([':s' => $sku]);
                     $varRow = $vStmt->fetch();
 
@@ -91,8 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'previ
                         $pid = (int)$varRow['product_id'];
                         $vid = (int)$varRow['id'];
                     } else {
-                        // Check products
-                        $pStmt = db()->prepare("SELECT * FROM products WHERE sku = :s LIMIT 1");
+                        // Check products (exclude trashed)
+                        $pStmt = db()->prepare("SELECT * FROM products WHERE sku = :s AND deleted_at IS NULL LIMIT 1");
                         $pStmt->execute([':s' => $sku]);
                         $prodRow = $pStmt->fetch();
                         if ($prodRow) {
@@ -190,7 +190,7 @@ try {
                    ELSE 'in'
                END as stock_condition
         FROM products p
-        WHERE p.product_type = 'simple'
+        WHERE p.product_type = 'simple' AND p.deleted_at IS NULL
 
         UNION ALL
 
@@ -213,6 +213,7 @@ try {
                END as stock_condition
         FROM product_variants v
         JOIN products p ON p.id = v.product_id
+        WHERE p.deleted_at IS NULL
     ";
 
     $countStmt = db()->prepare("SELECT COUNT(*) FROM ($baseSubquery) inv $whereSql");

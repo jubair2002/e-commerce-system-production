@@ -173,7 +173,7 @@ function stock_check_low(int $productId, ?int $variantId): void
 {
     try {
         $product = product_get($productId);
-        if (!$product || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0)) {
+        if (!$product || !empty($product['deleted_at']) || ($product['status'] ?? '') !== 'active' || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0)) {
             return;
         }
 

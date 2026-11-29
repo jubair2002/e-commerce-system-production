@@ -29,18 +29,18 @@ $revValues   = [];
 $orderValues = [];
 
 try {
-    $totalProducts    = (int) db()->query('SELECT COUNT(*) FROM products')->fetchColumn();
-    $activeProducts   = (int) db()->query("SELECT COUNT(*) FROM products WHERE status='active'")->fetchColumn();
-    $outOfStock       = (int) db()->query('SELECT COUNT(*) FROM products WHERE stock <= 0')->fetchColumn();
+    $totalProducts    = (int) db()->query('SELECT COUNT(*) FROM products WHERE deleted_at IS NULL')->fetchColumn();
+    $activeProducts   = (int) db()->query("SELECT COUNT(*) FROM products WHERE status='active' AND deleted_at IS NULL")->fetchColumn();
+    $outOfStock       = (int) db()->query('SELECT COUNT(*) FROM products WHERE stock <= 0 AND deleted_at IS NULL')->fetchColumn();
     $totalCategories  = (int) db()->query('SELECT COUNT(*) FROM categories')->fetchColumn();
-    $featuredCount    = (int) db()->query('SELECT COUNT(*) FROM products WHERE featured = 1')->fetchColumn();
+    $featuredCount    = (int) db()->query('SELECT COUNT(*) FROM products WHERE featured = 1 AND deleted_at IS NULL')->fetchColumn();
     $inventoryValue   = (float) db()->query(
-        'SELECT COALESCE(SUM(stock * COALESCE(sale_price, price)), 0) FROM products'
+        'SELECT COALESCE(SUM(stock * COALESCE(sale_price, price)), 0) FROM products WHERE deleted_at IS NULL'
     )->fetchColumn();
 
     $lowStock = db()->query(
         'SELECT id, name, sku, stock, image FROM products
-         WHERE stock > 0 AND stock <= 10 ORDER BY stock ASC LIMIT 6'
+         WHERE stock > 0 AND stock <= 10 AND deleted_at IS NULL ORDER BY stock ASC LIMIT 6'
     )->fetchAll();
 
     $recentProducts = db()->query(
@@ -48,6 +48,7 @@ try {
                 c.name AS category_name
          FROM products p
          LEFT JOIN categories c ON c.id = p.category_id
+         WHERE p.deleted_at IS NULL
          ORDER BY p.created_at DESC LIMIT 6'
     )->fetchAll();
 
