@@ -200,11 +200,59 @@ function customer_register(array $in): array
     if ($existing) {
         auth_attempt_log('register', $email, $ip, true);
 
-        // Send "Account already exists" email with login & password reset link
+        // If the existing customer has not verified their email yet, re-send a fresh 6-digit OTP
+        if (empty($existing['email_verified_at']) || ($existing['status'] ?? '') === 'pending') {
+            $existingId = (int)$existing['id'];
+            $otpTtl = 300;
+            token_revoke_all($existingId, 'verify_email');
+            $otpCode  = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $selector = bin2hex(random_bytes(12));
+            $otpHash  = hash('sha256', $otpCode);
+            $otpExp   = date('Y-m-d H:i:s', time() + $otpTtl);
+
+            $pdo->prepare(
+                "INSERT INTO customer_tokens (customer_id, type, selector, token_hash, payload, expires_at, created_at)
+                 VALUES (:cid, 'verify_email', :sel, :th, :pl, :exp, NOW())"
+            )->execute([
+                ':cid' => $existingId,
+                ':sel' => $selector,
+                ':th'  => $otpHash,
+                ':pl'  => $email,
+                ':exp' => $otpExp,
+            ]);
+
+            $siteName = setting('site_name', 'Jinishpotro');
+            $safeName = htmlspecialchars($existing['name'], ENT_QUOTES, 'UTF-8');
+            $otpHtml = "<p>Hi {$safeName},</p>"
+                . "<p>Your verification code for <strong>{$siteName}</strong> is:</p>"
+                . "<div style=\"margin:20px 0;padding:16px 24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;text-align:center;\">"
+                . "<span style=\"font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;font-family:monospace;\">{$otpCode}</span>"
+                . "</div>"
+                . "<p style=\"color:#64748b;font-size:13px;\">This code will expire in <strong>5 minutes</strong>.</p>";
+
+            mail_queue(
+                $email,
+                "Your {$siteName} Verification Code: {$otpCode}",
+                mail_wrap_html($otpHtml, 'Email Verification'),
+                "Hi {$existing['name']},\n\nYour verification code for {$siteName} is: {$otpCode}\n\nThis code will expire in 5 minutes.",
+                ['to_name' => $existing['name'], 'template_slug' => 'customer_verify_otp']
+            );
+
+            return [
+                'ok'          => true,
+                'pending_otp' => true,
+                'email'       => $email,
+                'expires_in'  => $otpTtl,
+                'status'      => 'pending',
+                'message'     => 'We sent a 6-digit verification code to your email. Please enter it below within 5 minutes.',
+            ];
+        }
+
+        // Already verified account: send login / password reset info with full absolute URLs
         $resetTtl = (int)setting('customer_password_reset_minutes', setting('customer_reset_token_minutes', '60'));
         $resetToken = token_issue((int)$existing['id'], 'password_reset', $resetTtl * 60);
-        $resetUrl = shop_url('reset_password.php?t=' . urlencode($resetToken));
-        $loginUrl = shop_url('login.php');
+        $resetUrl = mail_absolute_url('storefront/auth/reset-password.php?t=' . urlencode($resetToken));
+        $loginUrl = mail_absolute_url('storefront/auth/login.php');
 
         mail_queue_template('customer_welcome', $email, $existing['name'], [
             'customer_name' => $existing['name'],
@@ -214,7 +262,7 @@ function customer_register(array $in): array
 
         return [
             'ok'      => true,
-            'message' => 'If this email is not already registered, an activation link has been sent. Please check your inbox.',
+            'message' => 'If this email is not already registered, an activation code has been sent. Please check your inbox.',
         ];
     }
 
@@ -243,15 +291,17 @@ function customer_register(array $in): array
 
     if ($requireVerify) {
         $otpTtl = 300; // 5 minutes short-lived OTP
-        token_revoke_all($customerId, 'verify_otp');
-        $otpCode = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $otpHash = hash('sha256', $otpCode);
-        $otpExp  = date('Y-m-d H:i:s', time() + $otpTtl);
+        token_revoke_all($customerId, 'verify_email');
+        $otpCode  = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $selector = bin2hex(random_bytes(12));
+        $otpHash  = hash('sha256', $otpCode);
+        $otpExp   = date('Y-m-d H:i:s', time() + $otpTtl);
         $pdo->prepare(
-            "INSERT INTO customer_tokens (customer_id, type, token_hash, payload, expires_at, created_at)
-             VALUES (:cid, 'verify_otp', :th, :pl, :exp, NOW())"
+            "INSERT INTO customer_tokens (customer_id, type, selector, token_hash, payload, expires_at, created_at)
+             VALUES (:cid, 'verify_email', :sel, :th, :pl, :exp, NOW())"
         )->execute([
             ':cid' => $customerId,
+            ':sel' => $selector,
             ':th'  => $otpHash,
             ':pl'  => $email,
             ':exp' => $otpExp,
@@ -266,9 +316,13 @@ function customer_register(array $in): array
             . "</div>"
             . "<p style=\"color:#64748b;font-size:13px;\">This code will expire in <strong>5 minutes</strong>. If you did not request this, you can safely ignore this email.</p>";
 
-        mail_queue($email, $name, "Your {$siteName} Verification Code: {$otpCode}", $otpHtml, [
-            'body_text' => "Hi {$name},\n\nYour verification code for {$siteName} is: {$otpCode}\n\nThis code will expire in 5 minutes.",
-        ]);
+        mail_queue(
+            $email,
+            "Your {$siteName} Verification Code: {$otpCode}",
+            mail_wrap_html($otpHtml, 'Email Verification'),
+            "Hi {$name},\n\nYour verification code for {$siteName} is: {$otpCode}\n\nThis code will expire in 5 minutes.",
+            ['to_name' => $name, 'template_slug' => 'customer_verify_otp']
+        );
 
         return [
             'ok'            => true,
@@ -288,7 +342,7 @@ function customer_register(array $in): array
 
         mail_queue_template('customer_welcome', $email, $name, [
             'customer_name' => $name,
-            'account_url'   => shop_url('account/'),
+            'account_url'   => mail_absolute_url('account/'),
         ]);
 
         // Auto-login
@@ -961,7 +1015,7 @@ function customer_forgot_password(string $email): array
             $ttlMinutes = (int)setting('customer_password_reset_minutes', setting('customer_reset_token_minutes', '60'));
             $ttlSeconds = max(300, $ttlMinutes * 60);
             $token = token_issue((int)$customer['id'], 'password_reset', $ttlSeconds);
-            $resetUrl = shop_url('reset_password.php?t=' . urlencode($token));
+            $resetUrl = mail_absolute_url('storefront/auth/reset-password.php?t=' . urlencode($token));
 
             mail_queue_template('customer_password_reset', $email, $customer['name'], [
                 'customer_name' => $customer['name'],
@@ -1163,7 +1217,7 @@ function customer_verify_email(string $rawToken): array
     if (!$wasAlreadyVerified) {
         mail_queue_template('customer_welcome', $customer['email'], $customer['name'], [
             'customer_name' => $customer['name'],
-            'account_url'   => shop_url('account/'),
+            'account_url'   => mail_absolute_url('account/'),
             'site_name'     => setting('site_name', 'Store'),
         ]);
     }
@@ -1215,7 +1269,7 @@ function customer_verify_otp(string $email, string $otp): array
     $otpHash = hash('sha256', $otp);
     $stmtT = $pdo->prepare(
         "SELECT id FROM customer_tokens
-         WHERE customer_id = :cid AND type = 'verify_otp' AND token_hash = :th
+         WHERE customer_id = :cid AND type = 'verify_email' AND token_hash = :th
            AND used_at IS NULL AND expires_at > NOW()
          ORDER BY id DESC LIMIT 1"
     );
@@ -1281,17 +1335,19 @@ function customer_resend_verification(?string $email = null): array
         if ($customer && empty($customer['email_verified_at'])) {
             auth_attempt_log('resend', $email, $ip, true);
 
-            token_revoke_all((int)$customer['id'], 'verify_otp');
-            $otpTtl  = 300;
-            $otpCode = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-            $otpHash = hash('sha256', $otpCode);
-            $otpExp  = date('Y-m-d H:i:s', time() + $otpTtl);
+            token_revoke_all((int)$customer['id'], 'verify_email');
+            $otpTtl   = 300;
+            $otpCode  = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $selector = bin2hex(random_bytes(12));
+            $otpHash  = hash('sha256', $otpCode);
+            $otpExp   = date('Y-m-d H:i:s', time() + $otpTtl);
 
             $pdo->prepare(
-                "INSERT INTO customer_tokens (customer_id, type, token_hash, payload, expires_at, created_at)
-                 VALUES (:cid, 'verify_otp', :th, :pl, :exp, NOW())"
+                "INSERT INTO customer_tokens (customer_id, type, selector, token_hash, payload, expires_at, created_at)
+                 VALUES (:cid, 'verify_email', :sel, :th, :pl, :exp, NOW())"
             )->execute([
                 ':cid' => (int)$customer['id'],
+                ':sel' => $selector,
                 ':th'  => $otpHash,
                 ':pl'  => $email,
                 ':exp' => $otpExp,
@@ -1306,9 +1362,13 @@ function customer_resend_verification(?string $email = null): array
                 . "</div>"
                 . "<p style=\"color:#64748b;font-size:13px;\">This code expires in <strong>5 minutes</strong>.</p>";
 
-            mail_queue($email, $customer['name'], "Your {$siteName} Verification Code: {$otpCode}", $otpHtml, [
-                'body_text' => "Hi {$customer['name']},\n\nYour new verification code for {$siteName} is: {$otpCode}\n\nThis code expires in 5 minutes.",
-            ]);
+            mail_queue(
+                $email,
+                "Your {$siteName} Verification Code: {$otpCode}",
+                mail_wrap_html($otpHtml, 'Email Verification'),
+                "Hi {$customer['name']},\n\nYour new verification code for {$siteName} is: {$otpCode}\n\nThis code expires in 5 minutes.",
+                ['to_name' => $customer['name'], 'template_slug' => 'customer_verify_otp']
+            );
         } else {
             auth_attempt_log('resend', $email, $ip, false);
             usleep(random_int(12000, 20000));
