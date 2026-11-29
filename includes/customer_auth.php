@@ -232,7 +232,7 @@ function customer_register(array $in): array
 
             mail_queue(
                 $email,
-                "Your {$siteName} Verification Code: {$otpCode}",
+                "Verify Your {$siteName} Account",
                 mail_wrap_html($otpHtml, 'Email Verification'),
                 "Hi {$existing['name']},\n\nYour verification code for {$siteName} is: {$otpCode}\n\nThis code will expire in 5 minutes.",
                 ['to_name' => $existing['name'], 'template_slug' => 'customer_verify_otp']
@@ -318,7 +318,7 @@ function customer_register(array $in): array
 
         mail_queue(
             $email,
-            "Your {$siteName} Verification Code: {$otpCode}",
+            "Verify Your {$siteName} Account",
             mail_wrap_html($otpHtml, 'Email Verification'),
             "Hi {$name},\n\nYour verification code for {$siteName} is: {$otpCode}\n\nThis code will expire in 5 minutes.",
             ['to_name' => $name, 'template_slug' => 'customer_verify_otp']
@@ -1364,7 +1364,7 @@ function customer_resend_verification(?string $email = null): array
 
             mail_queue(
                 $email,
-                "Your {$siteName} Verification Code: {$otpCode}",
+                "Verify Your {$siteName} Account",
                 mail_wrap_html($otpHtml, 'Email Verification'),
                 "Hi {$customer['name']},\n\nYour new verification code for {$siteName} is: {$otpCode}\n\nThis code expires in 5 minutes.",
                 ['to_name' => $customer['name'], 'template_slug' => 'customer_verify_otp']
