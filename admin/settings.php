@@ -677,6 +677,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             flash('success', "Updated shipping method \"{$name}\".");
         }
+        cache_invalidate_shipping();
         admin_redirect('settings.php?tab=shipping');
     }
 
@@ -684,6 +685,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (int)($_POST['shipping_id'] ?? 0);
         if ($id > 0) {
             db()->prepare("DELETE FROM shipping_methods WHERE id = :id")->execute([':id' => $id]);
+            cache_invalidate_shipping();
             log_activity('shipping.delete', "Deleted shipping method #{$id}");
             flash('success', 'Shipping method removed.');
         }

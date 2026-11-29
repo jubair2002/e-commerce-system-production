@@ -16,16 +16,18 @@ header('Cache-Control: no-store');
 $q = trim((string)($_GET['q'] ?? ''));
 
 if ($q === '' || mb_strlen($q) < 2) {
-    // Return empty results with popular active categories as suggestions
-    $popularCats = db()->query(
-        "SELECT c.id, c.name, c.slug, COUNT(p.id) as p_count
-         FROM categories c
-         JOIN products p ON p.category_id = c.id AND p.status = 'active'
-         WHERE c.status = 'active'
-         GROUP BY c.id
-         ORDER BY p_count DESC, c.name ASC
-         LIMIT 5"
-    )->fetchAll();
+    // Return empty results with popular active categories as suggestions (cached 10m)
+    $popularCats = FileCache::remember('search:popular_cats', 600, static function (): array {
+        return db()->query(
+            "SELECT c.id, c.name, c.slug, COUNT(p.id) as p_count
+             FROM categories c
+             JOIN products p ON p.category_id = c.id AND p.status = 'active'
+             WHERE c.status = 'active'
+             GROUP BY c.id
+             ORDER BY p_count DESC, c.name ASC
+             LIMIT 5"
+        )->fetchAll();
+    });
 
     echo json_encode([
         'query'         => $q,
@@ -45,6 +47,12 @@ if ($q === '' || mb_strlen($q) < 2) {
 }
 
 $pdo = db();
+$searchCacheKey = 'search:q:' . sha1(mb_strtolower($q));
+$cachedSearch = FileCache::get($searchCacheKey);
+if (is_array($cachedSearch) && isset($cachedSearch['products'], $cachedSearch['categories'])) {
+    $products = $cachedSearch['products'];
+    $categories = $cachedSearch['categories'];
+} else {
 $like = '%' . $q . '%';
 
 // 1. Search active products
@@ -108,6 +116,8 @@ foreach ($rawCats as $c) {
         'slug' => $c['slug'],
         'url'  => shop_url('category.php?slug=' . urlencode($c['slug'])),
     ];
+}
+FileCache::set($searchCacheKey, ['products' => $products, 'categories' => $categories], 120);
 }
 
 $totalFound = count($products) + count($categories);

@@ -103,6 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('page.create', "Created content page '{$title}'");
             flash('success', "Page '{$title}' created successfully.");
         }
+        cache_invalidate_cms($slug);
         admin_redirect('pages.php');
     }
 }

@@ -6,6 +6,7 @@ require_once __DIR__ . '/polyfills.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/FileCache.php';
 require_once __DIR__ . '/RateLimiter.php';
+require_once __DIR__ . '/cache_invalidation.php';
 require_once __DIR__ . '/images.php';
 
 // ----------------------------------------------------------------

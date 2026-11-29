@@ -175,8 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', 'Banner created successfully.');
         }
         if (class_exists('FileCache')) {
-            FileCache::deletePattern('banners:*');
-            FileCache::deletePattern('home:*');
+            cache_invalidate_banners();
         }
         admin_redirect('banners.php');
     }

@@ -982,9 +982,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 
         // Clear storefront and catalog caches
         if (class_exists('FileCache')) {
-            FileCache::deletePattern('shop:*');
-            FileCache::deletePattern('home:*');
-            FileCache::deletePattern('categories:*');
+            cache_invalidate_product();
+            cache_invalidate_category();
         }
 
         $pdo->commit();

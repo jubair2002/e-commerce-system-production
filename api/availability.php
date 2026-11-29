@@ -14,29 +14,14 @@ if (session_status() === PHP_SESSION_ACTIVE) {
 }
 
 // -----------------------------------------------------------------
-// Rate Limiter: max 60 requests per minute per IP
+// Rate Limiter: max 60 requests per minute per IP (distributed)
 // -----------------------------------------------------------------
-$clientIp = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-$rateLimitKey = sys_get_temp_dir() . '/rate_' . md5($clientIp) . '.json';
+$clientIp = function_exists('get_client_ip') ? get_client_ip() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
 $now = time();
 
-$rateData = ['count' => 0, 'reset' => $now + 60];
-if (file_exists($rateLimitKey)) {
-    $raw = @file_get_contents($rateLimitKey);
-    if ($raw) {
-        $parsed = json_decode($raw, true);
-        if ($parsed && isset($parsed['reset']) && $parsed['reset'] > $now) {
-            $rateData = $parsed;
-        }
-    }
-}
-
-if (!$isAdmin) {
-    $rateData['count']++;
-    @file_put_contents($rateLimitKey, json_encode($rateData), LOCK_EX);
-
-    if ($rateData['count'] > 60) {
-        $retryAfter = max(1, $rateData['reset'] - $now);
+if (!$isAdmin && class_exists('RateLimiter', false)) {
+    if (!RateLimiter::attempt('avail:' . $clientIp, 60, 60)) {
+        $retryAfter = 60;
         header('HTTP/1.1 429 Too Many Requests');
         header('Retry-After: ' . $retryAfter);
         header('Content-Type: application/json; charset=utf-8');
@@ -280,8 +265,10 @@ send_etag_response($response);
 
 function send_etag_response(array $data): void
 {
+    $hashable = $data;
+    unset($hashable['server_time']);
+    $etag = '"' . md5(json_encode($hashable, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . '"';
     $payload = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    $etag = '"' . md5($payload) . '"';
 
     $ifNoneMatch = isset($_SERVER['HTTP_IF_NONE_MATCH']) ? trim($_SERVER['HTTP_IF_NONE_MATCH']) : '';
 

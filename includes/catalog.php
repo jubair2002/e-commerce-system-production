@@ -30,11 +30,17 @@ function product_get_by_slug(string $slug, bool $forceReload = false): ?array
     if (!$forceReload && array_key_exists($slug, $runtimeCache)) {
         return $runtimeCache[$slug];
     }
-    $stmt = db()->prepare("SELECT * FROM products WHERE slug = :slug AND status = 'active' LIMIT 1");
-    $stmt->execute([':slug' => $slug]);
-    $row = $stmt->fetch();
-    $runtimeCache[$slug] = $row ?: null;
-    return $runtimeCache[$slug];
+    $fetcher = static function () use ($slug): ?array {
+        $stmt = db()->prepare("SELECT * FROM products WHERE slug = :slug AND status = 'active' LIMIT 1");
+        $stmt->execute([':slug' => $slug]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    };
+    $row = $forceReload
+        ? $fetcher()
+        : FileCache::driver()->remember('products:slug:' . sha1($slug), 120, $fetcher, true);
+    $runtimeCache[$slug] = $row;
+    return $row;
 }
 
 /**
@@ -587,6 +593,9 @@ function product_recalculate_rating(int $productId): void
 
         $upd = db()->prepare("UPDATE products SET rating_count = ?, rating_avg = ? WHERE id = ?");
         $upd->execute([$cnt, $avg, $productId]);
+        if (function_exists('cache_invalidate_reviews')) {
+            cache_invalidate_reviews($productId);
+        }
     } catch (Throwable $e) {}
 }
 
