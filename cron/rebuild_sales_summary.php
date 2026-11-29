@@ -19,6 +19,15 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 
+$lockToken = cache_lock('cron:rebuild_sales_summary', 600, 0);
+if ($lockToken === null) {
+    echo "Sales summary rebuild already running. Skipping.\n";
+    exit(0);
+}
+register_shutdown_function(static function () use ($lockToken): void {
+    cache_unlock('cron:rebuild_sales_summary', $lockToken);
+});
+
 $pdo = db();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 

@@ -14,6 +14,24 @@ require_once dirname(__DIR__) . '/includes/SqlRunner.php';
 $pdo = db();
 $runner = new SqlRunner($pdo);
 
+$action = $argv[1] ?? 'up';
+
+// Serialize concurrent container migrations via MySQL GET_LOCK
+$gotMigrationLock = false;
+if (in_array($action, ['up', 'down'], true)) {
+    $stmtLock = $pdo->query("SELECT GET_LOCK('jp_migrate', 30)");
+    $gotMigrationLock = ((int)$stmtLock->fetchColumn() === 1);
+    if (!$gotMigrationLock) {
+        fwrite(STDERR, "Could not acquire jp_migrate lock within 30s.\n");
+        exit(1);
+    }
+    register_shutdown_function(static function () use ($pdo) {
+        try {
+            $pdo->query("SELECT RELEASE_LOCK('jp_migrate')");
+        } catch (Throwable $e) {}
+    });
+}
+
 // 1. Ensure schema_migrations table exists
 $pdo->exec("
     CREATE TABLE IF NOT EXISTS `schema_migrations` (

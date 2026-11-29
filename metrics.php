@@ -5,9 +5,21 @@
  */
 declare(strict_types=1);
 
-// Optional security token check
-$requiredToken = getenv('METRICS_TOKEN') ?: (defined('METRICS_TOKEN') ? METRICS_TOKEN : '');
-if (!empty($requiredToken)) {
+// Security token check (403 if unconfigured in non-dev, 401 on mismatch)
+require_once __DIR__ . '/config/config.php';
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+
+$requiredToken = (string)(getenv('METRICS_TOKEN') ?: (defined('METRICS_TOKEN') ? METRICS_TOKEN : ''));
+$appEnv = defined('APP_ENV') ? APP_ENV : 'production';
+if ($requiredToken === '' && !in_array($appEnv, ['development', 'testing'], true)) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "# Forbidden: METRICS_TOKEN is not configured\n";
+    exit;
+}
+if ($requiredToken !== '') {
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     $token = '';
     if (str_starts_with($header, 'Bearer ')) {
@@ -15,7 +27,7 @@ if (!empty($requiredToken)) {
     } elseif (isset($_GET['token'])) {
         $token = (string)$_GET['token'];
     }
-    if ($token !== $requiredToken) {
+    if (!hash_equals($requiredToken, $token)) {
         http_response_code(401);
         header('Content-Type: text/plain; charset=utf-8');
         echo "# Unauthorized: Invalid metrics token\n";
@@ -23,7 +35,6 @@ if (!empty($requiredToken)) {
     }
 }
 
-require_once __DIR__ . '/config/config.php';
 require_once __DIR__ . '/config/database.php';
 
 header('Content-Type: text/plain; version=0.0.4; charset=utf-8');
@@ -124,6 +135,22 @@ try {
         $pendingSyncStmt = $pdo->query("SELECT COUNT(*) FROM files WHERE sync_status = 'pending' AND status != 'deleted'");
         $pendingSync = (int)$pendingSyncStmt->fetchColumn();
         echo emit_metric('ecommerce_storage_sync_pending', $pendingSync, [], 'Files pending synchronization to primary storage', 'gauge');
+    }
+
+    // Redis Cache & State Metrics
+    require_once __DIR__ . '/includes/FileCache.php';
+    foreach (['cache', 'state'] as $rRole) {
+        $rUp = ConnectionManager::isHealthy($rRole) && ConnectionManager::get($rRole) !== null ? 1 : 0;
+        echo emit_metric('ecommerce_redis_up', $rUp, ['role' => $rRole], 'Redis role connectivity (1 = up, 0 = down/breaker)', 'gauge');
+        $breakerOpen = ConnectionManager::breakerState($rRole) === 'open' ? 1 : 0;
+        echo emit_metric('ecommerce_redis_breaker_open', $breakerOpen, ['role' => $rRole], 'Redis circuit breaker open state', 'gauge');
+    }
+    $stateClient = ConnectionManager::get('state');
+    if ($stateClient !== null) {
+        try {
+            $qLen = (int)$stateClient->llen(ConnectionManager::prefix() . '{telemetry}:analytics:queue');
+            echo emit_metric('ecommerce_telemetry_queue_length', $qLen, [], 'Buffered analytics events waiting in Redis queue', 'gauge');
+        } catch (Throwable $e) {}
     }
 
 } catch (Throwable $e) {

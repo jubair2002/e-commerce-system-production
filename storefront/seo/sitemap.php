@@ -10,28 +10,30 @@ if (!headers_sent()) {
 
 $baseUrl = rtrim(BASE_URL, '/') . '/';
 
-// Fetch active categories
-$cats = [];
-try {
-    $cats = db()->query(
-        "SELECT slug, updated_at FROM categories WHERE status = 'active' ORDER BY name ASC"
-    )->fetchAll();
-} catch (Throwable $e) {
+$xml = FileCache::driver()->rememberSwr('sitemap:xml', 1800, 3600, static function () use ($baseUrl): string {
+    // Fetch active categories
     $cats = [];
-}
+    try {
+        $cats = db()->query(
+            "SELECT slug, updated_at FROM categories WHERE status = 'active' ORDER BY name ASC"
+        )->fetchAll();
+    } catch (Throwable $e) {
+        $cats = [];
+    }
 
-// Fetch active products
-$products = [];
-try {
-    $products = db()->query(
-        "SELECT slug, updated_at FROM products WHERE status = 'active' ORDER BY id DESC"
-    )->fetchAll();
-} catch (Throwable $e) {
+    // Fetch active products
     $products = [];
-}
+    try {
+        $products = db()->query(
+            "SELECT slug, updated_at FROM products WHERE status = 'active' ORDER BY id DESC"
+        )->fetchAll();
+    } catch (Throwable $e) {
+        $products = [];
+    }
 
-echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
-?>
+    ob_start();
+    echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+    ?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <!-- Core Storefront Pages -->
   <url>
@@ -70,3 +72,8 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
     </url>
   <?php endforeach; ?>
 </urlset>
+    <?php
+    return (string)ob_get_clean();
+});
+
+echo $xml;

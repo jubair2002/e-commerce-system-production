@@ -19,6 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($title) {
             $pdo->prepare("DELETE FROM pages WHERE id = ?")->execute([$id]);
+            cache_invalidate_cms();
             log_activity('page.delete', "Deleted page '{$title}'");
             flash('success', "Page '{$title}' deleted successfully.");
         }
@@ -33,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($current) {
             $next = ($current === 'published') ? 'draft' : 'published';
             $pdo->prepare("UPDATE pages SET status = ?, updated_at = NOW() WHERE id = ?")->execute([$next, $id]);
+            cache_invalidate_cms();
             flash('success', "Page status updated to {$next}.");
         }
         admin_redirect('pages.php');

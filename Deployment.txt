@@ -67,3 +67,14 @@ sudo bash -c 'cat << "EOF" | crontab -u www-data -
 0 0 * * * /usr/bin/php /home/ubuntu/e-commerce-system-production/cron/cleanup_logs.php >/dev/null 2>&1
 0 0 * * * /usr/bin/php /home/ubuntu/e-commerce-system-production/cron/customer_maintenance.php >/dev/null 2>&1
 EOF'
+
+
+=== Redis & Extended Cron Setup ===
+1. Ubuntu/Apache: apt install redis-server php-redis php-igbinary; run 6379 (cache, allkeys-lru, no persistence) and 6380 (state, volatile-ttl, AOF everysec) bound to 127.0.0.1 with requirepass. Restart apache2.
+2. Windows XAMPP: use Docker/WSL2/Memurai for Redis; install php_redis.dll or use Predis fallback; register cron/*.php in Windows Task Scheduler.
+3. Crontab additions:
+   * * * * * php /var/www/html/cron/flush_telemetry.php
+   */30 * * * * php /var/www/html/cron/rebuild_sales_summary.php
+   0 1 * * * php /var/www/html/cron/analytics_rollup.php
+   30 3 * * * php /var/www/html/cron/cleanup_logs.php
+4. Verify: php bin/redis-check.php

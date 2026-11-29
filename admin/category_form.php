@@ -64,10 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', 'Category created.');
         }
         if (class_exists('FileCache')) {
-            FileCache::delete('categories:tree');
-            FileCache::deletePattern('categories:*');
-            FileCache::deletePattern('shop:*');
-            FileCache::deletePattern('home:*');
+            cache_invalidate_category();
         }
         admin_redirect('categories.php');
     }

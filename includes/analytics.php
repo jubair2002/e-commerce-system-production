@@ -164,6 +164,37 @@ function analytics_track(string $type, array $data = []): bool
     $utmSource    = !empty($data['utm_source']) ? substr($data['utm_source'], 0, 60) : ($_SESSION['analytics_utm_source'] ?? null);
     $utmCampaign  = !empty($data['utm_campaign']) ? substr($data['utm_campaign'], 0, 80) : ($_SESSION['analytics_utm_campaign'] ?? null);
 
+    // Buffer non-purchase events in Redis when TRAFFIC_BUFFER_DRIVER=redis
+    $bufDriver = strtolower((string)(function_exists('env') ? env('TRAFFIC_BUFFER_DRIVER', 'db') : (getenv('TRAFFIC_BUFFER_DRIVER') ?: 'db')));
+    if ($type !== 'purchase' && $bufDriver === 'redis' && class_exists('ConnectionManager', false)) {
+        $rClient = ConnectionManager::get('state');
+        if ($rClient !== null) {
+            try {
+                $qKey = ConnectionManager::prefix() . '{telemetry}:analytics:queue';
+                $payload = json_encode([
+                    'event_type'    => $type,
+                    'product_id'    => $productId,
+                    'variant_id'    => $variantId,
+                    'order_id'      => $orderId,
+                    'visitor_hash'  => $visitorHash,
+                    'qty'           => $qty,
+                    'value'         => $value,
+                    'referrer_host' => $referrerHost,
+                    'utm_source'    => $utmSource,
+                    'utm_campaign'  => $utmCampaign,
+                    'device'        => $device,
+                    'created_at'    => date('Y-m-d H:i:s'),
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                if ($payload !== false) {
+                    $rClient->rpush($qKey, $payload);
+                    return true;
+                }
+            } catch (Throwable $e) {
+                ConnectionManager::tripBreaker('state', $e->getMessage());
+            }
+        }
+    }
+
     try {
         $stmt = db()->prepare(
             "INSERT INTO analytics_events 

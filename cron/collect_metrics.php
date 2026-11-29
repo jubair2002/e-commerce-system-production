@@ -31,10 +31,10 @@ $lockDir = __DIR__ . '/../storage';
 if (!is_dir($lockDir)) {
     @mkdir($lockDir, 0755, true);
 }
-$lockFile = $lockDir . '/collect_metrics.lock';
-$lockHandle = fopen($lockFile, 'c+');
+require_once __DIR__ . '/../includes/FileCache.php';
+$lockToken = cache_lock('cron:collect_metrics', 300, 0);
 
-if (!$lockHandle || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
+if ($lockToken === null) {
     if ($verbose) {
         echo "Collector already running. Skipping execution.\n";
     }
@@ -507,7 +507,10 @@ try {
     $pdo = db();
 
     // Ensure schema is up to date before querying or inserting
-    ensure_monitoring_schema($pdo);
+    if (in_array('--init-schema', $argv ?? [], true) || FileCache::get('telemetry:schema_checked') === null) {
+        ensure_monitoring_schema($pdo);
+        FileCache::set('telemetry:schema_checked', 1, 86400);
+    }
 
     // SHOW GLOBAL STATUS
     $statusRows = $pdo->query("SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected', 'Questions', 'Slow_queries', 'Uptime')")->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -734,8 +737,7 @@ if (($now - $lastPurge) > 86400) {
 @file_put_contents($stateFile, json_encode($state, JSON_PRETTY_PRINT));
 
 // Release lock
-flock($lockHandle, LOCK_UN);
-fclose($lockHandle);
+cache_unlock('cron:collect_metrics', $lockToken);
 
 if ($verbose) {
     echo "[" . date('Y-m-d H:i:s') . "] Completed successfully.\n";

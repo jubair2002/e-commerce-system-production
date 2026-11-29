@@ -141,13 +141,15 @@ $avgRating = (float)($product['rating_avg'] ?? 0.0);
 $totalReviews = (int)($product['rating_count'] ?? 0);
 
 try {
-    $stmtRev = $pdo->prepare("
-        SELECT * FROM product_reviews 
-        WHERE product_id = ? AND status = 'approved' 
-        ORDER BY id DESC
-    ");
-    $stmtRev->execute([$productId]);
-    $reviews = $stmtRev->fetchAll();
+    $reviews = FileCache::remember("reviews:p:{$productId}", 300, static function () use ($pdo, $productId): array {
+        $stmtRev = $pdo->prepare("
+            SELECT * FROM product_reviews 
+            WHERE product_id = ? AND status = 'approved' 
+            ORDER BY id DESC
+        ");
+        $stmtRev->execute([$productId]);
+        return $stmtRev->fetchAll();
+    });
     foreach ($reviews as $rev) {
         $rVal = min(5, max(1, (int)$rev['rating']));
         $ratingCounts[$rVal]++;

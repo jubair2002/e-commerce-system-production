@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -e
 
-echo "=== Starting Jinishpotro E-Commerce Production Container ==="
+APP_ROLE="${APP_ROLE:-all}"
+echo "=== Starting Jinishpotro Container (APP_ROLE=${APP_ROLE}) ==="
 
-# 1. Export container environment variables to /etc/environment for cron jobs
-env | grep -E '^(DB_|AWS_|S3_|STORAGE_|APP_|BASE_|SITE_|METRICS_|MAIL_|FORCE_HTTPS)' >> /etc/environment 2>/dev/null || true
+# 1. Export container environment variables to /etc/environment cleanly (overwrite, deduplicated)
+env | grep -E '^(DB_|AWS_|S3_|STORAGE_|APP_|BASE_|SITE_|METRICS_|MAIL_|FORCE_HTTPS|REDIS_|CACHE_|SESSION_|RATE_|TRAFFIC_|TRUSTED_|UPLOADS_|LOCAL_)' | sort -u > /etc/environment 2>/dev/null || true
 
 # 2. Wait for MySQL database to be accessible
 echo "Waiting for MySQL database at ${DB_HOST:-db}:${DB_PORT:-3306}..."
@@ -36,29 +37,38 @@ echo "Database connection failed after $maxRetries attempts.\n";
 exit(1);
 '
 
-# 3. Automatically apply schema migrations
+# 3. Automatically apply schema migrations (serialized via MySQL GET_LOCK inside bin/migrate.php)
 echo "Applying database schema migrations..."
 php bin/migrate.php up
 
 # 4. Ensure upload, cache, and log files exist with correct permissions
 mkdir -p /var/www/html/assets/uploads /var/www/html/storage/cache
-touch /var/log/storage-sync.log /var/log/collect-metrics.log
-chown -R www-data:www-data /var/www/html/assets/uploads /var/www/html/storage /var/log/storage-sync.log /var/log/collect-metrics.log
+touch /var/log/storage-sync.log /var/log/collect-metrics.log /var/log/telemetry-flush.log
+chown -R www-data:www-data /var/www/html/assets/uploads /var/www/html/storage /var/log/storage-sync.log /var/log/collect-metrics.log /var/log/telemetry-flush.log
 chmod -R 775 /var/www/html/assets/uploads /var/www/html/storage
-chmod 0664 /var/log/storage-sync.log /var/log/collect-metrics.log
+chmod 0664 /var/log/storage-sync.log /var/log/collect-metrics.log /var/log/telemetry-flush.log
 
-# 5. Start background cron service & collect initial system metrics
-echo "Starting background cron daemon..."
-service cron start
-echo "Collecting initial system metrics..."
-php /var/www/html/cron/collect_metrics.php 2>/dev/null || true
+# 5. Scheduler-only mode: run cron in foreground without Apache
+if [ "$APP_ROLE" = "scheduler" ]; then
+    echo "Running in scheduler-only mode (cron foreground)..."
+    exec cron -f
+fi
 
-# 6. Configure SSL Certificate for Apache (Port 443)
+# 6. Start background cron daemon only when APP_ROLE=all
+if [ "$APP_ROLE" = "all" ]; then
+    echo "Starting background cron daemon..."
+    service cron start
+    echo "Collecting initial system metrics..."
+    php /var/www/html/cron/collect_metrics.php 2>/dev/null || true
+else
+    echo "APP_ROLE=${APP_ROLE}: skipping local cron daemon."
+fi
+
+# 7. Configure SSL Certificate for Apache (Port 443)
 echo "Configuring SSL for Apache web server..."
 SSL_CERT_PATH=""
 SSL_KEY_PATH=""
 
-# Search common Let's Encrypt live certificate locations
 for cert_candidate in \
     /etc/letsencrypt/live/jinishpotro.store/fullchain.pem \
     /etc/letsencrypt/live/www.jinishpotro.store/fullchain.pem \
@@ -72,7 +82,6 @@ for cert_candidate in \
     fi
 done
 
-# If no Let's Encrypt certificates found, generate a self-signed fallback certificate
 if [ -z "$SSL_CERT_PATH" ]; then
     echo "[SSL] No Let's Encrypt certificates found. Generating self-signed fallback certificate..."
     mkdir -p /etc/ssl/selfsigned
@@ -88,6 +97,7 @@ fi
 
 export APACHE_SSL_CERT="$SSL_CERT_PATH"
 export APACHE_SSL_KEY="$SSL_KEY_PATH"
+sed -i '/^export APACHE_SSL_CERT=/d;/^export APACHE_SSL_KEY=/d' /etc/apache2/envvars 2>/dev/null || true
 echo "export APACHE_SSL_CERT=\"$SSL_CERT_PATH\"" >> /etc/apache2/envvars
 echo "export APACHE_SSL_KEY=\"$SSL_KEY_PATH\"" >> /etc/apache2/envvars
 

@@ -83,7 +83,7 @@ try {
         }
 
         if (class_exists('FileCache')) {
-            FileCache::deletePattern('products:*');
+            cache_invalidate_product();
         }
 
         echo json_encode([
@@ -111,7 +111,7 @@ try {
         }
 
         if (class_exists('FileCache')) {
-            FileCache::deletePattern('products:*');
+            cache_invalidate_product();
         }
 
         echo json_encode(['ok' => true, 'message' => 'Gallery order updated']);
@@ -133,7 +133,7 @@ try {
         $pdo->prepare("UPDATE products SET image = :img, file_id = :fid WHERE id = :pid")->execute([':img' => $row['filename'], ':fid' => $row['file_id'], ':pid' => $productId]);
 
         if (class_exists('FileCache')) {
-            FileCache::deletePattern('products:*');
+            cache_invalidate_product();
         }
 
         echo json_encode(['ok' => true, 'message' => 'Primary image set']);

@@ -173,3 +173,24 @@ Reload Nginx:
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
+
+## Redis Setup (Ubuntu + Apache `mod_php`)
+1. Install Redis & PHP extensions:
+   ```bash
+   sudo apt update && sudo apt install -y redis-server php-redis php-igbinary
+   ```
+2. Run two hardened Redis instances (`6379` for `cache`, `6380` for `state`):
+   - Copy `docker/redis/redis-cache.conf` -> `/etc/redis/redis-cache.conf` (`port 6379`, `bind 127.0.0.1`, `requirepass <CACHE_PASS>`, `maxmemory 512mb`, `maxmemory-policy allkeys-lru`, `save ""`, `appendonly no`).
+   - Copy `docker/redis/redis-state.conf` -> `/etc/redis/redis-state.conf` (`port 6380`, `bind 127.0.0.1`, `requirepass <STATE_PASS>`, `maxmemory 256mb`, `maxmemory-policy volatile-ttl`, `appendonly yes`, `appendfsync everysec`).
+   - Optionally create a dedicated ACL user limited to `@read @write @string @hash @list @keyspace -@dangerous` and keep `FLUSHALL`/`DEBUG` disabled.
+   - Start both systemd units and restart Apache (`sudo systemctl restart apache2`).
+   - Ensure `ufw` does not expose ports `6379` or `6380` externally (`sudo ufw deny 6379 && sudo ufw deny 6380`).
+3. Verify with `php bin/redis-check.php`.
+
+## Windows XAMPP Setup
+- Run Redis via **Docker Desktop**, **WSL2** (`sudo service redis-server start`), or **Memurai**.
+- Install `php_redis.dll` matching your PHP thread-safety/version in `php/ext/` and enable `extension=redis` in `php.ini`, OR rely on the bundled `predis/predis` pure-PHP fallback (`composer install`).
+- Schedule cron scripts (`cron/collect_metrics.php`, `cron/flush_telemetry.php`, `cron/process_mail_queue.php`, `cron/rebuild_sales_summary.php`, `cron/analytics_rollup.php`, `cron/cleanup_logs.php`, `cron/customer_maintenance.php`, `bin/sync-storage.php`, `bin/cleanup-orphans.php`) via Windows Task Scheduler.
+
+## Updated Crontab (All Modes)
+See `docker/cron/crontab` for the full schedule including `flush_telemetry.php` (`* * * * *`), `rebuild_sales_summary.php` (`*/30 * * * *`), `analytics_rollup.php` (`0 1 * * *`), and `cleanup_logs.php` (`30 3 * * *`).

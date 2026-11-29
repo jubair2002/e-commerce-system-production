@@ -179,6 +179,14 @@ if (APP_ENV === 'development') {
 
 // ----- Session -----
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    $sessionDriver = strtolower((string)env('SESSION_DRIVER', 'files'));
+    if ($sessionDriver === 'redis') {
+        require_once __DIR__ . '/../includes/cache/ConnectionManager.php';
+        require_once __DIR__ . '/../includes/cache/RedisSessionHandler.php';
+        if (ConnectionManager::isHealthy('state')) {
+            session_set_save_handler(new RedisSessionHandler(), true);
+        }
+    }
     // Session fixation protection: test_sess only permitted during testing environment
     if (APP_ENV === 'testing' && !empty($_GET['test_sess']) && preg_match('/^[a-zA-Z0-9,-]+$/', $_GET['test_sess'])) {
         session_id($_GET['test_sess']);

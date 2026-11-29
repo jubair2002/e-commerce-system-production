@@ -10,13 +10,13 @@ $socialFb     = trim((string)setting('social_facebook', ''));
 $socialIg     = trim((string)setting('social_instagram', ''));
 $socialWa     = trim((string)setting('social_whatsapp', ''));
 
-// Fetch CMS footer pages
+// Fetch CMS footer pages (cached 30 min)
 $footerCmsPages = [];
 try {
-    $stmtCms = db()->query("SELECT slug, title FROM pages WHERE show_in_footer = 1 AND status = 'published' ORDER BY position ASC, id ASC");
-    if ($stmtCms) {
-        $footerCmsPages = $stmtCms->fetchAll();
-    }
+    $footerCmsPages = FileCache::remember('pages:footer', 1800, static function (): array {
+        $stmtCms = db()->query("SELECT slug, title FROM pages WHERE show_in_footer = 1 AND status = 'published' ORDER BY position ASC, id ASC");
+        return $stmtCms ? $stmtCms->fetchAll() : [];
+    });
 } catch (Throwable $e) {}
 ?>
 	<!-- Pre-footer Trust Strip (Customer Commitments) -->

@@ -65,8 +65,10 @@ $mobileNavEnabled  = (int)setting('mobile_bottom_nav', '1') === 1;
           <li><a href="<?= e(route('contact')) ?>">Contact Us</a></li>
           <?php
           try {
-              $stmtFp = db()->query("SELECT slug, title FROM pages WHERE show_in_footer = 1 AND status = 'published' ORDER BY position ASC, id ASC");
-              $footerPages = $stmtFp ? $stmtFp->fetchAll() : [];
+              $footerPages = FileCache::remember('pages:footer', 1800, static function (): array {
+                  $stmtFp = db()->query("SELECT slug, title FROM pages WHERE show_in_footer = 1 AND status = 'published' ORDER BY position ASC, id ASC");
+                  return $stmtFp ? $stmtFp->fetchAll() : [];
+              });
               foreach ($footerPages as $fp): ?>
                 <li><a href="<?= e(route('page', ['slug' => $fp['slug']])) ?>"><?= e($fp['title']) ?></a></li>
               <?php endforeach;

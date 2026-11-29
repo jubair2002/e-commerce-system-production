@@ -495,6 +495,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         admin_redirect('settings.php?tab=storefront');
     }
 
+    if ($action === 'flush_app_cache') {
+        FileCache::flush();
+        log_activity('cache.flush', 'Flushed application cache from Admin Settings');
+        flash('success', 'Application cache flushed successfully.');
+        admin_redirect('settings.php?tab=storefront');
+    }
+
     if ($action === 'save_storefront') {
         $rules = [
             'home_show_hero'           => ['type' => 'bool'],
@@ -550,9 +557,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             update_setting('theme_accent_color', $_POST['theme_accent_color']);
         }
 
-        // Pretty URLs lockfile toggle
+        // Pretty URLs lockfile toggle + DB/cache sync for multi-container deployments
+        $prettyOn = !empty($_POST['pretty_urls']);
+        update_setting('pretty_urls', $prettyOn ? '1' : '0');
         $lockFile = __DIR__ . '/../storage/pretty_urls.on';
-        if (!empty($_POST['pretty_urls'])) {
+        if ($prettyOn) {
             @file_put_contents($lockFile, date('c'));
         } else {
             if (file_exists($lockFile)) {
@@ -675,6 +684,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             flash('success', "Updated shipping method \"{$name}\".");
         }
+        cache_invalidate_shipping();
         admin_redirect('settings.php?tab=shipping');
     }
 
@@ -682,6 +692,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (int)($_POST['shipping_id'] ?? 0);
         if ($id > 0) {
             db()->prepare("DELETE FROM shipping_methods WHERE id = :id")->execute([':id' => $id]);
+            cache_invalidate_shipping();
             log_activity('shipping.delete', "Deleted shipping method #{$id}");
             flash('success', 'Shipping method removed.');
         }
@@ -1407,6 +1418,14 @@ include __DIR__ . '/includes/header.php';
                   <i class="bi bi-trash me-1"></i> Clear Image Cache
                 </button>
               </div>
+
+              <div class="p-3 bg-light rounded border mt-3">
+                <div class="fw-semibold small mb-1">Application Cache (<code><?= e(env('CACHE_DRIVER', 'file')) ?></code>)</div>
+                <div class="text-muted small mb-2">Session: <code><?= e(env('SESSION_DRIVER', 'files')) ?></code> · RateLimit: <code><?= e(env('RATE_LIMIT_DRIVER', 'file')) ?></code></div>
+                <button type="submit" form="flushAppCacheForm" class="btn btn-outline-danger btn-sm">
+                  <i class="bi bi-arrow-clockwise me-1"></i> Flush Application Cache
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1502,6 +1521,10 @@ include __DIR__ . '/includes/header.php';
         <form method="post" id="clearCacheForm" class="d-none">
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="clear_image_cache">
+        </form>
+        <form method="post" id="flushAppCacheForm" class="d-none">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="flush_app_cache">
         </form>
       </div>
     </div>

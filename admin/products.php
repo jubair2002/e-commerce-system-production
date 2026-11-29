@@ -40,9 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             db()->prepare('DELETE FROM products WHERE id = :id')->execute([':id' => $id]);
             if (class_exists('FileCache')) {
-                FileCache::deletePattern('products:*');
-                FileCache::deletePattern('home:*');
-                FileCache::deletePattern('shop:*');
+                cache_invalidate_product();
             }
             log_activity('product.delete', 'Deleted product ' . $p['name']);
             flash('success', 'Product deleted.');
@@ -93,9 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('success', count($selectedIds) . ' products deleted.');
             }
             if (class_exists('FileCache')) {
-                FileCache::deletePattern('products:*');
-                FileCache::deletePattern('home:*');
-                FileCache::deletePattern('shop:*');
+                cache_invalidate_product();
             }
         }
         admin_redirect('products.php');

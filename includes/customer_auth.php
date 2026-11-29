@@ -921,6 +921,16 @@ function auth_rate_limited(string $scope, string $identifier, string $ip): bool
  */
 function auth_attempt_log(string $scope, string $identifier, string $ip, bool $success): void
 {
+    if (class_exists('RateLimiter', false)) {
+        $idKey = $identifier !== '' ? "auth:{$scope}:id:" . strtolower(trim($identifier)) : '';
+        $ipKey = $ip !== '' ? "auth:{$scope}:ip:{$ip}" : '';
+        if ($success) {
+            if ($idKey !== '') RateLimiter::clear($idKey);
+        } else {
+            if ($idKey !== '') RateLimiter::hit($idKey, 900);
+            if ($ipKey !== '') RateLimiter::hit($ipKey, 900);
+        }
+    }
     try {
         $identHash = hash('sha256', strtolower(trim($identifier)));
         $stmt = db()->prepare(
