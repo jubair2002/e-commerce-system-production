@@ -31,6 +31,10 @@ ErrorDocument 500 storefront/errors/500.php
     # RewriteCond %{HTTP:X-Forwarded-SSL} !on [NC]
     # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+    # Health & Readiness Probes (no session, no DB for /healthz)
+    RewriteRule ^healthz/?$ healthz.php [L,QSA]
+    RewriteRule ^readyz/?$ readyz.php [L,QSA]
+
     # Dynamic uploads delivery (delivers from external UPLOADS_PATH when not on disk)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^(?:assets/)?uploads/(.+)$ uploads.php?file=$1 [L,QSA]

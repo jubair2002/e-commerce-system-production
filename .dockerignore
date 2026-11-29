@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+vendor
+storage/cache/*
+!storage/cache/.gitkeep
+assets/uploads/*
+!assets/uploads/.gitkeep
+docs
+tests
+redis_doc
+node_modules
+*.log
+.phpunit.result.cache

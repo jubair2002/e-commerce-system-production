@@ -1,59 +1,110 @@
 # ==============================================================================
 # Jinishpotro Production Stack
-# Services: Web Application (PHP 8.2 + Apache), MySQL 8.0 Database
+# Services: Web Application (PHP 8.2 + Apache), MySQL 8.0, Redis Cache & State
 # Domain: jinishpotro.store
 # ==============================================================================
 
+x-app-env: &app-env
+  # Database connection
+  DB_HOST: ${DB_HOST:-db}
+  DB_PORT: ${DB_PORT:-3306}
+  DB_NAME: ${DB_NAME:-php_admin_panel}
+  DB_USER: ${DB_USER:-jinispotro}
+  DB_PASS: ${DB_PASS:?DB_PASS is required}
+  DB_CHARSET: utf8mb4
+
+  # AWS S3 Storage (Configurable via Admin Panel or .env)
+  STORAGE_PRIMARY: ${STORAGE_PRIMARY:-s3}
+  STORAGE_FALLBACK: ${STORAGE_FALLBACK:-local}
+  AWS_REGION: ${AWS_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:-}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+  S3_KEY_PREFIX: ${S3_KEY_PREFIX:-uploads/}
+  STORAGE_S3_DELIVERY: ${STORAGE_S3_DELIVERY:-public}
+  UPLOADS_PATH: ${UPLOADS_PATH:-}
+  UPLOADS_URL: ${UPLOADS_URL:-}
+  LOCAL_STORAGE_URL: ${LOCAL_STORAGE_URL:-}
+
+  # App Settings
+  APP_NAME: "${APP_NAME:-Jinishpotro E-Commerce}"
+  APP_ENV: ${APP_ENV:-production}
+  APP_KEY: ${APP_KEY:?APP_KEY is required}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Dhaka}
+  APP_ROLE: ${APP_ROLE:-all}
+  BASE_URL: ${BASE_URL:-/}
+  SITE_URL: ${SITE_URL:-https://jinishpotro.store}
+  FORCE_HTTPS: ${FORCE_HTTPS:-true}
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+
+  # Feature Drivers (defaults preserve pre-Redis behavior)
+  CACHE_DRIVER: ${CACHE_DRIVER:-file}
+  SESSION_DRIVER: ${SESSION_DRIVER:-files}
+  RATE_LIMIT_DRIVER: ${RATE_LIMIT_DRIVER:-file}
+  TRAFFIC_BUFFER_DRIVER: ${TRAFFIC_BUFFER_DRIVER:-db}
+
+  # Cache & Session Tuning
+  REDIS_PREFIX: ${REDIS_PREFIX:-jp:${APP_ENV:-production}:}
+  CACHE_SCHEMA_VERSION: ${CACHE_SCHEMA_VERSION:-1}
+  SESSION_TTL: ${SESSION_TTL:-604800}
+  SESSION_TTL_ANON: ${SESSION_TTL_ANON:-1800}
+  SESSION_TTL_ADMIN: ${SESSION_TTL_ADMIN:-43200}
+
+  # Redis Cache Role
+  REDIS_CACHE_MODE: ${REDIS_CACHE_MODE:-standalone}
+  REDIS_CACHE_URL: ${REDIS_CACHE_URL:-}
+  REDIS_CACHE_HOST: ${REDIS_CACHE_HOST:-redis-cache}
+  REDIS_CACHE_PORT: ${REDIS_CACHE_PORT:-6379}
+  REDIS_CACHE_NODES: ${REDIS_CACHE_NODES:-}
+  REDIS_CACHE_SENTINEL_MASTER: ${REDIS_CACHE_SENTINEL_MASTER:-}
+  REDIS_CACHE_USERNAME: ${REDIS_CACHE_USERNAME:-}
+  REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:-}
+  REDIS_CACHE_TLS: ${REDIS_CACHE_TLS:-false}
+  REDIS_CACHE_DB: ${REDIS_CACHE_DB:-0}
+
+  # Redis State Role (sessions, rate limiting, locks, telemetry buffer)
+  REDIS_STATE_MODE: ${REDIS_STATE_MODE:-standalone}
+  REDIS_STATE_URL: ${REDIS_STATE_URL:-}
+  REDIS_STATE_HOST: ${REDIS_STATE_HOST:-redis-state}
+  REDIS_STATE_PORT: ${REDIS_STATE_PORT:-6379}
+  REDIS_STATE_NODES: ${REDIS_STATE_NODES:-}
+  REDIS_STATE_SENTINEL_MASTER: ${REDIS_STATE_SENTINEL_MASTER:-}
+  REDIS_STATE_USERNAME: ${REDIS_STATE_USERNAME:-}
+  REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:-}
+  REDIS_STATE_TLS: ${REDIS_STATE_TLS:-false}
+  REDIS_STATE_DB: ${REDIS_STATE_DB:-0}
+
 services:
   # ----------------------------------------------------------------------------
-  # 1. Main Web Application & Background Workers (PHP 8.2 + Apache)
+  # 1. Main Web Application (PHP 8.2 + Apache)
   # ----------------------------------------------------------------------------
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: jinispotro_app
     restart: unless-stopped
     ports:
       - "${PORT_HTTP:-80}:80"
       - "${PORT_HTTPS:-443}:443"
     environment:
-      # Database connection
-      DB_HOST: db
-      DB_PORT: 3306
-      DB_NAME: ${DB_NAME:-php_admin_panel}
-      DB_USER: ${DB_USER:-jinispotro}
-      DB_PASS: ${DB_PASS:-secret123}
-      DB_CHARSET: utf8mb4
-
-      # AWS S3 Storage (Configurable via Admin Panel or .env)
-      STORAGE_PRIMARY: ${STORAGE_PRIMARY:-s3}
-      STORAGE_FALLBACK: ${STORAGE_FALLBACK:-local}
-      AWS_REGION: ${AWS_REGION:-us-east-1}
-      S3_BUCKET: ${S3_BUCKET:-}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
-      S3_KEY_PREFIX: ${S3_KEY_PREFIX:-uploads/}
-      STORAGE_S3_DELIVERY: ${STORAGE_S3_DELIVERY:-public}
-
-      # App Settings
-      APP_NAME: "${APP_NAME:-Jinishpotro E-Commerce}"
-      APP_ENV: ${APP_ENV:-production}
-      APP_KEY: ${APP_KEY:-c84f1a29e46a78b901d3e5f72a6b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b}
-      BASE_URL: ${BASE_URL:-/}
-      SITE_URL: ${SITE_URL:-https://jinishpotro.store}
-      FORCE_HTTPS: ${FORCE_HTTPS:-true}
+      <<: *app-env
     volumes:
       - app_uploads:/var/www/html/assets/uploads
       - app_storage:/var/www/html/storage
-      # Mount host Let's Encrypt certificates if available on host
       - ${LETSENCRYPT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
     depends_on:
       db:
         condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+        required: false
+      redis-state:
+        condition: service_healthy
+        required: false
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost/healthz || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -71,6 +122,42 @@ services:
         labels: "application_name,stream"
 
   # ----------------------------------------------------------------------------
+  # 1b. Dedicated Scheduler Service (profile: scale)
+  # ----------------------------------------------------------------------------
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["scale"]
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      APP_ROLE: scheduler
+    volumes:
+      - app_uploads:/var/www/html/assets/uploads
+      - app_storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+        required: false
+      redis-state:
+        condition: service_healthy
+        required: false
+    networks:
+      - jinispotro_net
+    labels:
+      - "application_name=laravel_app"
+      - "stream=scheduler"
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "${GRAYLOG_ENDPOINT:-udp://172.31.47.132:12202}"
+        tag: "jinispotro_scheduler"
+        labels: "application_name,stream"
+
+  # ----------------------------------------------------------------------------
   # 2. Database Service (MySQL 8.0)
   # ----------------------------------------------------------------------------
   db:
@@ -82,13 +169,14 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --max-connections=250
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-2G}
     environment:
       MYSQL_DATABASE: ${DB_NAME:-php_admin_panel}
       MYSQL_USER: ${DB_USER:-jinispotro}
-      MYSQL_PASSWORD: ${DB_PASS:-secret123}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret123}
+      MYSQL_PASSWORD: ${DB_PASS:?DB_PASS is required}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD is required}
     ports:
-      - "${DB_PORT:-3306}:3306"
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
     volumes:
       - db_data:/var/lib/mysql
       - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -110,12 +198,108 @@ services:
         tag: "laravel_app"
         labels: "application_name,stream"
 
+  # ----------------------------------------------------------------------------
+  # 3. Redis Cache Service (Ephemeral LRU, no persistence)
+  # ----------------------------------------------------------------------------
+  redis-cache:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: >
+      sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
+      --requirepass "$${REDIS_CACHE_PASSWORD}"'
+    environment:
+      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:?REDIS_CACHE_PASSWORD is required}
+    volumes:
+      - ./docker/redis/redis-cache.conf:/usr/local/etc/redis/redis.conf:ro
+    deploy:
+      resources:
+        limits:
+          memory: 600M
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_CACHE_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - jinispotro_net
+    labels:
+      - "application_name=laravel_app"
+      - "stream=redis_cache"
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "${GRAYLOG_ENDPOINT:-udp://172.31.47.132:12202}"
+        tag: "redis_cache"
+        labels: "application_name,stream"
+
+  # ----------------------------------------------------------------------------
+  # 4. Redis State Service (Sessions, Rate Limits, Locks, Telemetry; AOF)
+  # ----------------------------------------------------------------------------
+  redis-state:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: >
+      sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
+      --requirepass "$${REDIS_STATE_PASSWORD}"'
+    environment:
+      REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:?REDIS_STATE_PASSWORD is required}
+    volumes:
+      - ./docker/redis/redis-state.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_state_data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 340M
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_STATE_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - jinispotro_net
+    labels:
+      - "application_name=laravel_app"
+      - "stream=redis_state"
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "${GRAYLOG_ENDPOINT:-udp://172.31.47.132:12202}"
+        tag: "redis_state"
+        labels: "application_name,stream"
+
+  # ----------------------------------------------------------------------------
+  # 5. Monitoring Exporter (profile: monitoring)
+  # ----------------------------------------------------------------------------
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: "redis://redis-state:6379"
+      REDIS_PASSWORD: "${REDIS_STATE_PASSWORD:-}"
+    networks:
+      - jinispotro_net
+
+  # ----------------------------------------------------------------------------
+  # 6. RedisInsight Debug UI (profile: debug, localhost only)
+  # ----------------------------------------------------------------------------
+  redisinsight:
+    image: redis/redisinsight:latest
+    profiles: ["debug"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5540:5540"
+    networks:
+      - jinispotro_net
+
 volumes:
   db_data:
     driver: local
   app_uploads:
     driver: local
   app_storage:
+    driver: local
+  redis_state_data:
     driver: local
 
 networks:

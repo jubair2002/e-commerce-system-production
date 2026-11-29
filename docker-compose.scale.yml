@@ -1,0 +1,7 @@
+# Override for scaled multi-replica deployment behind an external reverse proxy:
+#   docker compose -f docker-compose.yml -f docker-compose.scale.yml --profile scale up -d --scale app=2
+services:
+  app:
+    ports: !reset []
+    environment:
+      APP_ROLE: web

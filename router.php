@@ -21,6 +21,8 @@ if (preg_match('#(?:^|/)(?:assets/)?uploads/(.+)$#', $uri, $m)) {
 // 2. Exact rewrites
 $rewrites = [
     '/' => 'index.php',
+    '/healthz' => 'healthz.php',
+    '/readyz' => 'readyz.php',
     '/shop' => 'storefront/shop/index.php',
     '/cart' => 'storefront/cart/index.php',
     '/checkout' => 'storefront/cart/checkout.php',
@@ -51,9 +53,11 @@ $rewrites = [
 $trimmed = rtrim($uri, '/');
 if ($trimmed === '') $trimmed = '/';
 
-if (!empty($_GET['test_sess']) && preg_match('/^[a-zA-Z0-9,-]+$/', $_GET['test_sess'])) {
-    if (session_status() === PHP_SESSION_NONE) {
-        session_id($_GET['test_sess']);
+if (defined('APP_ENV') ? APP_ENV === 'testing' : (getenv('APP_ENV') === 'testing')) {
+    if (!empty($_GET['test_sess']) && preg_match('/^[a-zA-Z0-9,-]+$/', $_GET['test_sess'])) {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_id($_GET['test_sess']);
+        }
     }
 }
 

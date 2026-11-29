@@ -20,14 +20,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ssl-cert \
     && rm -rf /var/lib/apt/lists/*
 
-# Configure & Install PHP extensions
+# Configure & Install PHP extensions + Redis/igbinary (pinned versions)
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j$(nproc) \
         pdo_mysql \
         gd \
         mbstring \
         zip \
-        opcache
+        opcache \
+    && pecl install igbinary-3.2.15 \
+    && docker-php-ext-enable igbinary \
+    && printf "yes\nyes\nno\nno\n" | pecl install redis-6.1.0 \
+    && docker-php-ext-enable redis \
+    && rm -rf /tmp/pear
 
 # Enable Apache modules
 RUN a2enmod rewrite headers expires deflate remoteip ssl
