@@ -260,7 +260,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'export_catalog') {
 // Action 3: Cancel Preview / Clear Session
 // -------------------------------------------------------------------------
 if (isset($_GET['cancel'])) {
-    unset($_SESSION['product_import_bundle'], $_SESSION['product_import_result']);
+    state_temp_delete('product_import_bundle');
+    state_temp_delete('product_import_result');
     flash('info', 'Import session cancelled.');
     admin_redirect('product_import.php');
 }
@@ -588,7 +589,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                         if (empty($parsedRows)) {
                             $errors[] = 'No valid data rows found in the uploaded CSV.';
                         } else {
-                            $_SESSION['product_import_bundle'] = [
+                            state_temp_set('product_import_bundle', [
                                 'rows'            => $parsedRows,
                                 'duplicate_mode'  => $duplicateMode,
                                 'default_status'  => $defaultStatus,
@@ -597,7 +598,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                                 'update_count'    => $updateCount,
                                 'invalid_count'   => $invalidCount,
                                 'filename'        => $origName,
-                            ];
+                            ], 3600);
 
                             admin_redirect('product_import.php?preview=1');
                         }
@@ -614,7 +615,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'commit_import') {
     require_csrf();
 
-    $bundle = $_SESSION['product_import_bundle'] ?? null;
+    $bundle = state_temp_get('product_import_bundle');
     if (!$bundle || empty($bundle['rows'])) {
         flash('warning', 'No import preview data found. Please upload your CSV file.');
         admin_redirect('product_import.php');
@@ -990,14 +991,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 
         log_activity('product.import', "CSV Import completed: Created {$created}, Updated {$updated}, Skipped {$skipped}");
 
-        unset($_SESSION['product_import_bundle']);
-        $_SESSION['product_import_result'] = [
+        state_temp_delete('product_import_bundle');
+        state_temp_set('product_import_result', [
             'created'  => $created,
             'updated'  => $updated,
             'skipped'  => $skipped,
             'total'    => count($rows),
             'log'      => $resultsLog,
-        ];
+        ], 3600);
 
         flash('success', "CSV Import completed successfully: {$created} created, {$updated} updated.");
         admin_redirect('product_import.php?result=1');
@@ -1013,8 +1014,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 // -------------------------------------------------------------------------
 // View Data State Determination
 // -------------------------------------------------------------------------
-$previewBundle = $_SESSION['product_import_bundle'] ?? null;
-$importResult  = $_SESSION['product_import_result'] ?? null;
+$previewBundle = state_temp_get('product_import_bundle');
+$importResult  = state_temp_get('product_import_result');
 $showPreview   = (!empty($_GET['preview']) && !empty($previewBundle));
 $showResult    = (!empty($_GET['result']) && !empty($importResult));
 

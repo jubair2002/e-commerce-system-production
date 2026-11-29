@@ -27,6 +27,66 @@ function cache_stats(): array
 }
 
 /**
+ * Store temporary large state (e.g. CSV import previews) in Redis 'state' role (1h TTL)
+ * with automatic fallback to $_SESSION when Redis is unavailable.
+ */
+function state_temp_set(string $key, $value, int $ttl = 3600): void
+{
+    $adminId = (int)($_SESSION['admin_id'] ?? $_SESSION['user_id'] ?? 0);
+    $client = ConnectionManager::get('state');
+    if ($client !== null) {
+        try {
+            $rKey = ConnectionManager::prefix() . '{import}:' . $adminId . ':' . $key;
+            $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if ($json !== false) {
+                if (method_exists($client, 'setex')) {
+                    $client->setex($rKey, max(60, $ttl), $json);
+                } else {
+                    $client->set($rKey, $json, max(60, $ttl));
+                }
+                unset($_SESSION[$key]);
+                return;
+            }
+        } catch (Throwable $e) {
+            ConnectionManager::tripBreaker('state', $e->getMessage());
+        }
+    }
+    $_SESSION[$key] = $value;
+}
+
+function state_temp_get(string $key, $default = null)
+{
+    $adminId = (int)($_SESSION['admin_id'] ?? $_SESSION['user_id'] ?? 0);
+    $client = ConnectionManager::get('state');
+    if ($client !== null) {
+        try {
+            $rKey = ConnectionManager::prefix() . '{import}:' . $adminId . ':' . $key;
+            $raw = $client->get($rKey);
+            if ($raw !== false && $raw !== null) {
+                $decoded = json_decode((string)$raw, true);
+                if (json_last_error() === JSON_ERROR_NONE) {
+                    return $decoded;
+                }
+            }
+        } catch (Throwable $e) {
+            ConnectionManager::tripBreaker('state', $e->getMessage());
+        }
+    }
+    return $_SESSION[$key] ?? $default;
+}
+
+function state_temp_delete(string $key): void
+{
+    unset($_SESSION[$key]);
+    $adminId = (int)($_SESSION['admin_id'] ?? $_SESSION['user_id'] ?? 0);
+    $client = ConnectionManager::get('state');
+    if ($client !== null) {
+        $rKey = ConnectionManager::prefix() . '{import}:' . $adminId . ':' . $key;
+        ConnectionManager::unlinkKeys('state', [$rKey]);
+    }
+}
+
+/**
  * Acquire a distributed lock (Redis state role -> local flock fallback).
  * Returns an opaque token string on success, or null if not acquired.
  */

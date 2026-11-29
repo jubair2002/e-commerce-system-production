@@ -171,15 +171,10 @@ if (!function_exists('traffic_record')) {
             // Track slow requests (rate-limited max once per path per minute)
             $slowThreshold = isset($cache['monitor_slow_request_ms']) ? (int)$cache['monitor_slow_request_ms'] : 1500;
             if ($durationMs >= $slowThreshold) {
-                $throttleDir = sys_get_temp_dir() . '/slow_req_locks';
-                if (!is_dir($throttleDir)) {
-                    @mkdir($throttleDir, 0777, true);
-                }
-                $throttleFile = $throttleDir . '/' . md5($path);
-                $now = time();
-
-                if (!file_exists($throttleFile) || ($now - filemtime($throttleFile) >= 60)) {
-                    @touch($throttleFile);
+                $allowSlowLog = class_exists('RateLimiter', false)
+                    ? RateLimiter::attempt('slow_req:' . md5($path), 1, 60)
+                    : true;
+                if ($allowSlowLog) {
                     $qCount = class_exists('DebugPDO', false) ? DebugPDO::$queryCount : null;
 
                     $stmtSlow = $pdo->prepare(

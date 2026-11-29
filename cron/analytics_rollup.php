@@ -22,6 +22,15 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/analytics.php';
 
+$lockToken = cache_lock('cron:analytics_rollup', 600, 0);
+if ($lockToken === null) {
+    echo "Analytics rollup already running. Skipping.\n";
+    exit(0);
+}
+register_shutdown_function(static function () use ($lockToken): void {
+    cache_unlock('cron:analytics_rollup', $lockToken);
+});
+
 $options = getopt('', ['date:']);
 $targetDate = !empty($options['date']) ? trim($options['date']) : null;
 

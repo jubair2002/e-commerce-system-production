@@ -26,18 +26,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send_
     require_csrf();
     header('Content-Type: application/json; charset=utf-8');
 
-    // Rate limit: 5 test emails per minute
-    $_SESSION['test_mail_attempts'] = $_SESSION['test_mail_attempts'] ?? [];
-    $now = time();
-    $_SESSION['test_mail_attempts'] = array_filter($_SESSION['test_mail_attempts'], function ($t) use ($now) {
-        return ($now - $t) < 60;
-    });
-
-    if (count($_SESSION['test_mail_attempts']) >= 5) {
+    // Rate limit: 5 test emails per minute (distributed via RateLimiter)
+    $rlKey = 'test_mail:' . (int)(current_user()['id'] ?? 0);
+    if (!RateLimiter::attempt($rlKey, 5, 60)) {
         echo json_encode(['ok' => false, 'error' => 'Rate limit exceeded: maximum 5 test emails per minute.']);
         exit;
     }
-    $_SESSION['test_mail_attempts'][] = $now;
 
     $recipient = trim((string)($_POST['recipient'] ?? ''));
     if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)) {

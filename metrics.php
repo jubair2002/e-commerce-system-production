@@ -24,6 +24,9 @@ if (!empty($requiredToken)) {
 }
 
 require_once __DIR__ . '/config/config.php';
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 require_once __DIR__ . '/config/database.php';
 
 header('Content-Type: text/plain; version=0.0.4; charset=utf-8');

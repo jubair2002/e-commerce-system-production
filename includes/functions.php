@@ -5,6 +5,7 @@
 require_once __DIR__ . '/polyfills.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/FileCache.php';
+require_once __DIR__ . '/RateLimiter.php';
 require_once __DIR__ . '/images.php';
 
 // ----------------------------------------------------------------
@@ -279,22 +280,86 @@ function require_csrf(): void
 // Flash messages
 // ----------------------------------------------------------------
 
+function ip_in_cidrs(string $ip, array $cidrs): bool
+{
+    if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP)) {
+        return false;
+    }
+    $ipBin = @inet_pton($ip);
+    if ($ipBin === false) {
+        return false;
+    }
+    foreach ($cidrs as $cidr) {
+        $cidr = trim($cidr);
+        if ($cidr === '') {
+            continue;
+        }
+        if ($cidr === '*') {
+            return true;
+        }
+        if (!str_contains($cidr, '/')) {
+            if ($ip === $cidr) {
+                return true;
+            }
+            continue;
+        }
+        [$subnet, $bits] = explode('/', $cidr, 2);
+        $subBin = @inet_pton($subnet);
+        if ($subBin === false || strlen($subBin) !== strlen($ipBin)) {
+            continue;
+        }
+        $bits = (int)$bits;
+        $maxBits = strlen($ipBin) * 8;
+        if ($bits < 0 || $bits > $maxBits) {
+            continue;
+        }
+        $bytes = intdiv($bits, 8);
+        $rem   = $bits % 8;
+        if ($bytes > 0 && substr($ipBin, 0, $bytes) !== substr($subBin, 0, $bytes)) {
+            continue;
+        }
+        if ($rem > 0) {
+            $mask = (~((1 << (8 - $rem)) - 1)) & 0xFF;
+            if ((ord($ipBin[$bytes]) & $mask) !== (ord($subBin[$bytes]) & $mask)) {
+                continue;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
 /**
- * Returns the client IP address, handling direct and proxy headers.
+ * Returns the client IP address, trusting proxy headers only from TRUSTED_PROXIES.
  */
 function get_client_ip(): string
 {
-    if (!empty($_SERVER['HTTP_CLIENT_IP'])) {
-        return trim($_SERVER['HTTP_CLIENT_IP']);
+    $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $trustedRaw = (string)(function_exists('env') ? env('TRUSTED_PROXIES', '') : (getenv('TRUSTED_PROXIES') ?: ''));
+    if ($trustedRaw === '') {
+        return $remote;
     }
+
+    $trusted = array_filter(array_map('trim', explode(',', $trustedRaw)));
+    if (empty($trusted) || !ip_in_cidrs($remote, $trusted)) {
+        return $remote;
+    }
+
     if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-        $list = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
-        return trim($list[0]);
+        $parts = array_reverse(array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])));
+        foreach ($parts as $candidate) {
+            if (filter_var($candidate, FILTER_VALIDATE_IP) && !ip_in_cidrs($candidate, $trusted)) {
+                return $candidate;
+            }
+        }
     }
-    if (!empty($_SERVER['HTTP_X_REAL_IP'])) {
+    if (!empty($_SERVER['HTTP_X_REAL_IP']) && filter_var(trim($_SERVER['HTTP_X_REAL_IP']), FILTER_VALIDATE_IP)) {
         return trim($_SERVER['HTTP_X_REAL_IP']);
     }
-    return $_SERVER['REMOTE_ADDR'] ?? '';
+    if (!empty($_SERVER['HTTP_CLIENT_IP']) && filter_var(trim($_SERVER['HTTP_CLIENT_IP']), FILTER_VALIDATE_IP)) {
+        return trim($_SERVER['HTTP_CLIENT_IP']);
+    }
+    return $remote;
 }
 
 function flash(string $type, string $message): void

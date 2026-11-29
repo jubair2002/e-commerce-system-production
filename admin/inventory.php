@@ -116,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'previ
                     ];
                 }
                 fclose($handle);
-                $_SESSION['stock_import_preview'] = $rowsToPreview;
+                state_temp_set('stock_import_preview', $rowsToPreview, 3600);
                 flash('info', 'CSV parsed. Review the dry-run preview below before confirming changes.');
                 admin_redirect('inventory.php?tab=import&preview=1');
             }
@@ -126,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'previ
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'commit_import') {
     require_csrf();
-    $previewData = $_SESSION['stock_import_preview'] ?? [];
+    $previewData = state_temp_get('stock_import_preview', []);
     if (!$previewData) {
         flash('warning', 'No preview data found to import.');
         admin_redirect('inventory.php?tab=import');
@@ -146,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'commi
         if ($ok) $applied++;
     }
 
-    unset($_SESSION['stock_import_preview']);
+    state_temp_delete('stock_import_preview');
     log_activity('inventory.import', "Imported stock for {$applied} items via CSV");
     flash('success', "Stock updated for {$applied} items successfully.");
     admin_redirect('inventory.php?tab=overview');
@@ -659,10 +659,10 @@ include __DIR__ . '/includes/header.php';
     </div>
   </div>
 
-  <?php if (!empty($_SESSION['stock_import_preview'])): ?>
+  <?php $stockImportPreview = state_temp_get('stock_import_preview', []); if (!empty($stockImportPreview)): ?>
     <div class="card shadow-sm border-0 mb-4">
       <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-        <h6 class="fw-bold mb-0">Dry-Run Preview (<?= count($_SESSION['stock_import_preview']) ?> rows)</h6>
+        <h6 class="fw-bold mb-0">Dry-Run Preview (<?= count($stockImportPreview) ?> rows)</h6>
         <form method="post" onsubmit="return confirm('Commit these stock adjustments to the database?');">
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="commit_import">
@@ -684,7 +684,7 @@ include __DIR__ . '/includes/header.php';
             </tr>
           </thead>
           <tbody>
-            <?php foreach ($_SESSION['stock_import_preview'] as $row): ?>
+            <?php foreach ($stockImportPreview as $row): ?>
               <tr>
                 <td><code><?= e($row['sku']) ?></code></td>
                 <td><?= e($row['name']) ?></td>

@@ -19,6 +19,9 @@ if (!csrf_verify($token)) {
     echo json_encode(['success' => false, 'error' => 'Invalid session token. Please refresh.']);
     exit;
 }
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 // 2. Check Feature Setting
 if ((int)setting('newsletter_enabled', '1') !== 1) {
