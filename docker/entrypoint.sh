@@ -27,6 +27,7 @@ foreach (getenv() as $k => $v) {
 }
 ksort($lines);
 file_put_contents("/etc/environment", implode("\n", $lines) . "\n");
+@chmod("/etc/environment", 0644);
 ' 2>/dev/null || true
 
 # 2. Wait for MySQL database to be accessible
@@ -76,12 +77,22 @@ if [ "$APP_ROLE" = "scheduler" ]; then
     exec cron -f
 fi
 
-# 6. Start background cron daemon only when APP_ROLE=all
+# 6. Start background cron daemon + resilient 60s scheduler loop when APP_ROLE=all
 if [ "$APP_ROLE" = "all" ]; then
     echo "Starting background cron daemon..."
-    service cron start
+    service cron start || true
     echo "Collecting initial system metrics..."
-    php /var/www/html/cron/collect_metrics.php 2>/dev/null || true
+    php /var/www/html/cron/collect_metrics.php >> /var/log/collect-metrics.log 2>&1 || true
+
+    # Resilient background loop inheriting full container env (guarantees 1-min jobs even if cron PAM/env is restricted)
+    (
+        while true; do
+            sleep 60
+            php /var/www/html/cron/collect_metrics.php >> /var/log/collect-metrics.log 2>&1 || true
+            [ -f /var/www/html/cron/flush_telemetry.php ] && php /var/www/html/cron/flush_telemetry.php >> /var/log/telemetry-flush.log 2>&1 || true
+            php /var/www/html/cron/process_mail_queue.php >/dev/null 2>&1 || true
+        done
+    ) &
 else
     echo "APP_ROLE=${APP_ROLE}: skipping local cron daemon."
 fi
