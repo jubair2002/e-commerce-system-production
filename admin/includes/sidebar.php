@@ -66,13 +66,6 @@ $canSeeConfig = has_permission(
                 <p>Analytics</p>
               </a>
             </li>
-            <li class="nav-item">
-              <a href="<?= e(admin_url('product_validation.php')) ?>"
-                 class="nav-link <?= active_if($current === 'product_validation.php') ?>">
-                <i class="nav-icon bi bi-clipboard2-data"></i>
-                <p>Product Validation</p>
-              </a>
-            </li>
           <?php endif; ?>
 
           <?php if (has_permission('orders.view', 'orders.manage') || has_role('admin', 'editor')): ?>
@@ -119,29 +112,58 @@ $canSeeConfig = has_permission(
             </li>
           <?php endif; ?>
 
-          <?php if (has_permission('products.view', 'products.create', 'products.edit') || has_role('admin', 'editor')): ?>
-            <li class="nav-item">
-              <a href="<?= e(admin_url('products.php')) ?>"
-                 class="nav-link <?= active_if($current === 'products.php' || $current === 'product_form.php' || $current === 'product_import.php') ?>">
+          <?php
+            $canSeeProducts = has_permission('products.view', 'products.create', 'products.edit') || has_role('admin', 'editor');
+            $canSeeValidation = has_permission('analytics.view') || has_role('admin', 'editor');
+            $canSeeRecycleBin = has_permission('recycle_bin.view', 'recycle_bin.restore', 'recycle_bin.purge') || has_role('admin');
+            $isProductsTreeOpen = in_array($current, ['products.php', 'product_form.php', 'product_import.php', 'product_validation.php', 'recycle_bin.php'], true);
+          ?>
+          <?php if ($canSeeProducts || $canSeeValidation || $canSeeRecycleBin): ?>
+            <li class="nav-item <?= $isProductsTreeOpen ? 'menu-open' : '' ?>">
+              <a href="#" class="nav-link <?= $isProductsTreeOpen ? 'active' : '' ?>">
                 <i class="nav-icon bi bi-box-seam"></i>
-                <p>Products</p>
-              </a>
-            </li>
-          <?php endif; ?>
-
-          <?php if (has_permission('recycle_bin.view', 'recycle_bin.restore', 'recycle_bin.purge') || has_role('admin')): ?>
-            <li class="nav-item">
-              <a href="<?= e(admin_url('recycle_bin.php')) ?>"
-                 class="nav-link <?= active_if($current === 'recycle_bin.php') ?>">
-                <i class="nav-icon bi bi-trash3"></i>
                 <p>
-                  Recycle Bin
-                  <?php $rbCount = function_exists('product_recycle_bin_count') ? product_recycle_bin_count() : 0; ?>
-                  <?php if ($rbCount > 0): ?>
-                    <span class="badge text-bg-secondary ms-auto"><?= $rbCount ?></span>
-                  <?php endif; ?>
+                  Products
+                  <i class="nav-arrow bi bi-chevron-right"></i>
                 </p>
               </a>
+              <ul class="nav nav-treeview">
+                <?php if ($canSeeProducts): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('products.php')) ?>"
+                       class="nav-link <?= active_if($current === 'products.php' || $current === 'product_form.php' || $current === 'product_import.php') ?>">
+                      <i class="nav-icon bi bi-list-ul"></i>
+                      <p>All Products</p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+
+                <?php if ($canSeeValidation): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('product_validation.php')) ?>"
+                       class="nav-link <?= active_if($current === 'product_validation.php') ?>">
+                      <i class="nav-icon bi bi-clipboard2-data"></i>
+                      <p>Product Validation</p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+
+                <?php if ($canSeeRecycleBin): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('recycle_bin.php')) ?>"
+                       class="nav-link <?= active_if($current === 'recycle_bin.php') ?>">
+                      <i class="nav-icon bi bi-trash3"></i>
+                      <p>
+                        Recycle Bin
+                        <?php $rbCount = function_exists('product_recycle_bin_count') ? product_recycle_bin_count() : 0; ?>
+                        <?php if ($rbCount > 0): ?>
+                          <span class="badge text-bg-secondary ms-auto"><?= $rbCount ?></span>
+                        <?php endif; ?>
+                      </p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+              </ul>
             </li>
           <?php endif; ?>
 

@@ -41,9 +41,11 @@ RUN a2enmod rewrite headers expires deflate remoteip ssl
 COPY docker/php.ini /usr/local/etc/php/conf.d/custom.ini
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 
-# Copy cron configuration
+# Copy cron configuration & disable pam_loginuid for Docker compatibility
 COPY docker/cron/crontab /etc/cron.d/jinispotro-cron
-RUN chmod 0644 /etc/cron.d/jinispotro-cron
+RUN chown root:root /etc/cron.d/jinispotro-cron \
+    && chmod 0644 /etc/cron.d/jinispotro-cron \
+    && sed -i 's/^session[[:space:]]\+required[[:space:]]\+pam_loginuid\.so/# session required pam_loginuid.so/' /etc/pam.d/cron || true
 
 # Install Composer from official image
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
