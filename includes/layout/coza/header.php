@@ -134,7 +134,7 @@ if (!function_exists('coza_category_contains_slug')) {
 							</li>
 
 							<li class="<?= route_is('shop') ? 'active-menu' : '' ?>">
-								<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">Shop</a>
+								<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">Explore</a>
 							</li>
 
 							<?php foreach ($categoryTree as $topCat): 
@@ -266,7 +266,7 @@ if (!function_exists('coza_category_contains_slug')) {
 				</li>
 
 				<li class="<?= route_is('shop') ? 'active-menu' : '' ?>">
-					<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">Shop</a>
+					<a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>">Explore</a>
 				</li>
 
 				<?php foreach ($categoryTree as $topCat): ?>

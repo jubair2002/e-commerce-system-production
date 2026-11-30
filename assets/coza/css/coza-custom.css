@@ -1696,11 +1696,142 @@ svg.i {
   height: 56vh !important;
 }
 
+.item-slick1.jp-hero-has-media {
+  aspect-ratio: 3 / 1;
+  height: auto !important;
+  min-height: 300px !important;
+  max-height: 600px !important;
+}
+
 @media (max-width: 991px) {
   .item-slick1 {
     min-height: 380px !important;
     max-height: 480px !important;
     height: 50vh !important;
+  }
+  .item-slick1.jp-hero-has-media {
+    aspect-ratio: 16 / 7;
+    height: auto !important;
+    min-height: 260px !important;
+    max-height: 440px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .item-slick1.jp-hero-has-media {
+    aspect-ratio: 16 / 9;
+    min-height: 220px !important;
+    max-height: 360px !important;
+  }
+}
+
+/* Promo Strip Cards (Viable-inspired rounded dual/single promo cards) */
+.jp-promo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.jp-promo-grid.jp-promo-grid-single {
+  grid-template-columns: 1fr;
+}
+
+.jp-promo-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 230px;
+  border-radius: 18px;
+  overflow: hidden;
+  text-decoration: none !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.jp-promo-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.14);
+}
+
+.jp-promo-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  z-index: 1;
+  transition: transform 0.4s ease;
+}
+
+.jp-promo-card:hover .jp-promo-bg {
+  transform: scale(1.03);
+}
+
+.jp-promo-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.84) 0%, rgba(15, 23, 42, 0.48) 58%, rgba(15, 23, 42, 0.12) 100%);
+}
+
+.jp-promo-content {
+  position: relative;
+  z-index: 3;
+  padding: 32px 36px;
+  max-width: 75%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.jp-promo-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+}
+
+.jp-promo-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.5px;
+}
+
+.jp-promo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+  padding: 10px 24px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.jp-promo-card:hover .jp-promo-btn {
+  transform: translateY(-1px);
+}
+
+@media (max-width: 767.98px) {
+  .jp-promo-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .jp-promo-card {
+    min-height: 190px;
+  }
+  .jp-promo-content {
+    padding: 24px;
+    max-width: 88%;
+  }
+  .jp-promo-title {
+    font-size: 22px;
   }
 }
 

@@ -334,7 +334,9 @@ include __DIR__ . '/includes/header.php';
               <label class="form-label small fw-semibold">Banner Background Image</label>
               <input type="file" name="image" id="bannerImageInput" class="form-control" accept="image/png,image/jpeg,image/webp" onchange="onBannerImageSelected(this)">
               <input type="hidden" name="remove_image" id="removeBannerImageInput" value="0">
-              <div class="form-text">Storefront automatically adapts to your image aspect ratio without zooming/cropping.</div>
+              <div class="form-text" id="bannerSizeHint">
+                Recommended sizes — <strong>Hero Slider:</strong> <code>1920 × 640 px</code> (3:1 wide) · <strong>Promo Strip:</strong> <code>1200 × 480 px</code> (5:2 landscape) · <strong>Category Showcase:</strong> <code>800 × 800 px</code> (1:1 square). Formats: JPG, PNG, WebP.
+              </div>
               <?php $bannerUrl = !empty($banner['image']) ? banner_image_url($banner['image']) : null; ?>
               <div id="bannerCurrentImageBox" class="mt-2 p-2 bg-white rounded border align-items-center gap-2 <?= $bannerUrl ? 'd-inline-flex' : 'd-none' ?>">
                 <img id="bannerCurrentImageThumb" src="<?= $bannerUrl ? e($bannerUrl) : '' ?>" alt="Current image" style="max-height: 80px;" class="rounded">

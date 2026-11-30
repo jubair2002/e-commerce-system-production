@@ -38,6 +38,8 @@ if ($showCategories) {
     $categoryBanners = storefront_banners_get('category_row');
 }
 
+$promoBanners = storefront_banners_get('promo_strip');
+
 $pdo = db();
 
 // Ensure homepage section assignment columns exist on products
@@ -234,13 +236,13 @@ include __DIR__ . '/includes/partials/header.php';
 					];
 					$anim = $animations[$idx % 3];
 				?>
-				<div class="item-slick1" style="position: relative; overflow: hidden; <?= $hasMedia ? 'min-height: 360px; background: #0f172a;' : 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);' ?>">
+				<div class="item-slick1 <?= $hasMedia ? 'jp-hero-has-media' : '' ?>" style="position: relative; overflow: hidden; <?= $hasMedia ? 'background: #0f172a;' : 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);' ?>">
 					<?php if ($mediaType === 'video' && $vidUrl !== ''): ?>
-						<video autoplay muted loop playsinline style="position: relative; z-index: 1; width: 100%; height: 100%; max-height: 680px; display: block; object-fit: contain;">
+						<video autoplay muted loop playsinline style="position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; object-fit: cover; object-position: center;">
 							<source src="<?= htmlspecialchars($vidUrl, ENT_QUOTES, 'UTF-8') ?>" type="<?= str_ends_with(strtolower($vidUrl), '.webm') ? 'video/webm' : 'video/mp4' ?>">
 						</video>
 					<?php elseif ($bgImg !== ''): ?>
-						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="position: relative; z-index: 1; width: 100%; height: 100%; max-height: 680px; display: block; object-fit: contain;">
+						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; object-fit: cover; object-position: center;">
 					<?php endif; ?>
 
 					<div class="<?= $hasMedia ? 'd-flex align-items-center' : 'container h-full' ?>" style="<?= $hasMedia ? 'position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; z-index: 2; background: linear-gradient(90deg, rgba(15,23,42,0.58) 0%, rgba(15,23,42,0.18) 65%, transparent 100%);' : '' ?>">
@@ -297,17 +299,6 @@ include __DIR__ . '/includes/partials/header.php';
 		</div>
 	</div>
 </section>
-
-<!-- Trust Highlights Strip -->
-<div class="bg-light border-bottom py-3">
-	<div class="container">
-		<div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-4 text-muted" style="font-size: 13px; font-weight: 500;">
-			<span><i class="fa fa-truck m-r-6 text-dark"></i> Countrywide Delivery</span>
-			<span><i class="fa fa-refresh m-r-6 text-dark"></i> Easy Exchange</span>
-			<span><i class="fa fa-money m-r-6 text-dark"></i> Cash on Delivery Available</span>
-		</div>
-	</div>
-</div>
 <?php endif; ?>
 
 <!-- =================== CATEGORY BANNER CARDS =================== -->
@@ -472,6 +463,50 @@ include __DIR__ . '/includes/partials/header.php';
 				</a>
 				<?php endforeach; ?>
 			<?php endif; ?>
+		</div>
+	</div>
+</section>
+<?php endif; ?>
+
+<!-- =================== PROMO STRIP CARDS =================== -->
+<?php if (!empty($promoBanners)): ?>
+<section class="jp-promo-strip-sec bg0 p-t-10 p-b-40">
+	<div class="container">
+		<div class="jp-promo-grid <?= count($promoBanners) === 1 ? 'jp-promo-grid-single' : '' ?>">
+			<?php foreach ($promoBanners as $pIdx => $pb):
+				$pImg      = !empty($pb['image']) ? banner_image_url($pb['image']) : '';
+				$pTitle    = !empty($pb['title']) ? $pb['title'] : 'Featured Offer';
+				$pSub      = trim((string)($pb['subtitle'] ?? ''));
+				$pBtnText  = !empty($pb['button_text']) ? $pb['button_text'] : 'Shop now';
+				$pBtnUrl   = !empty($pb['button_url']) ? $pb['button_url'] : route('shop');
+				$pTitleCol = !empty($pb['title_color']) ? $pb['title_color'] : '#ffffff';
+				$pSubCol   = !empty($pb['subtitle_color']) ? $pb['subtitle_color'] : 'rgba(255,255,255,0.85)';
+				$pBtnBg    = !empty($pb['button_bg_color']) ? $pb['button_bg_color'] : '#ffffff';
+				$pBtnTxt   = !empty($pb['button_text_color']) ? $pb['button_text_color'] : '#0f172a';
+				$fallbackBg = ($pIdx % 2 === 0)
+					? 'linear-gradient(135deg, #0b2447 0%, #19376d 100%)'
+					: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)';
+			?>
+			<a href="<?= htmlspecialchars($pBtnUrl, ENT_QUOTES, 'UTF-8') ?>" class="jp-promo-card" style="<?= $pImg === '' ? 'background: ' . $fallbackBg . ';' : 'background: #0f172a;' ?>">
+				<?php if ($pImg !== ''): ?>
+					<img src="<?= htmlspecialchars($pImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($pTitle, ENT_QUOTES, 'UTF-8') ?>" class="jp-promo-bg" loading="lazy">
+					<div class="jp-promo-overlay"></div>
+				<?php endif; ?>
+				<div class="jp-promo-content">
+					<?php if ($pSub !== ''): ?>
+						<span class="jp-promo-eyebrow" style="color: <?= htmlspecialchars($pSubCol, ENT_QUOTES, 'UTF-8') ?>;">
+							<?= htmlspecialchars($pSub, ENT_QUOTES, 'UTF-8') ?>
+						</span>
+					<?php endif; ?>
+					<h3 class="jp-promo-title" style="color: <?= htmlspecialchars($pTitleCol, ENT_QUOTES, 'UTF-8') ?>;">
+						<?= htmlspecialchars($pTitle, ENT_QUOTES, 'UTF-8') ?>
+					</h3>
+					<span class="jp-promo-btn" style="background-color: <?= htmlspecialchars($pBtnBg, ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($pBtnTxt, ENT_QUOTES, 'UTF-8') ?>;">
+						<?= htmlspecialchars($pBtnText, ENT_QUOTES, 'UTF-8') ?>
+					</span>
+				</div>
+			</a>
+			<?php endforeach; ?>
 		</div>
 	</div>
 </section>

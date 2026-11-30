@@ -1362,7 +1362,9 @@ include __DIR__ . '/includes/header.php';
                             <i class="bi bi-pencil"></i> Edit
                           </button>
                           <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2"
-                                  onclick="deleteHomeSection(<?= (int)$cs['id'] ?>, <?= json_encode($cs['title'], JSON_HEX_APOS | JSON_HEX_QUOT) ?>)">
+                                  data-id="<?= (int)$cs['id'] ?>"
+                                  data-title="<?= e($cs['title']) ?>"
+                                  onclick="deleteHomeSection(this.dataset.id, this.dataset.title)">
                             <i class="bi bi-trash"></i>
                           </button>
                         </td>
