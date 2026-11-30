@@ -16,10 +16,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'run_collector') {
         $collectorScript = __DIR__ . '/../cron/collect_metrics.php';
-        $cmd = escapeshellcmd(PHP_BINARY) . ' ' . escapeshellarg($collectorScript) . ' --force --verbose 2>&1';
-        $output = shell_exec($cmd);
-        log_activity('monitoring.manual_run', 'Triggered manual metrics collection');
-        flash('success', 'Metrics collector executed successfully.');
+        $phpCli = null;
+        foreach ([PHP_BINDIR . '/php', '/usr/local/bin/php', '/usr/bin/php'] as $cand) {
+            if (@is_executable($cand)) {
+                $phpCli = $cand;
+                break;
+            }
+        }
+        if ($phpCli === null) {
+            $phpCli = (PHP_SAPI === 'cli' && defined('PHP_BINARY') && PHP_BINARY) ? PHP_BINARY : 'php';
+        }
+        $cmd = escapeshellcmd($phpCli) . ' ' . escapeshellarg($collectorScript) . ' --force --verbose 2>&1';
+        $outLines = [];
+        $exitCode = 0;
+        @exec($cmd, $outLines, $exitCode);
+        $output = trim(implode("\n", $outLines));
+        log_activity('monitoring.manual_run', 'Triggered manual metrics collection (exit ' . $exitCode . ')');
+        if ($exitCode === 0 && $output !== '') {
+            flash('success', 'Metrics collector executed successfully.');
+        } else {
+            flash('danger', 'Metrics collector failed (exit ' . $exitCode . '): ' . ($output ?: 'exec() returned no output.'));
+        }
         admin_redirect('monitoring.php');
     }
 
