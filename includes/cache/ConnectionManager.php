@@ -69,6 +69,11 @@ final class ConnectionManager
         return sys_get_temp_dir() . '/jp_redis_cb_' . preg_replace('/[^a-z0-9_]/i', '', $role);
     }
 
+    private static function breakerErrorFile(string $role): string
+    {
+        return self::breakerFile($role) . '.err';
+    }
+
     public static function isBreakerOpen(string $role): bool
     {
         $now = time();
@@ -83,6 +88,7 @@ final class ConnectionManager
                 return true;
             }
             @unlink($f);
+            @unlink(self::breakerErrorFile($role));
         }
         return false;
     }
@@ -94,6 +100,7 @@ final class ConnectionManager
         unset(self::$clients[$role]);
         @file_put_contents(self::breakerFile($role), (string)$until);
         if ($reason !== '') {
+            @file_put_contents(self::breakerErrorFile($role), $reason);
             error_log("[Redis:{$role}] Circuit breaker opened for " . self::BREAKER_TTL . "s: {$reason}");
         }
     }
@@ -105,6 +112,23 @@ final class ConnectionManager
         if (is_file($f)) {
             @unlink($f);
         }
+        $ef = self::breakerErrorFile($role);
+        if (is_file($ef)) {
+            @unlink($ef);
+        }
+    }
+
+    public static function lastError(string $role): ?string
+    {
+        if (!self::isBreakerOpen($role)) {
+            return null;
+        }
+        $ef = self::breakerErrorFile($role);
+        if (is_file($ef)) {
+            $msg = trim((string)@file_get_contents($ef));
+            return $msg !== '' ? $msg : null;
+        }
+        return null;
     }
 
     public static function breakerState(string $role): string
@@ -340,6 +364,7 @@ final class ConnectionManager
         $base = [
             'healthy' => self::isHealthy($role),
             'breaker' => self::breakerState($role),
+            'error'   => self::lastError($role),
             'used_memory_human' => null,
             'connected_clients' => null,
             'uptime_in_seconds' => null,

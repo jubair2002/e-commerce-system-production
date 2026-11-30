@@ -505,6 +505,7 @@ include __DIR__ . '/includes/header.php';
               <div class="d-flex justify-content-between mb-1"><span class="text-muted">Hit Rate:</span><strong id="rcHit">--</strong></div>
               <div class="d-flex justify-content-between mb-1"><span class="text-muted">Keys:</span><strong id="rcKeys">--</strong></div>
               <div class="d-flex justify-content-between"><span class="text-muted">Clients:</span><strong id="rcClients">--</strong></div>
+              <div class="text-danger mt-2 d-none" id="rcError" style="font-size: 0.75rem; word-break: break-word;"></div>
             </div>
           </div>
           <div class="col-6">
@@ -517,6 +518,7 @@ include __DIR__ . '/includes/header.php';
               <div class="d-flex justify-content-between mb-1"><span class="text-muted">Hit Rate:</span><strong id="rsHit">--</strong></div>
               <div class="d-flex justify-content-between mb-1"><span class="text-muted">Keys:</span><strong id="rsKeys">--</strong></div>
               <div class="d-flex justify-content-between"><span class="text-muted">Clients:</span><strong id="rsClients">--</strong></div>
+              <div class="text-danger mt-2 d-none" id="rsError" style="font-size: 0.75rem; word-break: break-word;"></div>
             </div>
           </div>
         </div>
@@ -1121,6 +1123,16 @@ document.addEventListener('DOMContentLoaded', function () {
             if (document.getElementById('rcHit')) document.getElementById('rcHit').textContent = cs.hit_rate_pct !== null && cs.hit_rate_pct !== undefined ? cs.hit_rate_pct + '%' : '--';
             if (document.getElementById('rcKeys')) document.getElementById('rcKeys').textContent = cs.keys_count !== null && cs.keys_count !== undefined ? cs.keys_count : '--';
             if (document.getElementById('rcClients')) document.getElementById('rcClients').textContent = cs.connected_clients !== null && cs.connected_clients !== undefined ? cs.connected_clients : '--';
+            const rcErrEl = document.getElementById('rcError');
+            if (rcErrEl) {
+                if (!redis.cache_healthy && cs.error) {
+                    rcErrEl.textContent = cs.error;
+                    rcErrEl.classList.remove('d-none');
+                } else {
+                    rcErrEl.textContent = '';
+                    rcErrEl.classList.add('d-none');
+                }
+            }
 
             const rsSt = document.getElementById('rsStatusBadge');
             if (rsSt) {
@@ -1131,6 +1143,16 @@ document.addEventListener('DOMContentLoaded', function () {
             if (document.getElementById('rsHit')) document.getElementById('rsHit').textContent = ss.hit_rate_pct !== null && ss.hit_rate_pct !== undefined ? ss.hit_rate_pct + '%' : '--';
             if (document.getElementById('rsKeys')) document.getElementById('rsKeys').textContent = ss.keys_count !== null && ss.keys_count !== undefined ? ss.keys_count : '--';
             if (document.getElementById('rsClients')) document.getElementById('rsClients').textContent = ss.connected_clients !== null && ss.connected_clients !== undefined ? ss.connected_clients : '--';
+            const rsErrEl = document.getElementById('rsError');
+            if (rsErrEl) {
+                if (!redis.state_healthy && ss.error) {
+                    rsErrEl.textContent = ss.error;
+                    rsErrEl.classList.remove('d-none');
+                } else {
+                    rsErrEl.textContent = '';
+                    rsErrEl.classList.add('d-none');
+                }
+            }
 
             const cEl = document.getElementById('redisCacheInfo');
             if (cEl) {
