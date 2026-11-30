@@ -9,6 +9,7 @@ require_once __DIR__ . '/RateLimiter.php';
 require_once __DIR__ . '/cache_invalidation.php';
 require_once __DIR__ . '/images.php';
 require_once __DIR__ . '/recycle_bin.php';
+require_once __DIR__ . '/product_research.php';
 
 // ----------------------------------------------------------------
 // Output / escaping

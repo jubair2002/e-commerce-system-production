@@ -73,6 +73,18 @@ function admin_permissions_catalog(): array
                     'label'       => 'Manage Categories',
                     'description' => 'Create, edit, organize category trees, and delete categories.',
                 ],
+                'research.view' => [
+                    'label'       => 'View Product Research',
+                    'description' => 'Access Product Research dashboard, listings, and evaluation details.',
+                ],
+                'research.manage' => [
+                    'label'       => 'Manage Product Research',
+                    'description' => 'Create, edit, evaluate, change status, and link research products.',
+                ],
+                'research.delete' => [
+                    'label'       => 'Delete Product Research',
+                    'description' => 'Permanently remove product research records.',
+                ],
             ],
         ],
         'inventory' => [
@@ -239,6 +251,7 @@ function admin_roles_catalog(): array
                 'orders.view', 'orders.manage', 'orders.print',
                 'products.view', 'products.create', 'products.edit', 'products.delete',
                 'recycle_bin.view', 'recycle_bin.restore', 'categories.manage',
+                'research.view', 'research.manage',
                 'inventory.view', 'inventory.manage',
                 'customers.view', 'customers.manage', 'reviews.view', 'reviews.manage',
                 'analytics.view', 'analytics.export', 'banners.manage', 'pages.manage',
@@ -252,6 +265,7 @@ function admin_roles_catalog(): array
             'description' => 'Manage products, categories, reviews, banners, and static store pages.',
             'permissions' => [
                 'products.view', 'products.create', 'products.edit', 'categories.manage',
+                'research.view', 'research.manage',
                 'inventory.view',
                 'reviews.view', 'reviews.manage',
                 'banners.manage', 'pages.manage',

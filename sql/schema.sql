@@ -1303,3 +1303,59 @@ CREATE TABLE IF NOT EXISTS `homepage_section_products` (
   KEY `idx_hsp_product` (`product_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `product_research` (
+  `id`                      INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `research_code`           VARCHAR(40)  NOT NULL,
+  `product_name`            VARCHAR(200) NOT NULL,
+  `source_marketplace`      VARCHAR(60)  NULL DEFAULT NULL,
+  `original_product_link`   VARCHAR(1000) NULL DEFAULT NULL,
+  `original_price_rmb`      DECIMAL(10,2) NULL DEFAULT NULL,
+  `exchange_rate`           DECIMAL(8,4) NOT NULL DEFAULT 19.0000,
+  `estimated_shipping_cost` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `estimated_other_costs`   DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `target_markup_pct`       DECIMAL(6,2) NOT NULL DEFAULT 50.00,
+  `proposed_selling_price`  DECIMAL(10,2) NULL DEFAULT NULL,
+  `category_id`             INT UNSIGNED NULL DEFAULT NULL,
+  `brand`                   VARCHAR(100) NULL DEFAULT NULL,
+  `product_notes`           TEXT NULL DEFAULT NULL,
+  `image_path`              VARCHAR(500) NULL DEFAULT NULL,
+  `file_id`                 INT UNSIGNED NULL DEFAULT NULL,
+  `supplier_notes`          TEXT NULL DEFAULT NULL,
+  `demand_assessment`       TEXT NULL DEFAULT NULL,
+  `risk_assessment`         TEXT NULL DEFAULT NULL,
+  `priority`                ENUM('low','medium','high') NOT NULL DEFAULT 'medium',
+  `status`                  ENUM('research','shortlisted','approved','testing','promising','scaling','discontinued','rejected') NOT NULL DEFAULT 'research',
+  `admin_notes`             TEXT NULL DEFAULT NULL,
+  `linked_product_id`       INT UNSIGNED NULL DEFAULT NULL,
+  `linked_sku`              VARCHAR(80)  NULL DEFAULT NULL,
+  `linked_at`               DATETIME     NULL DEFAULT NULL,
+  `linked_by`               INT UNSIGNED NULL DEFAULT NULL,
+  `created_by`              INT UNSIGNED NULL DEFAULT NULL,
+  `created_at`              DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`              DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_pr_research_code` (`research_code`),
+  KEY `idx_pr_status` (`status`),
+  KEY `idx_pr_category` (`category_id`),
+  KEY `idx_pr_priority` (`priority`),
+  KEY `idx_pr_marketplace` (`source_marketplace`),
+  KEY `idx_pr_linked_product` (`linked_product_id`),
+  KEY `idx_pr_created_at` (`created_at`),
+  CONSTRAINT `fk_pr_category` FOREIGN KEY (`category_id`) REFERENCES `categories`(`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_pr_linked_product` FOREIGN KEY (`linked_product_id`) REFERENCES `products`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `product_research_history` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `research_id` INT UNSIGNED NOT NULL,
+  `old_status`  VARCHAR(30) NULL DEFAULT NULL,
+  `new_status`  VARCHAR(30) NOT NULL,
+  `note`        VARCHAR(255) NULL DEFAULT NULL,
+  `changed_by`  INT UNSIGNED NULL DEFAULT NULL,
+  `created_at`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_prh_research` (`research_id`, `created_at`),
+  CONSTRAINT `fk_prh_research` FOREIGN KEY (`research_id`) REFERENCES `product_research`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+

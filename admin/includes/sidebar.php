@@ -11,6 +11,7 @@ $canSeeEcommerce = has_permission(
     'customers.view', 'customers.manage',
     'products.view', 'products.create', 'products.edit',
     'recycle_bin.view', 'recycle_bin.restore', 'recycle_bin.purge',
+    'research.view', 'research.manage', 'research.delete',
     'inventory.view', 'inventory.manage',
     'categories.manage', 'banners.manage',
     'reviews.view', 'reviews.manage'
@@ -178,6 +179,88 @@ $canSeeConfig = has_permission(
               .sidebar-menu .tree-chevron { transition: transform 0.2s ease; }
               .sidebar-menu .nav-link.collapsed .tree-chevron { transform: rotate(-90deg); }
             </style>
+          <?php endif; ?>
+
+          <?php
+            $canSeeResearch = has_permission('research.view', 'research.manage', 'research.delete') || has_role('admin', 'editor');
+            $isResearchTreeOpen = in_array($current, ['research_dashboard.php', 'research.php', 'research_form.php', 'research_view.php'], true);
+          ?>
+          <?php if ($canSeeResearch): ?>
+            <?php $rcCounts = function_exists('research_status_counts') ? research_status_counts() : ['total' => 0, 'shortlisted' => 0, 'approved' => 0]; ?>
+            <li class="nav-item">
+              <a href="#researchSubmenu"
+                 data-bs-toggle="collapse"
+                 role="button"
+                 aria-expanded="<?= $isResearchTreeOpen ? 'true' : 'false' ?>"
+                 aria-controls="researchSubmenu"
+                 class="nav-link <?= $isResearchTreeOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%; <?= $isResearchTreeOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
+                <i class="nav-icon bi bi-binoculars"></i>
+                <p>
+                  <span>Product Research</span>
+                  <i class="bi bi-chevron-down ms-auto small tree-chevron"></i>
+                </p>
+              </a>
+              <ul class="collapse <?= $isResearchTreeOpen ? 'show' : '' ?> list-unstyled w-100 m-0 p-0" id="researchSubmenu">
+                <li class="nav-item">
+                  <a href="<?= e(admin_url('research_dashboard.php')) ?>"
+                     class="nav-link w-100 <?= active_if($current === 'research_dashboard.php') ?>"
+                     style="padding-left: 1.85rem;">
+                    <i class="nav-icon bi bi-grid"></i>
+                    <p>Research Dashboard</p>
+                  </a>
+                </li>
+                <li class="nav-item">
+                  <a href="<?= e(admin_url('research.php')) ?>"
+                     class="nav-link w-100 <?= active_if($current === 'research.php' && empty($_GET['status'])) ?>"
+                     style="padding-left: 1.85rem;">
+                    <i class="nav-icon bi bi-journal-text"></i>
+                    <p>
+                      <span>All Research</span>
+                      <?php if (($rcCounts['total'] ?? 0) > 0): ?>
+                        <span class="badge text-bg-secondary ms-auto"><?= (int)$rcCounts['total'] ?></span>
+                      <?php endif; ?>
+                    </p>
+                  </a>
+                </li>
+                <?php if (has_permission('research.manage') || has_role('admin', 'editor')): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('research_form.php')) ?>"
+                       class="nav-link w-100 <?= active_if($current === 'research_form.php') ?>"
+                       style="padding-left: 1.85rem;">
+                      <i class="nav-icon bi bi-plus-circle"></i>
+                      <p>Add Research</p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+                <li class="nav-item">
+                  <a href="<?= e(admin_url('research.php?status=shortlisted')) ?>"
+                     class="nav-link w-100 <?= active_if($current === 'research.php' && ($_GET['status'] ?? '') === 'shortlisted') ?>"
+                     style="padding-left: 1.85rem;">
+                    <i class="nav-icon bi bi-bookmark-star"></i>
+                    <p>
+                      <span>Shortlisted</span>
+                      <?php if (($rcCounts['shortlisted'] ?? 0) > 0): ?>
+                        <span class="badge text-bg-info ms-auto"><?= (int)$rcCounts['shortlisted'] ?></span>
+                      <?php endif; ?>
+                    </p>
+                  </a>
+                </li>
+                <li class="nav-item">
+                  <a href="<?= e(admin_url('research.php?status=approved')) ?>"
+                     class="nav-link w-100 <?= active_if($current === 'research.php' && ($_GET['status'] ?? '') === 'approved') ?>"
+                     style="padding-left: 1.85rem;">
+                    <i class="nav-icon bi bi-check2-circle"></i>
+                    <p>
+                      <span>Approved</span>
+                      <?php if (($rcCounts['approved'] ?? 0) > 0): ?>
+                        <span class="badge text-bg-primary ms-auto"><?= (int)$rcCounts['approved'] ?></span>
+                      <?php endif; ?>
+                    </p>
+                  </a>
+                </li>
+              </ul>
+            </li>
           <?php endif; ?>
 
           <?php if (has_permission('inventory.view', 'inventory.manage') || has_role('admin', 'editor')): ?>
