@@ -1,11 +1,9 @@
 # ==============================================================================
-# Jinishpotro Production Stack
-# Services: Web Application (PHP 8.2 + Apache), MySQL 8.0, Redis Cache & State
-# Domain: jinishpotro.store
+# Jinishpotro Production Stack (Minimized)
+# Services: Web Application (PHP 8.2 + Apache + Cron), MySQL 8.0, Redis Cache & State
 # ==============================================================================
 
 x-app-env: &app-env
-  # Database connection
   DB_HOST: ${DB_HOST:-db}
   DB_PORT: ${DB_PORT:-3306}
   DB_NAME: ${DB_NAME:-php_admin_panel}
@@ -39,7 +37,7 @@ x-app-env: &app-env
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
   METRICS_TOKEN: ${METRICS_TOKEN:-}
 
-  # Feature Drivers (defaults preserve pre-Redis behavior)
+  # Feature Drivers
   CACHE_DRIVER: ${CACHE_DRIVER:-file}
   SESSION_DRIVER: ${SESSION_DRIVER:-files}
   RATE_LIMIT_DRIVER: ${RATE_LIMIT_DRIVER:-file}
@@ -57,29 +55,20 @@ x-app-env: &app-env
   REDIS_CACHE_URL: ${REDIS_CACHE_URL:-}
   REDIS_CACHE_HOST: ${REDIS_CACHE_HOST:-redis-cache}
   REDIS_CACHE_PORT: ${REDIS_CACHE_PORT:-6379}
-  REDIS_CACHE_NODES: ${REDIS_CACHE_NODES:-}
-  REDIS_CACHE_SENTINEL_MASTER: ${REDIS_CACHE_SENTINEL_MASTER:-}
-  REDIS_CACHE_USERNAME: ${REDIS_CACHE_USERNAME:-}
   REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:-}
   REDIS_CACHE_TLS: ${REDIS_CACHE_TLS:-false}
   REDIS_CACHE_DB: ${REDIS_CACHE_DB:-0}
 
-  # Redis State Role (sessions, rate limiting, locks, telemetry buffer)
+  # Redis State Role
   REDIS_STATE_MODE: ${REDIS_STATE_MODE:-standalone}
   REDIS_STATE_URL: ${REDIS_STATE_URL:-}
   REDIS_STATE_HOST: ${REDIS_STATE_HOST:-redis-state}
   REDIS_STATE_PORT: ${REDIS_STATE_PORT:-6379}
-  REDIS_STATE_NODES: ${REDIS_STATE_NODES:-}
-  REDIS_STATE_SENTINEL_MASTER: ${REDIS_STATE_SENTINEL_MASTER:-}
-  REDIS_STATE_USERNAME: ${REDIS_STATE_USERNAME:-}
   REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:-}
   REDIS_STATE_TLS: ${REDIS_STATE_TLS:-false}
   REDIS_STATE_DB: ${REDIS_STATE_DB:-0}
 
 services:
-  # ----------------------------------------------------------------------------
-  # 1. Main Web Application (PHP 8.2 + Apache)
-  # ----------------------------------------------------------------------------
   app:
     build:
       context: .
@@ -111,55 +100,7 @@ services:
       start_period: 30s
     networks:
       - jinispotro_net
-    labels:
-      - "application_name=laravel_app"
-      - "stream=laravel_app"
-    logging:
-      driver: gelf
-      options:
-        gelf-address: "${GRAYLOG_ENDPOINT:-udp://172.31.47.132:12202}"
-        tag: "laravel_app"
-        labels: "application_name,stream"
 
-  # ----------------------------------------------------------------------------
-  # 1b. Dedicated Scheduler Service (profile: scale)
-  # ----------------------------------------------------------------------------
-  scheduler:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    profiles: ["scale"]
-    restart: unless-stopped
-    environment:
-      <<: *app-env
-      APP_ROLE: scheduler
-    volumes:
-      - app_uploads:/var/www/html/assets/uploads
-      - app_storage:/var/www/html/storage
-    depends_on:
-      db:
-        condition: service_healthy
-      redis-cache:
-        condition: service_healthy
-        required: false
-      redis-state:
-        condition: service_healthy
-        required: false
-    networks:
-      - jinispotro_net
-    labels:
-      - "application_name=laravel_app"
-      - "stream=scheduler"
-    logging:
-      driver: gelf
-      options:
-        gelf-address: "${GRAYLOG_ENDPOINT:-udp://172.31.47.132:12202}"
-        tag: "jinispotro_scheduler"
-        labels: "application_name,stream"
-
-  # ----------------------------------------------------------------------------
-  # 2. Database Service (MySQL 8.0)
-  # ----------------------------------------------------------------------------
   db:
     image: mysql:8.0
     container_name: jinispotro_db
@@ -188,27 +129,14 @@ services:
       start_period: 25s
     networks:
       - jinispotro_net
-    labels:
-      - "application_name=laravel_app"
-      - "stream=laravel_app"
-    logging:
-      driver: gelf
-      options:
-        gelf-address: "${GRAYLOG_ENDPOINT:-udp://172.31.47.132:12202}"
-        tag: "laravel_app"
-        labels: "application_name,stream"
 
-  # ----------------------------------------------------------------------------
-  # 3. Redis Cache Service (Ephemeral LRU, no persistence)
-  # ----------------------------------------------------------------------------
   redis-cache:
     image: redis:7.4-alpine
     restart: unless-stopped
     command: >
-      sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
-      --requirepass "$${REDIS_CACHE_PASSWORD}"'
+      sh -c 'if [ -n "$$REDIS_CACHE_PASSWORD" ]; then exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDIS_CACHE_PASSWORD"; else exec redis-server /usr/local/etc/redis/redis.conf; fi'
     environment:
-      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:?REDIS_CACHE_PASSWORD is required}
+      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:-}
     volumes:
       - ./docker/redis/redis-cache.conf:/usr/local/etc/redis/redis.conf:ro
     deploy:
@@ -222,27 +150,14 @@ services:
       retries: 5
     networks:
       - jinispotro_net
-    labels:
-      - "application_name=laravel_app"
-      - "stream=redis_cache"
-    logging:
-      driver: gelf
-      options:
-        gelf-address: "${GRAYLOG_ENDPOINT:-udp://172.31.47.132:12202}"
-        tag: "redis_cache"
-        labels: "application_name,stream"
 
-  # ----------------------------------------------------------------------------
-  # 4. Redis State Service (Sessions, Rate Limits, Locks, Telemetry; AOF)
-  # ----------------------------------------------------------------------------
   redis-state:
     image: redis:7.4-alpine
     restart: unless-stopped
     command: >
-      sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
-      --requirepass "$${REDIS_STATE_PASSWORD}"'
+      sh -c 'if [ -n "$$REDIS_STATE_PASSWORD" ]; then exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDIS_STATE_PASSWORD"; else exec redis-server /usr/local/etc/redis/redis.conf; fi'
     environment:
-      REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:?REDIS_STATE_PASSWORD is required}
+      REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:-}
     volumes:
       - ./docker/redis/redis-state.conf:/usr/local/etc/redis/redis.conf:ro
       - redis_state_data:/data
@@ -255,40 +170,6 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-    networks:
-      - jinispotro_net
-    labels:
-      - "application_name=laravel_app"
-      - "stream=redis_state"
-    logging:
-      driver: gelf
-      options:
-        gelf-address: "${GRAYLOG_ENDPOINT:-udp://172.31.47.132:12202}"
-        tag: "redis_state"
-        labels: "application_name,stream"
-
-  # ----------------------------------------------------------------------------
-  # 5. Monitoring Exporter (profile: monitoring)
-  # ----------------------------------------------------------------------------
-  redis-exporter:
-    image: oliver006/redis_exporter:latest
-    profiles: ["monitoring"]
-    restart: unless-stopped
-    environment:
-      REDIS_ADDR: "redis://redis-state:6379"
-      REDIS_PASSWORD: "${REDIS_STATE_PASSWORD:-}"
-    networks:
-      - jinispotro_net
-
-  # ----------------------------------------------------------------------------
-  # 6. RedisInsight Debug UI (profile: debug, localhost only)
-  # ----------------------------------------------------------------------------
-  redisinsight:
-    image: redis/redisinsight:latest
-    profiles: ["debug"]
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:5540:5540"
     networks:
       - jinispotro_net
 

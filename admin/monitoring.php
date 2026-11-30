@@ -467,8 +467,8 @@ include __DIR__ . '/includes/header.php';
   </div>
 
   <!-- Chart 7: Database Activity (MySQL QPS & Active Threads) -->
-  <div class="col-12">
-    <div class="card shadow-sm border-0">
+  <div class="col-12 col-lg-7">
+    <div class="card shadow-sm border-0 h-100">
       <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h6 class="mb-0 fw-semibold"><i class="bi bi-database-fill-gear text-primary me-2"></i> Database Activity (MySQL QPS &amp; Active Connections)</h6>
         <div class="d-flex flex-wrap gap-2 small">
@@ -481,6 +481,44 @@ include __DIR__ . '/includes/header.php';
       <div class="card-body">
         <div style="height: 240px;">
           <canvas id="chartDatabase"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel 8: Live Redis Cache & State Metrics -->
+  <div class="col-12 col-lg-5">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-lightning-charge-fill text-danger me-2"></i> Redis Cache &amp; State Metrics</h6>
+        <span class="badge text-bg-light border text-muted" id="redisDriversBadge">Drivers</span>
+      </div>
+      <div class="card-body">
+        <div class="row g-3 small">
+          <div class="col-6">
+            <div class="p-3 rounded border bg-light h-100">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold">Redis Cache</span>
+                <span class="badge bg-secondary" id="rcStatusBadge">--</span>
+              </div>
+              <div class="d-flex justify-content-between mb-1"><span class="text-muted">Memory:</span><strong id="rcMem">--</strong></div>
+              <div class="d-flex justify-content-between mb-1"><span class="text-muted">Hit Rate:</span><strong id="rcHit">--</strong></div>
+              <div class="d-flex justify-content-between mb-1"><span class="text-muted">Keys:</span><strong id="rcKeys">--</strong></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Clients:</span><strong id="rcClients">--</strong></div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-3 rounded border bg-light h-100">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold">Redis State</span>
+                <span class="badge bg-secondary" id="rsStatusBadge">--</span>
+              </div>
+              <div class="d-flex justify-content-between mb-1"><span class="text-muted">Memory:</span><strong id="rsMem">--</strong></div>
+              <div class="d-flex justify-content-between mb-1"><span class="text-muted">Hit Rate:</span><strong id="rsHit">--</strong></div>
+              <div class="d-flex justify-content-between mb-1"><span class="text-muted">Keys:</span><strong id="rsKeys">--</strong></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Clients:</span><strong id="rsClients">--</strong></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1068,16 +1106,40 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function updateDiagnostics(redis, cron) {
         if (redis) {
+            const cs = redis.cache_stats || {};
+            const ss = redis.state_stats || {};
+
+            const drvBadge = document.getElementById('redisDriversBadge');
+            if (drvBadge) drvBadge.textContent = 'C:' + redis.cache_driver + ' · S:' + redis.session_driver + ' · R:' + (redis.rate_driver || 'file');
+
+            const rcSt = document.getElementById('rcStatusBadge');
+            if (rcSt) {
+                rcSt.className = 'badge ' + (redis.cache_healthy ? 'bg-success' : 'bg-secondary');
+                rcSt.textContent = redis.cache_healthy ? 'OK' : redis.cache_breaker;
+            }
+            if (document.getElementById('rcMem')) document.getElementById('rcMem').textContent = cs.used_memory_human || '--';
+            if (document.getElementById('rcHit')) document.getElementById('rcHit').textContent = cs.hit_rate_pct !== null && cs.hit_rate_pct !== undefined ? cs.hit_rate_pct + '%' : '--';
+            if (document.getElementById('rcKeys')) document.getElementById('rcKeys').textContent = cs.keys_count !== null && cs.keys_count !== undefined ? cs.keys_count : '--';
+            if (document.getElementById('rcClients')) document.getElementById('rcClients').textContent = cs.connected_clients !== null && cs.connected_clients !== undefined ? cs.connected_clients : '--';
+
+            const rsSt = document.getElementById('rsStatusBadge');
+            if (rsSt) {
+                rsSt.className = 'badge ' + (redis.state_healthy ? 'bg-success' : 'bg-secondary');
+                rsSt.textContent = redis.state_healthy ? 'OK' : redis.state_breaker;
+            }
+            if (document.getElementById('rsMem')) document.getElementById('rsMem').textContent = ss.used_memory_human || '--';
+            if (document.getElementById('rsHit')) document.getElementById('rsHit').textContent = ss.hit_rate_pct !== null && ss.hit_rate_pct !== undefined ? ss.hit_rate_pct + '%' : '--';
+            if (document.getElementById('rsKeys')) document.getElementById('rsKeys').textContent = ss.keys_count !== null && ss.keys_count !== undefined ? ss.keys_count : '--';
+            if (document.getElementById('rsClients')) document.getElementById('rsClients').textContent = ss.connected_clients !== null && ss.connected_clients !== undefined ? ss.connected_clients : '--';
+
             const cEl = document.getElementById('redisCacheInfo');
             if (cEl) {
-                const cs = redis.cache_stats || {};
                 cEl.innerHTML = '<code>' + redis.cache_driver + '</code> ' +
                     (redis.cache_healthy ? '<span class="badge bg-success">OK</span>' : '<span class="badge bg-secondary">' + redis.cache_breaker + '</span>') +
                     (cs.used_memory_human ? ' <span class="text-muted small">(' + cs.used_memory_human + ')</span>' : '');
             }
             const sEl = document.getElementById('redisStateInfo');
             if (sEl) {
-                const ss = redis.state_stats || {};
                 sEl.innerHTML = '<code>' + redis.session_driver + '</code> ' +
                     (redis.state_healthy ? '<span class="badge bg-success">OK</span>' : '<span class="badge bg-secondary">' + redis.state_breaker + '</span>') +
                     (ss.used_memory_human ? ' <span class="text-muted small">(' + ss.used_memory_human + ')</span>' : '');
