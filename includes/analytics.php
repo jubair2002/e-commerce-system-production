@@ -290,6 +290,21 @@ hook_on('checkout.started', function (array $payload) {
     analytics_track('checkout_start', [
         'value' => isset($payload['total']) ? (float)$payload['total'] : null,
     ]);
+    if (!empty($payload['items']) && is_array($payload['items'])) {
+        $seenPids = [];
+        foreach ($payload['items'] as $item) {
+            $pid = (int)($item['product_id'] ?? 0);
+            if ($pid > 0 && !isset($seenPids[$pid])) {
+                $seenPids[$pid] = true;
+                analytics_track('checkout_start', [
+                    'product_id' => $pid,
+                    'variant_id' => !empty($item['variant_id']) ? (int)$item['variant_id'] : null,
+                    'qty'        => (int)($item['qty'] ?? ($item['quantity'] ?? 1)),
+                    'value'      => isset($item['line_total']) ? (float)$item['line_total'] : null,
+                ]);
+            }
+        }
+    }
 });
 
 hook_on('order.placed', function (array $payload) {
@@ -411,7 +426,7 @@ function analytics_rollup(?string $targetDate = null): array
                      COUNT(DISTINCT visitor_hash) AS visitors,
                      SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END) AS product_views,
                      SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
-                     SUM(CASE WHEN event_type = 'checkout_start' THEN 1 ELSE 0 END) AS checkout_starts
+                     SUM(CASE WHEN event_type = 'checkout_start' AND product_id IS NULL THEN 1 ELSE 0 END) AS checkout_starts
                  FROM analytics_events
                  WHERE DATE(created_at) = :stat_date_ev
              ) ev ON 1=1
@@ -565,7 +580,7 @@ function analytics_query_kpis(string $from, string $to, array $filters = []): ar
                 COUNT(DISTINCT visitor_hash) AS visitors,
                 SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END) AS product_views,
                 SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
-                SUM(CASE WHEN event_type = 'checkout_start' THEN 1 ELSE 0 END) AS checkout_starts
+                SUM(CASE WHEN event_type = 'checkout_start' AND product_id IS NULL THEN 1 ELSE 0 END) AS checkout_starts
               FROM analytics_events
               WHERE DATE(created_at) BETWEEN :from AND :to";
     if ($catId > 0) {
@@ -676,7 +691,7 @@ function analytics_query_funnel(string $from, string $to, array $filters = []): 
         "SELECT 
              SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END) AS views,
              SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS cart_adds,
-             SUM(CASE WHEN event_type = 'checkout_start' THEN 1 ELSE 0 END) AS checkouts
+             SUM(CASE WHEN event_type = 'checkout_start' AND product_id IS NULL THEN 1 ELSE 0 END) AS checkouts
          FROM analytics_events
          WHERE DATE(created_at) BETWEEN :from AND :to"
     );
@@ -1143,3 +1158,124 @@ function analytics_query_insights(string $from, string $to, array $filters = [])
 
     return $insights;
 }
+
+/**
+ * Query product validation & unit economics scorecard for all (non-trashed) products.
+ */
+function analytics_query_validation_scorecard(string $from, string $to, array $filters = []): array
+{
+    if (function_exists('product_validation_ensure_columns')) {
+        product_validation_ensure_columns();
+    }
+    $pdo = db();
+    $where  = ['p.deleted_at IS NULL'];
+    $params = [
+        ':from_ev'  => $from,
+        ':to_ev'    => $to,
+        ':from_ord' => $from,
+        ':to_ord'   => $to,
+        ':from_ret' => $from,
+        ':to_ret'   => $to,
+    ];
+
+    $search = trim((string)($filters['q'] ?? ''));
+    if ($search !== '') {
+        $where[] = '(p.name LIKE :q1 OR p.sku LIKE :q2 OR p.testing_code LIKE :q3)';
+        $params[':q1'] = "%{$search}%";
+        $params[':q2'] = "%{$search}%";
+        $params[':q3'] = "%{$search}%";
+    }
+
+    $tStatus = trim((string)($filters['testing_status'] ?? ''));
+    if ($tStatus !== '') {
+        $where[] = 'p.testing_status = :tst';
+        $params[':tst'] = $tStatus;
+    }
+
+    $catId = (int)($filters['category_id'] ?? 0);
+    if ($catId > 0) {
+        $where[] = 'p.category_id = :cid';
+        $params[':cid'] = $catId;
+    }
+
+    $whereSql = implode(' AND ', $where);
+
+    $sql = "
+        SELECT
+            p.id, p.name, p.slug, p.sku, p.testing_code, p.testing_status, p.status,
+            p.image, p.price, p.sale_price, p.cost_rmb, p.rmb_exchange_rate, p.cost_bdt, p.freight_customs_bdt,
+            p.stock, p.created_at, c.name AS category_name,
+            COALESCE(ev.views, 0) AS views,
+            COALESCE(ev.add_to_cart, 0) AS add_to_cart,
+            COALESCE(ev.checkout_starts, 0) AS checkout_starts,
+            COALESCE(ord.total_orders, 0) AS total_orders,
+            COALESCE(ord.actual_orders, 0) AS actual_orders,
+            COALESCE(ord.cancelled_orders, 0) AS cancelled_orders,
+            COALESCE(ord.units_sold, 0) AS units_sold,
+            COALESCE(ord.revenue, 0.00) AS revenue,
+            COALESCE(ret.return_count, 0) AS return_count
+        FROM products p
+        LEFT JOIN categories c ON c.id = p.category_id
+        LEFT JOIN (
+            SELECT
+                product_id,
+                SUM(CASE WHEN event_type = 'product_view' THEN 1 ELSE 0 END) AS views,
+                SUM(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS add_to_cart,
+                SUM(CASE WHEN event_type = 'checkout_start' THEN 1 ELSE 0 END) AS checkout_starts
+            FROM analytics_events
+            WHERE product_id IS NOT NULL AND DATE(created_at) BETWEEN :from_ev AND :to_ev
+            GROUP BY product_id
+        ) ev ON ev.product_id = p.id
+        LEFT JOIN (
+            SELECT
+                oi.product_id,
+                COUNT(DISTINCT o.id) AS total_orders,
+                COUNT(DISTINCT CASE WHEN o.status <> 'cancelled' THEN o.id END) AS actual_orders,
+                COUNT(DISTINCT CASE WHEN o.status = 'cancelled' THEN o.id END) AS cancelled_orders,
+                SUM(CASE WHEN o.status <> 'cancelled' THEN oi.quantity ELSE 0 END) AS units_sold,
+                SUM(CASE WHEN o.status <> 'cancelled' THEN oi.line_total ELSE 0 END) AS revenue
+            FROM order_items oi
+            JOIN orders o ON o.id = oi.order_id
+            WHERE oi.product_id IS NOT NULL AND DATE(o.created_at) BETWEEN :from_ord AND :to_ord
+            GROUP BY oi.product_id
+        ) ord ON ord.product_id = p.id
+        LEFT JOIN (
+            SELECT
+                product_id,
+                COUNT(*) AS return_count
+            FROM inventory_movements
+            WHERE reason = 'return' AND DATE(created_at) BETWEEN :from_ret AND :to_ret
+            GROUP BY product_id
+        ) ret ON ret.product_id = p.id
+        WHERE {$whereSql}
+        ORDER BY p.id DESC
+    ";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+    foreach ($rows as &$r) {
+        $econ = product_unit_economics($r);
+        $r = array_merge($r, $econ);
+
+        $views       = (int)$r['views'];
+        $atc         = (int)$r['add_to_cart'];
+        $chk         = (int)$r['checkout_starts'];
+        $actualOrd   = (int)$r['actual_orders'];
+        $totalOrd    = (int)$r['total_orders'];
+        $cancelled   = (int)$r['cancelled_orders'];
+        $returns     = (int)$r['return_count'];
+
+        $r['add_to_cart_rate'] = $views > 0 ? round(($atc / $views) * 100, 1) : 0.0;
+        $chkBase = $chk > 0 ? $chk : $atc;
+        $r['checkout_conversion'] = $chkBase > 0 ? round(($actualOrd / $chkBase) * 100, 1) : 0.0;
+        $r['cancel_return_rate'] = $totalOrd > 0
+            ? round((($cancelled + $returns) / $totalOrd) * 100, 1)
+            : 0.0;
+    }
+    unset($r);
+
+    return $rows;
+}
+

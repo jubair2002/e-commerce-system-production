@@ -1366,4 +1366,114 @@ function cron_record_heartbeat(string $jobName, string $status = 'ok', string $n
     }
 }
 
+/**
+ * Self-healing schema check for internal testing identity & unit economics columns on products.
+ */
+function product_validation_ensure_columns(): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+    try {
+        $pdo  = db();
+        $cols = $pdo->query("SHOW COLUMNS FROM `products`")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $adds = [
+            'testing_code'        => "ALTER TABLE `products` ADD COLUMN `testing_code` VARCHAR(64) NULL DEFAULT NULL AFTER `sku`",
+            'testing_status'      => "ALTER TABLE `products` ADD COLUMN `testing_status` VARCHAR(24) NOT NULL DEFAULT 'testing' AFTER `testing_code`",
+            'cost_rmb'            => "ALTER TABLE `products` ADD COLUMN `cost_rmb` DECIMAL(10,2) NULL DEFAULT NULL AFTER `sale_price`",
+            'rmb_exchange_rate'   => "ALTER TABLE `products` ADD COLUMN `rmb_exchange_rate` DECIMAL(8,4) NULL DEFAULT NULL AFTER `cost_rmb`",
+            'cost_bdt'            => "ALTER TABLE `products` ADD COLUMN `cost_bdt` DECIMAL(10,2) NULL DEFAULT NULL AFTER `rmb_exchange_rate`",
+            'freight_customs_bdt' => "ALTER TABLE `products` ADD COLUMN `freight_customs_bdt` DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER `cost_bdt`",
+        ];
+        foreach ($adds as $col => $sql) {
+            if (!in_array($col, $cols, true)) {
+                $pdo->exec($sql);
+            }
+        }
+        $idxStmt = $pdo->query("SHOW INDEX FROM `products` WHERE Key_name = 'idx_products_testing_code'");
+        if (!$idxStmt || !$idxStmt->fetch()) {
+            $pdo->exec("CREATE INDEX `idx_products_testing_code` ON `products` (`testing_code`)");
+        }
+    } catch (Throwable $e) {
+        // Non-fatal
+    }
+}
+
+/**
+ * Allowed internal testing status labels.
+ */
+function product_validation_statuses(): array
+{
+    return [
+        'candidate' => ['label' => 'Candidate', 'badge' => 'text-bg-secondary'],
+        'testing'   => ['label' => 'Testing',   'badge' => 'text-bg-info'],
+        'validated' => ['label' => 'Validated', 'badge' => 'text-bg-primary'],
+        'winner'    => ['label' => 'Winner',    'badge' => 'text-bg-success'],
+        'dropped'   => ['label' => 'Dropped',   'badge' => 'text-bg-danger'],
+    ];
+}
+
+/**
+ * Generate a unique internal testing identity code (e.g. TST-261130-A1B2).
+ */
+function product_generate_testing_code(?int $productId = null): string
+{
+    if ($productId !== null && $productId > 0) {
+        return 'TST-' . str_pad((string)$productId, 5, '0', STR_PAD_LEFT);
+    }
+    return 'TST-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+}
+
+/**
+ * Compute per-unit economics (BDT) for a product row.
+ */
+function product_unit_economics(array $p): array
+{
+    $defaultRate = (float)(function_exists('setting') ? setting('sourcing_rmb_bdt_rate', '16.50') : '16.50');
+    if ($defaultRate <= 0) {
+        $defaultRate = 16.50;
+    }
+
+    $costRmb = isset($p['cost_rmb']) && $p['cost_rmb'] !== null && $p['cost_rmb'] !== ''
+        ? (float)$p['cost_rmb']
+        : null;
+    $rate = isset($p['rmb_exchange_rate']) && $p['rmb_exchange_rate'] !== null && (float)$p['rmb_exchange_rate'] > 0
+        ? (float)$p['rmb_exchange_rate']
+        : $defaultRate;
+
+    $costBdt = isset($p['cost_bdt']) && $p['cost_bdt'] !== null && $p['cost_bdt'] !== ''
+        ? (float)$p['cost_bdt']
+        : ($costRmb !== null ? round($costRmb * $rate, 2) : null);
+
+    $freightBdt = isset($p['freight_customs_bdt']) && $p['freight_customs_bdt'] !== null
+        ? (float)$p['freight_customs_bdt']
+        : 0.0;
+
+    $salePrice = isset($p['sale_price']) && $p['sale_price'] !== null && (float)$p['sale_price'] > 0
+        ? (float)$p['sale_price']
+        : null;
+    $sellingPrice = $salePrice ?? (float)($p['price'] ?? 0);
+
+    $hasCost = ($costBdt !== null);
+    $landedCost = $hasCost ? round($costBdt + $freightBdt, 2) : ($freightBdt > 0 ? round($freightBdt, 2) : null);
+    $grossMarginBdt = ($landedCost !== null) ? round($sellingPrice - $landedCost, 2) : null;
+    $grossMarginPct = ($grossMarginBdt !== null && $sellingPrice > 0)
+        ? round(($grossMarginBdt / $sellingPrice) * 100, 1)
+        : null;
+
+    return [
+        'cost_rmb'            => $costRmb,
+        'rmb_exchange_rate'   => $rate,
+        'cost_bdt'            => $costBdt,
+        'freight_customs_bdt' => round($freightBdt, 2),
+        'landed_cost_bdt'     => $landedCost,
+        'selling_price_bdt'   => round($sellingPrice, 2),
+        'gross_margin_bdt'    => $grossMarginBdt,
+        'gross_margin_pct'    => $grossMarginPct,
+    ];
+}
+
+
 

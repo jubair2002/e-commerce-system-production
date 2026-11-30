@@ -66,6 +66,13 @@ $canSeeConfig = has_permission(
                 <p>Analytics</p>
               </a>
             </li>
+            <li class="nav-item">
+              <a href="<?= e(admin_url('product_validation.php')) ?>"
+                 class="nav-link <?= active_if($current === 'product_validation.php') ?>">
+                <i class="nav-icon bi bi-clipboard2-data"></i>
+                <p>Product Validation</p>
+              </a>
+            </li>
           <?php endif; ?>
 
           <?php if (has_permission('orders.view', 'orders.manage') || has_role('admin', 'editor')): ?>

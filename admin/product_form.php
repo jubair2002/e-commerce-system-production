@@ -11,6 +11,8 @@ $product = [
     'product_type' => 'simple',
     'short_description' => '', 'description' => '',
     'price' => '0.00', 'sale_price' => '', 'stock' => '0',
+    'testing_code' => '', 'testing_status' => 'testing',
+    'cost_rmb' => '', 'rmb_exchange_rate' => '', 'cost_bdt' => '', 'freight_customs_bdt' => '0.00',
     'image' => null, 'status' => 'active', 'featured' => 0, 'is_preorder' => 0,
     'is_new_arrival' => 1, 'is_best_seller' => 0,
     'track_inventory' => 1, 'allow_backorder' => 0, 'low_stock_threshold' => 5,
@@ -158,6 +160,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $metaTitle         = trim((string)($_POST['meta_title'] ?? ''));
     $metaDesc          = trim((string)($_POST['meta_description'] ?? ''));
     $metaKeywords      = trim((string)($_POST['meta_keywords'] ?? ''));
+    $testingCode       = trim((string)($_POST['testing_code'] ?? ''));
+    $allowedTStatuses  = array_keys(product_validation_statuses());
+    $testingStatus     = in_array($_POST['testing_status'] ?? '', $allowedTStatuses, true) ? $_POST['testing_status'] : 'testing';
+    $defaultRmbRate    = max(0.01, (float)setting('sourcing_rmb_bdt_rate', '16.50'));
+    $costRmbRaw        = trim((string)($_POST['cost_rmb'] ?? ''));
+    $costRmb           = ($costRmbRaw !== '' && is_numeric($costRmbRaw)) ? round(max(0, (float)$costRmbRaw), 2) : null;
+    $rmbRateRaw        = trim((string)($_POST['rmb_exchange_rate'] ?? ''));
+    $rmbRate           = ($rmbRateRaw !== '' && is_numeric($rmbRateRaw) && (float)$rmbRateRaw > 0) ? round((float)$rmbRateRaw, 4) : ($costRmb !== null ? $defaultRmbRate : null);
+    $costBdtRaw        = trim((string)($_POST['cost_bdt'] ?? ''));
+    $costBdt           = ($costBdtRaw !== '' && is_numeric($costBdtRaw))
+        ? round(max(0, (float)$costBdtRaw), 2)
+        : ($costRmb !== null ? round($costRmb * ($rmbRate ?? $defaultRmbRate), 2) : null);
+    $freightRaw        = trim((string)($_POST['freight_customs_bdt'] ?? '0'));
+    $freightCustomsBdt = is_numeric($freightRaw) ? round(max(0, (float)$freightRaw), 2) : 0.00;
+    if ($testingCode === '') {
+        $testingCode = product_generate_testing_code($id ?: null);
+    }
 
     // Validation
     if ($name === '') {
@@ -407,6 +426,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($productData[':preorder']);
             }
 
+            if (function_exists('product_validation_ensure_columns')) {
+                product_validation_ensure_columns();
+            }
+            $productData[':tcode']   = $testingCode;
+            $productData[':tstatus'] = $testingStatus;
+            $productData[':crmb']    = $costRmb;
+            $productData[':rrate']   = $rmbRate;
+            $productData[':cbdt']    = $costBdt;
+            $productData[':fbdt']    = $freightCustomsBdt;
+
             $preorderSet = $hasSectionCols ? ", is_preorder = :preorder, is_new_arrival = :new_arrival, is_best_seller = :best_seller" : "";
             $preorderCol = $hasSectionCols ? ", is_preorder, is_new_arrival, is_best_seller" : "";
             $preorderVal = $hasSectionCols ? ", :preorder, :new_arrival, :best_seller" : "";
@@ -425,7 +454,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtUpdate = $pdo->prepare(
                     "UPDATE products SET
                         category_id = :cid, name = :name, slug = :slug, product_type = :ptype, sku = :sku,
+                        testing_code = :tcode, testing_status = :tstatus,
                         short_description = :sd, description = :d, price = :price, sale_price = :sp,
+                        cost_rmb = :crmb, rmb_exchange_rate = :rrate, cost_bdt = :cbdt, freight_customs_bdt = :fbdt,
                         image = :img, file_id = :fid, status = :st, featured = :feat{$preorderSet},
                         track_inventory = :ti, allow_backorder = :ab, low_stock_threshold = :lst,
                         show_stock_count = :ssc, weight_g = :wg, brand = :brand, tags = :tags,
@@ -438,13 +469,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insertData[':stock'] = 0;
                 $stmtInsert = $pdo->prepare(
                     "INSERT INTO products
-                        (category_id, name, slug, product_type, sku, short_description, description,
-                         price, sale_price, stock, image, file_id, status, featured{$preorderCol},
+                        (category_id, name, slug, product_type, sku, testing_code, testing_status,
+                         short_description, description, price, sale_price,
+                         cost_rmb, rmb_exchange_rate, cost_bdt, freight_customs_bdt,
+                         stock, image, file_id, status, featured{$preorderCol},
                          track_inventory, allow_backorder, low_stock_threshold, show_stock_count,
                          weight_g, brand, tags, meta_title, meta_description, meta_keywords)
                      VALUES
-                        (:cid, :name, :slug, :ptype, :sku, :sd, :d,
-                         :price, :sp, :stock, :img, :fid, :st, :feat{$preorderVal},
+                        (:cid, :name, :slug, :ptype, :sku, :tcode, :tstatus,
+                         :sd, :d, :price, :sp,
+                         :crmb, :rrate, :cbdt, :fbdt,
+                         :stock, :img, :fid, :st, :feat{$preorderVal},
                          :ti, :ab, :lst, :ssc, :wg, :brand, :tags, :mt, :md, :mk)"
                 );
                 $stmtInsert->execute($insertData);
@@ -998,6 +1033,111 @@ include __DIR__ . '/includes/header.php';
           </div>
         </div>
       </div>
+
+      <!-- Internal Testing Identity & Unit Economics (Admin-Only, Never Exposed on Storefront) -->
+      <?php
+        $curDefRate  = (float)setting('sourcing_rmb_bdt_rate', '16.50');
+        $curRmbRate  = !empty($product['rmb_exchange_rate']) ? (float)$product['rmb_exchange_rate'] : $curDefRate;
+        $curEcon     = function_exists('product_unit_economics') ? product_unit_economics($product) : [];
+        $curTStatus  = (string)($product['testing_status'] ?? 'testing');
+        $tStatuses   = function_exists('product_validation_statuses') ? product_validation_statuses() : [];
+      ?>
+      <div class="card mb-3 shadow-sm border-info">
+        <div class="card-header bg-info bg-opacity-10 d-flex justify-content-between align-items-center py-2">
+          <div class="fw-semibold text-dark"><i class="bi bi-clipboard2-data text-info me-1"></i> Internal Testing Identity &amp; Unit Economics</div>
+          <span class="badge bg-light text-muted border">Internal Only (Hidden from Storefront)</span>
+        </div>
+        <div class="card-body">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Internal Testing ID</label>
+              <input type="text" name="testing_code" class="form-control font-monospace"
+                     value="<?= e($product['testing_code'] ?? '') ?>"
+                     placeholder="Auto-generated if blank (e.g. TST-261130-A1B2)">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Validation Status</label>
+              <select name="testing_status" class="form-select">
+                <?php foreach ($tStatuses as $tKey => $tMeta): ?>
+                  <option value="<?= e($tKey) ?>" <?= $curTStatus === $tKey ? 'selected' : '' ?>><?= e($tMeta['label']) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">Sourcing Cost (RMB ¥)</label>
+              <input type="number" step="0.01" min="0" name="cost_rmb" id="cost_rmb" class="form-control"
+                     value="<?= e((string)($product['cost_rmb'] ?? '')) ?>" placeholder="0.00" oninput="recalcUnitEconomics(true)">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">RMB → BDT Rate</label>
+              <input type="number" step="0.0001" min="0.01" name="rmb_exchange_rate" id="rmb_exchange_rate" class="form-control"
+                     value="<?= e((string)$curRmbRate) ?>" oninput="recalcUnitEconomics(true)">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">Purchase Cost (BDT ৳)</label>
+              <input type="number" step="0.01" min="0" name="cost_bdt" id="cost_bdt" class="form-control"
+                     value="<?= e((string)($product['cost_bdt'] ?? '')) ?>" placeholder="Auto from RMB" oninput="recalcUnitEconomics(false)">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">Freight &amp; Customs (BDT ৳)</label>
+              <input type="number" step="0.01" min="0" name="freight_customs_bdt" id="freight_customs_bdt" class="form-control"
+                     value="<?= e((string)($product['freight_customs_bdt'] ?? '0.00')) ?>" oninput="recalcUnitEconomics(false)">
+            </div>
+          </div>
+
+          <div class="mt-3 p-2 bg-light rounded border d-flex flex-wrap gap-3 align-items-center small" id="unitEconPreview">
+            <span>Landed Cost: <strong id="econLanded"><?= $curEcon['landed_cost_bdt'] !== null ? '৳' . number_format((float)$curEcon['landed_cost_bdt'], 2) : '—' ?></strong></span>
+            <span>Selling Price: <strong id="econSell">৳<?= number_format((float)($curEcon['selling_price_bdt'] ?? 0), 2) ?></strong></span>
+            <span>Gross Margin: <strong id="econMargin"><?= $curEcon['gross_margin_bdt'] !== null ? '৳' . number_format((float)$curEcon['gross_margin_bdt'], 2) . ' (' . $curEcon['gross_margin_pct'] . '%)' : '—' ?></strong></span>
+          </div>
+        </div>
+      </div>
+      <script>
+        function recalcUnitEconomics(syncBdtFromRmb) {
+          var rmbEl = document.getElementById('cost_rmb');
+          var rateEl = document.getElementById('rmb_exchange_rate');
+          var bdtEl = document.getElementById('cost_bdt');
+          var frEl = document.getElementById('freight_customs_bdt');
+          var priceEl = document.getElementById('price');
+          var saleEl = document.getElementById('sale_price');
+          if (!rmbEl || !bdtEl) return;
+
+          var rmb = parseFloat(rmbEl.value);
+          var rate = parseFloat(rateEl.value) || 16.5;
+          if (syncBdtFromRmb && !isNaN(rmb)) {
+            bdtEl.value = (rmb * rate).toFixed(2);
+          }
+
+          var bdt = parseFloat(bdtEl.value);
+          var fr = parseFloat(frEl.value) || 0;
+          var regPrice = parseFloat(priceEl ? priceEl.value : 0) || 0;
+          var salePrice = parseFloat(saleEl ? saleEl.value : 0) || 0;
+          var sell = (salePrice > 0) ? salePrice : regPrice;
+
+          document.getElementById('econSell').textContent = '৳' + sell.toFixed(2);
+          if (!isNaN(bdt)) {
+            var landed = bdt + fr;
+            var margin = sell - landed;
+            var pct = sell > 0 ? ((margin / sell) * 100).toFixed(1) : '0.0';
+            document.getElementById('econLanded').textContent = '৳' + landed.toFixed(2);
+            var mEl = document.getElementById('econMargin');
+            mEl.textContent = '৳' + margin.toFixed(2) + ' (' + pct + '%)';
+            mEl.className = margin >= 0 ? 'text-success' : 'text-danger';
+          } else {
+            document.getElementById('econLanded').textContent = '—';
+            document.getElementById('econMargin').textContent = '—';
+          }
+        }
+        document.addEventListener('DOMContentLoaded', function() {
+          var p = document.getElementById('price');
+          var sp = document.getElementById('sale_price');
+          if (p) p.addEventListener('input', function(){ recalcUnitEconomics(false); });
+          if (sp) sp.addEventListener('input', function(){ recalcUnitEconomics(false); });
+        });
+      </script>
 
       <!-- Options Builder Card (shown only for variable products) -->
       <div class="card mb-3 shadow-sm border-indigo" id="options_builder_card" style="display:none;">

@@ -215,6 +215,65 @@ include __DIR__ . '/includes/header.php';
   </div>
 
   <!-- KPI Tiles -->
+  <?php
+    $valRows = function_exists('analytics_query_validation_scorecard')
+        ? analytics_query_validation_scorecard($from, $to, ['q' => $product['sku'] ?: $product['name']])
+        : [];
+    $valRow = null;
+    foreach ($valRows as $vr) {
+        if ((int)$vr['id'] === $productId) {
+            $valRow = $vr;
+            break;
+        }
+    }
+    $econ = function_exists('product_unit_economics') ? product_unit_economics($product) : [];
+    $tStatuses = function_exists('product_validation_statuses') ? product_validation_statuses() : [];
+    $tMeta = $tStatuses[$product['testing_status'] ?? 'testing'] ?? ['label' => 'Testing', 'badge' => 'text-bg-info'];
+  ?>
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="fw-semibold small">
+        <i class="bi bi-clipboard2-data text-primary me-1"></i> Internal Testing Identity &amp; Unit Economics
+      </div>
+      <div class="d-flex align-items-center gap-2 small">
+        <span class="badge bg-light text-dark border font-monospace">ID: <?= e($product['testing_code'] ?: 'Unassigned') ?></span>
+        <span class="badge <?= e($tMeta['badge']) ?>"><?= e($tMeta['label']) ?></span>
+      </div>
+    </div>
+    <div class="card-body py-3">
+      <div class="row g-3 small text-center">
+        <div class="col-6 col-md-2">
+          <div class="text-muted">Cost (RMB)</div>
+          <div class="fw-bold font-monospace"><?= isset($econ['cost_rmb']) && $econ['cost_rmb'] !== null ? '¥' . number_format((float)$econ['cost_rmb'], 2) : '—' ?></div>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted">Purchase (BDT)</div>
+          <div class="fw-bold font-monospace"><?= isset($econ['cost_bdt']) && $econ['cost_bdt'] !== null ? '৳' . number_format((float)$econ['cost_bdt'], 2) : '—' ?></div>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted">Freight &amp; Customs</div>
+          <div class="fw-bold font-monospace">৳<?= number_format((float)($econ['freight_customs_bdt'] ?? 0), 2) ?></div>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted">Selling Price</div>
+          <div class="fw-bold font-monospace">৳<?= number_format((float)($econ['selling_price_bdt'] ?? 0), 2) ?></div>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted">Gross Margin</div>
+          <div class="fw-bold font-monospace <?= ($econ['gross_margin_bdt'] ?? 0) >= 0 ? 'text-success' : 'text-danger' ?>">
+            <?= isset($econ['gross_margin_bdt']) && $econ['gross_margin_bdt'] !== null ? '৳' . number_format((float)$econ['gross_margin_bdt'], 2) . ' (' . $econ['gross_margin_pct'] . '%)' : '—' ?>
+          </div>
+        </div>
+        <div class="col-6 col-md-2">
+          <div class="text-muted">Checkout / Cancel</div>
+          <div class="fw-bold">
+            <?= $valRow ? ($valRow['checkout_conversion'] . '% / ' . $valRow['cancel_return_rate'] . '%') : '—' ?>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="row g-3 mb-4">
     <div class="col-sm-6 col-md-3">
       <div class="card border-0 shadow-sm h-100">

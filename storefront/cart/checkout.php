@@ -73,7 +73,10 @@ if (empty($_SESSION['checkout_rendered_at'])) {
 // Track checkout.started event once per checkout session
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($cart) && empty($_SESSION['checkout_started_tracked'])) {
     $_SESSION['checkout_started_tracked'] = true;
-    hook_fire('checkout.started', ['total' => $totals['total'] ?? 0]);
+    hook_fire('checkout.started', [
+        'total' => $totals['total'] ?? 0,
+        'items' => $cart['items'] ?? [],
+    ]);
 }
 
 $errors = [];

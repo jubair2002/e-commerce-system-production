@@ -27,6 +27,12 @@ function normalize_csv_header(string $header): string
     $aliasMap = [
         'name'             => ['name', 'productname', 'title', 'itemname', 'producttitle', 'item'],
         'sku'              => ['sku', 'productsku', 'itemsku', 'itemcode', 'code', 'barcode'],
+        'testing_code'     => ['testingcode', 'testingid', 'testid', 'internalid', 'internalcode'],
+        'testing_status'   => ['testingstatus', 'validationstatus', 'teststatus'],
+        'cost_rmb'         => ['costrmb', 'rmbcost', 'sourcingcostrmb', 'sourcingrmb', 'rmb'],
+        'rmb_exchange_rate'=> ['rmbexchangerate', 'exchangerate', 'rmbrate'],
+        'cost_bdt'         => ['costbdt', 'bdtcost', 'purchasecost', 'purchasecostbdt'],
+        'freight_customs_bdt' => ['freightcustomsbdt', 'freightcustoms', 'freight', 'customs', 'freightbdt'],
         'product_type'     => ['producttype', 'type', 'itemtype', 'kind', 'productkind', 'productswithoption', 'productwithoptions', 'productswithoptions', 'productwithoption'],
         'category'         => ['category', 'categories', 'categoryname', 'cat', 'cats', 'collection', 'collections', 'department', 'departments', 'productcategory', 'productcategories', 'taxonomies'],
         'price'            => ['price', 'regularprice', 'retailprice', 'cost', 'mrp', 'standardprice'],
@@ -356,6 +362,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 
                             $name             = $getVal('name');
                             $sku              = $getVal('sku');
+                            $testingCode      = $getVal('testing_code');
+                            $testingStatusRaw = strtolower($getVal('testing_status'));
+                            $costRmbRaw       = $getVal('cost_rmb');
+                            $rmbRateRaw       = $getVal('rmb_exchange_rate');
+                            $costBdtRaw       = $getVal('cost_bdt');
+                            $freightRaw       = $getVal('freight_customs_bdt');
                             $categoryName     = $getVal('category');
                             $priceRaw         = $getVal('price');
                             $salePriceRaw     = $getVal('sale_price');
@@ -556,10 +568,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                                 }
                             }
 
+                            $defRate = max(0.01, (float)setting('sourcing_rmb_bdt_rate', '16.50'));
+                            $costRmbVal = ($costRmbRaw !== '' && is_numeric($costRmbRaw)) ? round(max(0, (float)$costRmbRaw), 2) : null;
+                            $rmbRateVal = ($rmbRateRaw !== '' && is_numeric($rmbRateRaw) && (float)$rmbRateRaw > 0) ? round((float)$rmbRateRaw, 4) : ($costRmbVal !== null ? $defRate : null);
+                            $costBdtVal = ($costBdtRaw !== '' && is_numeric($costBdtRaw))
+                                ? round(max(0, (float)$costBdtRaw), 2)
+                                : ($costRmbVal !== null ? round($costRmbVal * ($rmbRateVal ?? $defRate), 2) : null);
+                            $freightVal = ($freightRaw !== '' && is_numeric($freightRaw)) ? round(max(0, (float)$freightRaw), 2) : 0.00;
+                            $validTStatuses = function_exists('product_validation_statuses') ? array_keys(product_validation_statuses()) : ['candidate','testing','validated','winner','dropped'];
+                            $testingStatusVal = in_array($testingStatusRaw, $validTStatuses, true) ? $testingStatusRaw : 'testing';
+
                             $parsedRows[] = [
                                 'row'            => $rowNumber,
                                 'name'           => $name,
                                 'sku'            => $sku,
+                                'testing_code'   => $testingCode,
+                                'testing_status' => $testingStatusVal,
+                                'cost_rmb'       => $costRmbVal,
+                                'rmb_exchange_rate' => $rmbRateVal,
+                                'cost_bdt'       => $costBdtVal,
+                                'freight_customs_bdt' => $freightVal,
                                 'product_type'   => $productType,
                                 'combo_count'    => $comboCount,
                                 'parent_ref'     => $parentRef,
@@ -748,11 +776,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                         category_id = :cid,
                         name = :name,
                         sku = :sku,
+                        testing_code = COALESCE(NULLIF(:tcode, ''), testing_code),
+                        testing_status = :tstatus,
                         product_type = :ptype,
                         short_description = :sd,
                         description = :d,
                         price = :price,
                         sale_price = :sp,
+                        cost_rmb = COALESCE(:crmb, cost_rmb),
+                        rmb_exchange_rate = COALESCE(:rrate, rmb_exchange_rate),
+                        cost_bdt = COALESCE(:cbdt, cost_bdt),
+                        freight_customs_bdt = :fbdt,
                         brand = :brand,
                         tags = :tags,
                         meta_title = :mtitle,
@@ -769,11 +803,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     ':cid'    => $finalCatId,
                     ':name'   => $r['name'],
                     ':sku'    => $r['sku'] !== '' ? $r['sku'] : null,
+                    ':tcode'  => $r['testing_code'] ?? '',
+                    ':tstatus'=> $r['testing_status'] ?? 'testing',
                     ':ptype'  => $actualProductType,
                     ':sd'     => $r['short_desc'] !== '' ? $r['short_desc'] : null,
                     ':d'      => $r['desc'] !== '' ? $r['desc'] : null,
                     ':price'  => number_format((float)$r['price'], 2, '.', ''),
                     ':sp'     => $r['sale_price'] !== null ? number_format((float)$r['sale_price'], 2, '.', '') : null,
+                    ':crmb'   => $r['cost_rmb'] ?? null,
+                    ':rrate'  => $r['rmb_exchange_rate'] ?? null,
+                    ':cbdt'   => $r['cost_bdt'] ?? null,
+                    ':fbdt'   => $r['freight_customs_bdt'] ?? 0.00,
                     ':brand'  => $r['brand'] !== '' ? $r['brand'] : null,
                     ':tags'   => $r['tags'] !== '' ? $r['tags'] : null,
                     ':mtitle' => !empty($r['meta_title']) ? $r['meta_title'] : null,
@@ -803,20 +843,30 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     'detail' => 'Updated product #' . $existingId . ($actualProductType === 'variable' ? ' (Configurable)' : ''),
                 ];
             } else {
-                // Create new product
+                // Create new product (always assign internal testing identity)
+                if (function_exists('product_validation_ensure_columns')) {
+                    product_validation_ensure_columns();
+                }
                 $slug = unique_slug(slugify($r['name']), 'products');
                 $actualProductType = ($r['product_type'] === 'variable') ? 'variable' : 'simple';
+                $assignedTestCode = !empty($r['testing_code'])
+                    ? (string)$r['testing_code']
+                    : (function_exists('product_generate_testing_code') ? product_generate_testing_code(null) : ('TST-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4))));
 
                 $stmtIns = $pdo->prepare("
                     INSERT INTO products
-                        (category_id, name, slug, product_type, sku, short_description, description,
-                         price, sale_price, stock, image, status, featured,
+                        (category_id, name, slug, product_type, sku, testing_code, testing_status,
+                         short_description, description,
+                         price, sale_price, cost_rmb, rmb_exchange_rate, cost_bdt, freight_customs_bdt,
+                         stock, image, status, featured,
                          meta_title, meta_description, meta_keywords,
                          track_inventory, allow_backorder, low_stock_threshold, show_stock_count,
                          brand, tags, created_at, updated_at)
                     VALUES
-                        (:cid, :name, :slug, :ptype, :sku, :sd, :d,
-                         :price, :sp, 0, :img, :status, :feat,
+                        (:cid, :name, :slug, :ptype, :sku, :tcode, :tstatus,
+                         :sd, :d,
+                         :price, :sp, :crmb, :rrate, :cbdt, :fbdt,
+                         0, :img, :status, :feat,
                          :mtitle, :mdesc, :mkey,
                          1, 0, 5, 1,
                          :brand, :tags, NOW(), NOW())
@@ -828,10 +878,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                     ':slug'   => $slug,
                     ':ptype'  => $actualProductType,
                     ':sku'    => $r['sku'] !== '' ? $r['sku'] : null,
+                    ':tcode'  => $assignedTestCode,
+                    ':tstatus'=> $r['testing_status'] ?? 'testing',
                     ':sd'     => $r['short_desc'] !== '' ? $r['short_desc'] : null,
                     ':d'      => $r['desc'] !== '' ? $r['desc'] : null,
                     ':price'  => number_format((float)$r['price'], 2, '.', ''),
                     ':sp'     => $r['sale_price'] !== null ? number_format((float)$r['sale_price'], 2, '.', '') : null,
+                    ':crmb'   => $r['cost_rmb'] ?? null,
+                    ':rrate'  => $r['rmb_exchange_rate'] ?? null,
+                    ':cbdt'   => $r['cost_bdt'] ?? null,
+                    ':fbdt'   => $r['freight_customs_bdt'] ?? 0.00,
                     ':img'    => $productImage,
                     ':status' => $r['status'],
                     ':feat'   => $r['featured'],
