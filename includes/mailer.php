@@ -59,11 +59,31 @@ function mail_absolute_url(string $path = ''): string
 {
     $base = defined('SITE_URL') && SITE_URL ? rtrim((string)SITE_URL, '/') : '';
     if ($base === '' || !preg_match('#^https?://#i', $base)) {
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+            || (defined('FORCE_HTTPS') && FORCE_HTTPS);
+        $scheme = $isHttps ? 'https' : 'http';
         $host = $_SERVER['HTTP_HOST'] ?? 'jinishpotro.store';
         $base = $scheme . '://' . $host;
     }
     return $base . '/' . ltrim($path, '/');
+}
+
+/**
+ * Build an absolute storefront route URL for email links.
+ */
+function mail_route_url(string $routeName, array $params = []): string
+{
+    if (function_exists('route')) {
+        $rel = route($routeName, $params);
+        $basePrefix = defined('BASE_URL') ? (string)BASE_URL : '/';
+        if ($basePrefix !== '/' && str_starts_with($rel, $basePrefix)) {
+            $rel = substr($rel, strlen($basePrefix));
+        }
+        return mail_absolute_url(ltrim($rel, '/'));
+    }
+    $qs = $params ? ('?' . http_build_query($params)) : '';
+    return mail_absolute_url('storefront/track/index.php' . $qs);
 }
 
 /**
@@ -545,11 +565,15 @@ hook_register('order.placed', function (array $data) {
         $items = $stmtItems->fetchAll();
 
         $itemsTableHtml = items_table($items);
-        $trackUrl = mail_absolute_url('storefront/track/index.php?order_number=' . urlencode($order['order_number']) . '&phone=' . urlencode($order['customer_phone']));
-        $adminOrderUrl = mail_absolute_url('admin/order_view.php?id=' . $order['id']);
+        $trackContact = (string)($order['customer_phone'] ?: ($order['customer_email'] ?? ''));
+        $trackUrl = mail_route_url('track', [
+            'order_number' => (string)$order['order_number'],
+            'phone'        => $trackContact,
+        ]);
+        $adminOrderUrl = mail_absolute_url('admin/order_view.php?id=' . (int)$order['id']);
 
         $accountOrderUrl = !empty($order['customer_id'])
-            ? mail_absolute_url('account/order.php?o=' . urlencode($order['order_number']))
+            ? mail_route_url('account_order', ['o' => (string)$order['order_number']])
             : $trackUrl;
 
         $vars = [
@@ -617,7 +641,11 @@ hook_register('order.status_changed', function (array $data) {
         $order = $stmt->fetch();
         if (!$order || empty($order['customer_email'])) return;
 
-        $trackUrl = mail_absolute_url('storefront/track/index.php?order_number=' . urlencode($order['order_number']) . '&phone=' . urlencode($order['customer_phone']));
+        $trackContact = (string)($order['customer_phone'] ?: ($order['customer_email'] ?? ''));
+        $trackUrl = mail_route_url('track', [
+            'order_number' => (string)$order['order_number'],
+            'phone'        => $trackContact,
+        ]);
 
         $vars = [
             'order_number'    => $order['order_number'],

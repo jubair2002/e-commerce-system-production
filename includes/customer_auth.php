@@ -251,8 +251,8 @@ function customer_register(array $in): array
         // Already verified account: send login / password reset info with full absolute URLs
         $resetTtl = (int)setting('customer_password_reset_minutes', setting('customer_reset_token_minutes', '60'));
         $resetToken = token_issue((int)$existing['id'], 'password_reset', $resetTtl * 60);
-        $resetUrl = mail_absolute_url('storefront/auth/reset-password.php?t=' . urlencode($resetToken));
-        $loginUrl = mail_absolute_url('storefront/auth/login.php');
+        $resetUrl = mail_route_url('reset_password', ['t' => $resetToken]);
+        $loginUrl = mail_route_url('login');
 
         mail_queue_template('customer_welcome', $email, $existing['name'], [
             'customer_name' => $existing['name'],
@@ -342,7 +342,7 @@ function customer_register(array $in): array
 
         mail_queue_template('customer_welcome', $email, $name, [
             'customer_name' => $name,
-            'account_url'   => mail_absolute_url('account/'),
+            'account_url'   => mail_route_url('account'),
         ]);
 
         // Auto-login
@@ -1025,7 +1025,7 @@ function customer_forgot_password(string $email): array
             $ttlMinutes = (int)setting('customer_password_reset_minutes', setting('customer_reset_token_minutes', '60'));
             $ttlSeconds = max(300, $ttlMinutes * 60);
             $token = token_issue((int)$customer['id'], 'password_reset', $ttlSeconds);
-            $resetUrl = mail_absolute_url('storefront/auth/reset-password.php?t=' . urlencode($token));
+            $resetUrl = mail_route_url('reset_password', ['t' => $token]);
 
             mail_queue_template('customer_password_reset', $email, $customer['name'], [
                 'customer_name' => $customer['name'],
@@ -1227,7 +1227,7 @@ function customer_verify_email(string $rawToken): array
     if (!$wasAlreadyVerified) {
         mail_queue_template('customer_welcome', $customer['email'], $customer['name'], [
             'customer_name' => $customer['name'],
-            'account_url'   => mail_absolute_url('account/'),
+            'account_url'   => mail_route_url('account'),
             'site_name'     => setting('site_name', 'Store'),
         ]);
     }

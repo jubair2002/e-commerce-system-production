@@ -216,7 +216,7 @@ account_layout_start('orders', 'Order ' . $order['order_number'], $customer);
   <!-- Action Buttons Toolbar -->
   <div class="d-flex flex-wrap align-items-center gap-2">
     <!-- Track Order Button -->
-    <a href="<?= e(shop_url('track.php?order_number=' . urlencode($order['order_number']) . '&phone=' . urlencode($order['customer_phone']))) ?>" class="btn btn-outline-dark btn-sm">
+    <a href="<?= e(route('track', ['order_number' => $order['order_number'], 'phone' => (string)($order['customer_phone'] ?? '')])) ?>" class="btn btn-outline-dark btn-sm">
       <?= icon('map-pin', 'i-sm me-1') ?> Track Order
     </a>
 

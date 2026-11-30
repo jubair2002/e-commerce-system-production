@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'customer_name' => $freshCustomer['name'],
                     'ip'            => $ip,
                     'changed_at'    => date('Y-m-d H:i:s'),
-                    'reset_url'     => mail_absolute_url('storefront/auth/forgot-password.php'),
+                    'reset_url'     => mail_route_url('forgot_password'),
                     'site_name'     => setting('site_name', 'Store'),
                 ]);
 
@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Issue single-use email_change token (TTL 1 hour)
                 token_revoke_all($cid, 'email_change');
                 $token = token_issue($cid, 'email_change', 3600, $newEmail);
-                $verifyUrl = mail_absolute_url('storefront/auth/verify-email.php?t=' . urlencode($token));
+                $verifyUrl = mail_route_url('verify_email', ['t' => $token]);
 
                 // Send confirmation to NEW address
                 mail_queue_template('customer_email_change', $newEmail, $freshCustomer['name'], [

@@ -47,7 +47,7 @@ $xml = FileCache::driver()->rememberSwr('sitemap:xml', 1800, 3600, static functi
     <priority>0.9</priority>
   </url>
   <url>
-    <loc><?= htmlspecialchars($baseUrl . 'track.php', ENT_QUOTES, 'UTF-8') ?></loc>
+    <loc><?= htmlspecialchars($baseUrl . 'track', ENT_QUOTES, 'UTF-8') ?></loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
