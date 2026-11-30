@@ -119,19 +119,26 @@ $canSeeConfig = has_permission(
             $isProductsTreeOpen = in_array($current, ['products.php', 'product_form.php', 'product_import.php', 'product_validation.php', 'recycle_bin.php'], true);
           ?>
           <?php if ($canSeeProducts || $canSeeValidation || $canSeeRecycleBin): ?>
-            <li class="nav-item <?= $isProductsTreeOpen ? 'menu-open' : '' ?>">
-              <a href="#" class="nav-link <?= $isProductsTreeOpen ? 'active' : '' ?>">
+            <li class="nav-item">
+              <a href="#productsSubmenu"
+                 data-bs-toggle="collapse"
+                 role="button"
+                 aria-expanded="<?= $isProductsTreeOpen ? 'true' : 'false' ?>"
+                 aria-controls="productsSubmenu"
+                 class="nav-link <?= $isProductsTreeOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%; <?= $isProductsTreeOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
                 <i class="nav-icon bi bi-box-seam"></i>
                 <p>
-                  Products
-                  <i class="nav-arrow bi bi-chevron-right"></i>
+                  <span>Products</span>
+                  <i class="bi bi-chevron-down ms-auto small tree-chevron"></i>
                 </p>
               </a>
-              <ul class="nav nav-treeview">
+              <ul class="collapse <?= $isProductsTreeOpen ? 'show' : '' ?> list-unstyled w-100 m-0 p-0" id="productsSubmenu">
                 <?php if ($canSeeProducts): ?>
                   <li class="nav-item">
                     <a href="<?= e(admin_url('products.php')) ?>"
-                       class="nav-link <?= active_if($current === 'products.php' || $current === 'product_form.php' || $current === 'product_import.php') ?>">
+                       class="nav-link w-100 <?= active_if($current === 'products.php' || $current === 'product_form.php' || $current === 'product_import.php') ?>"
+                       style="padding-left: 1.85rem;">
                       <i class="nav-icon bi bi-list-ul"></i>
                       <p>All Products</p>
                     </a>
@@ -141,7 +148,8 @@ $canSeeConfig = has_permission(
                 <?php if ($canSeeValidation): ?>
                   <li class="nav-item">
                     <a href="<?= e(admin_url('product_validation.php')) ?>"
-                       class="nav-link <?= active_if($current === 'product_validation.php') ?>">
+                       class="nav-link w-100 <?= active_if($current === 'product_validation.php') ?>"
+                       style="padding-left: 1.85rem;">
                       <i class="nav-icon bi bi-clipboard2-data"></i>
                       <p>Product Validation</p>
                     </a>
@@ -151,10 +159,11 @@ $canSeeConfig = has_permission(
                 <?php if ($canSeeRecycleBin): ?>
                   <li class="nav-item">
                     <a href="<?= e(admin_url('recycle_bin.php')) ?>"
-                       class="nav-link <?= active_if($current === 'recycle_bin.php') ?>">
+                       class="nav-link w-100 <?= active_if($current === 'recycle_bin.php') ?>"
+                       style="padding-left: 1.85rem;">
                       <i class="nav-icon bi bi-trash3"></i>
                       <p>
-                        Recycle Bin
+                        <span>Recycle Bin</span>
                         <?php $rbCount = function_exists('product_recycle_bin_count') ? product_recycle_bin_count() : 0; ?>
                         <?php if ($rbCount > 0): ?>
                           <span class="badge text-bg-secondary ms-auto"><?= $rbCount ?></span>
@@ -165,6 +174,10 @@ $canSeeConfig = has_permission(
                 <?php endif; ?>
               </ul>
             </li>
+            <style>
+              .sidebar-menu .tree-chevron { transition: transform 0.2s ease; }
+              .sidebar-menu .nav-link.collapsed .tree-chevron { transform: rotate(-90deg); }
+            </style>
           <?php endif; ?>
 
           <?php if (has_permission('inventory.view', 'inventory.manage') || has_role('admin', 'editor')): ?>
