@@ -217,6 +217,56 @@ include __DIR__ . '/includes/header.php';
       </div>
     </div>
 
+    <!-- Pricing Calculation History -->
+    <?php
+      $pricingHistory = [];
+      try {
+          $stPh = $pdo->prepare(
+              "SELECT ph.*, u.name AS admin_name
+               FROM product_research_pricing_history ph
+               LEFT JOIN users u ON u.id = ph.calculated_by
+               WHERE ph.research_id = ?
+               ORDER BY ph.id DESC LIMIT 20"
+          );
+          $stPh->execute([$id]);
+          $pricingHistory = $stPh->fetchAll(PDO::FETCH_ASSOC) ?: [];
+      } catch (Throwable $e) {}
+    ?>
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white py-3 fw-bold">Pricing Calculation History</div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+              <tr>
+                <th>Date</th>
+                <th class="text-end">RMB</th>
+                <th class="text-end">Rate</th>
+                <th class="text-end">Est. Landed</th>
+                <th class="text-end">Sell Price</th>
+                <th class="text-end">Gross Profit</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php foreach ($pricingHistory as $ph): ?>
+                <tr>
+                  <td class="text-muted"><?= e(date('M j, H:i', strtotime($ph['created_at']))) ?></td>
+                  <td class="text-end"><?= $ph['original_price_rmb'] !== null ? '¥' . number_format((float)$ph['original_price_rmb'], 2) : '—' ?></td>
+                  <td class="text-end"><?= number_format((float)$ph['exchange_rate'], 2) ?></td>
+                  <td class="text-end"><?= $ph['estimated_landed_cost_bdt'] !== null ? '৳' . number_format((float)$ph['estimated_landed_cost_bdt'], 0) : '—' ?></td>
+                  <td class="text-end fw-semibold"><?= $ph['proposed_selling_price'] !== null ? '৳' . number_format((float)$ph['proposed_selling_price'], 0) : '—' ?></td>
+                  <td class="text-end text-success"><?= $ph['estimated_gross_profit'] !== null ? '৳' . number_format((float)$ph['estimated_gross_profit'], 0) . ' (' . number_format((float)$ph['estimated_gross_margin_pct'], 1) . '%)' : '—' ?></td>
+                </tr>
+              <?php endforeach; ?>
+              <?php if (empty($pricingHistory)): ?>
+                <tr><td colspan="6" class="text-center text-muted py-3">No pricing history snapshots yet.</td></tr>
+              <?php endif; ?>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- Status History -->
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-white py-3 fw-bold">Status Change History</div>

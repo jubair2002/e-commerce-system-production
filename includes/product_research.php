@@ -67,8 +67,84 @@ function research_ensure_tables(): void
               KEY `idx_prh_research` (`research_id`, `created_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         );
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS `product_research_pricing_history` (
+              `id`                         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `research_id`                INT UNSIGNED NOT NULL,
+              `original_price_rmb`         DECIMAL(10,2) NULL DEFAULT NULL,
+              `exchange_rate`              DECIMAL(8,4)  NOT NULL DEFAULT 19.0000,
+              `estimated_shipping_cost`    DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+              `estimated_other_costs`      DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+              `estimated_landed_cost_bdt`  DECIMAL(12,2) NULL DEFAULT NULL,
+              `target_markup_pct`          DECIMAL(6,2)  NOT NULL DEFAULT 50.00,
+              `proposed_selling_price`     DECIMAL(12,2) NULL DEFAULT NULL,
+              `estimated_gross_profit`     DECIMAL(12,2) NULL DEFAULT NULL,
+              `estimated_gross_margin_pct` DECIMAL(6,2)  NULL DEFAULT NULL,
+              `calculated_by`              INT UNSIGNED  NULL DEFAULT NULL,
+              `created_at`                 DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              KEY `idx_prph_research` (`research_id`, `created_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
     } catch (Throwable $e) {
         // Non-fatal in read-only contexts
+    }
+}
+
+function research_record_pricing_snapshot(int $researchId, array $record, int $adminId): void
+{
+    research_ensure_tables();
+    $econ = research_calculate_economics($record);
+    try {
+        $pdo = db();
+        $stLast = $pdo->prepare(
+            "SELECT original_price_rmb, exchange_rate, estimated_shipping_cost, estimated_other_costs,
+                    target_markup_pct, proposed_selling_price
+             FROM product_research_pricing_history
+             WHERE research_id = ?
+             ORDER BY id DESC LIMIT 1"
+        );
+        $stLast->execute([$researchId]);
+        $last = $stLast->fetch(PDO::FETCH_ASSOC);
+        $curRmb   = ($record['original_price_rmb'] !== null && $record['original_price_rmb'] !== '') ? round((float)$record['original_price_rmb'], 2) : null;
+        $curRate  = round((float)($record['exchange_rate'] ?? 19), 4);
+        $curShip  = round((float)($record['estimated_shipping_cost'] ?? 0), 2);
+        $curOther = round((float)($record['estimated_other_costs'] ?? 0), 2);
+        $curMkp   = round((float)($record['target_markup_pct'] ?? 50), 2);
+        $curSell  = $econ['selling_price'] !== null ? round((float)$econ['selling_price'], 2) : null;
+
+        if ($last) {
+            $same = ($last['original_price_rmb'] === null ? null : (float)$last['original_price_rmb']) === $curRmb
+                && (float)$last['exchange_rate'] === $curRate
+                && (float)$last['estimated_shipping_cost'] === $curShip
+                && (float)$last['estimated_other_costs'] === $curOther
+                && (float)$last['target_markup_pct'] === $curMkp
+                && ($last['proposed_selling_price'] === null ? null : (float)$last['proposed_selling_price']) === $curSell;
+            if ($same) {
+                return;
+            }
+        }
+
+        $pdo->prepare(
+            "INSERT INTO product_research_pricing_history
+                (research_id, original_price_rmb, exchange_rate, estimated_shipping_cost, estimated_other_costs,
+                 estimated_landed_cost_bdt, target_markup_pct, proposed_selling_price,
+                 estimated_gross_profit, estimated_gross_margin_pct, calculated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )->execute([
+            $researchId,
+            $curRmb,
+            $curRate,
+            $curShip,
+            $curOther,
+            $econ['estimated_landed_cost'],
+            $curMkp,
+            $curSell,
+            $econ['estimated_profit'],
+            $econ['estimated_margin'],
+            $adminId ?: null,
+        ]);
+    } catch (Throwable $e) {
     }
 }
 

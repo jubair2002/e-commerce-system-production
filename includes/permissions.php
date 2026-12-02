@@ -85,6 +85,30 @@ function admin_permissions_catalog(): array
                     'label'       => 'Delete Product Research',
                     'description' => 'Permanently remove product research records.',
                 ],
+                'sourcing.view' => [
+                    'label'       => 'View Suppliers & Procurement',
+                    'description' => 'Browse Chinese suppliers and purchase orders.',
+                ],
+                'sourcing.manage' => [
+                    'label'       => 'Manage Suppliers & Procurement',
+                    'description' => 'Create and edit suppliers, purchase orders, and supplier payments.',
+                ],
+                'shipments.view' => [
+                    'label'       => 'View China Shipments',
+                    'description' => 'View consolidated cargo batches, tracking, and receiving status.',
+                ],
+                'shipments.manage' => [
+                    'label'       => 'Manage Shipments & Receiving',
+                    'description' => 'Create shipments, allocate freight/customs expenses, and approve Bangladesh receiving.',
+                ],
+                'finance.view' => [
+                    'label'       => 'View Business Finance & P&L',
+                    'description' => 'View business operating expenses and product/business profitability reports.',
+                ],
+                'finance.manage' => [
+                    'label'       => 'Manage Business Expenses',
+                    'description' => 'Record, edit, and delete business operating expenses.',
+                ],
             ],
         ],
         'inventory' => [
@@ -252,6 +276,9 @@ function admin_roles_catalog(): array
                 'products.view', 'products.create', 'products.edit', 'products.delete',
                 'recycle_bin.view', 'recycle_bin.restore', 'categories.manage',
                 'research.view', 'research.manage',
+                'sourcing.view', 'sourcing.manage',
+                'shipments.view', 'shipments.manage',
+                'finance.view', 'finance.manage',
                 'inventory.view', 'inventory.manage',
                 'customers.view', 'customers.manage', 'reviews.view', 'reviews.manage',
                 'analytics.view', 'analytics.export', 'banners.manage', 'pages.manage',

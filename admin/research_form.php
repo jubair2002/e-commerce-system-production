@@ -210,6 +210,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("INSERT INTO product_research_history (research_id, old_status, new_status, note, changed_by) VALUES (?, ?, ?, ?, ?)")
                     ->execute([$id, $oldStatus, $status, 'Updated via edit form', $adminId ?: null]);
             }
+            research_record_pricing_snapshot($id, [
+                'original_price_rmb'      => $data[':rmb'],
+                'exchange_rate'           => $data[':rate'],
+                'estimated_shipping_cost' => $data[':ship'],
+                'estimated_other_costs'   => $data[':other'],
+                'target_markup_pct'       => $data[':markup'],
+                'proposed_selling_price'  => $data[':sell'],
+            ], $adminId);
             log_activity('research.update', "Updated research #{$id}: {$productName}");
             flash('success', 'Research product updated.');
             admin_redirect('research_view.php?id=' . $id);
@@ -229,6 +237,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $newId = (int)$pdo->lastInsertId();
             $pdo->prepare("INSERT INTO product_research_history (research_id, old_status, new_status, note, changed_by) VALUES (?, NULL, ?, ?, ?)")
                 ->execute([$newId, $status, 'Initial research record created', $adminId ?: null]);
+            research_record_pricing_snapshot($newId, [
+                'original_price_rmb'      => $data[':rmb'],
+                'exchange_rate'           => $data[':rate'],
+                'estimated_shipping_cost' => $data[':ship'],
+                'estimated_other_costs'   => $data[':other'],
+                'target_markup_pct'       => $data[':markup'],
+                'proposed_selling_price'  => $data[':sell'],
+            ], $adminId);
             log_activity('research.create', "Created research #{$newId}: {$productName}");
             flash('success', "Research record {$researchCode} saved.");
             admin_redirect('research_view.php?id=' . $newId);
@@ -331,7 +347,13 @@ include __DIR__ . '/includes/header.php';
             </div>
             <div class="col-md-8">
               <label class="form-label fw-semibold">Original Product URL</label>
-              <input type="url" name="original_product_link" class="form-control" value="<?= e($record['original_product_link'] ?? '') ?>" placeholder="https://detail.1688.com/...">
+              <div class="input-group">
+                <input type="url" name="original_product_link" id="origProductUrlInput" class="form-control" value="<?= e($record['original_product_link'] ?? '') ?>" placeholder="https://detail.1688.com/...">
+                <button type="button" class="btn btn-outline-primary" id="btnExtractUrl" onclick="extractMarketplaceUrl()">
+                  <i class="bi bi-magic me-1"></i> Extract Info
+                </button>
+              </div>
+              <div id="extractResultMsg" class="small mt-1 d-none"></div>
             </div>
             <div class="col-12">
               <label class="form-label fw-semibold">Supplier &amp; Sourcing Notes</label>
@@ -516,6 +538,57 @@ function recalcResearch(forceMarkup, userTypedSell) {
 document.addEventListener('DOMContentLoaded', function () {
   recalcResearch(false, false);
 });
+
+async function extractMarketplaceUrl() {
+  const urlInput = document.getElementById('origProductUrlInput');
+  const msgEl    = document.getElementById('extractResultMsg');
+  const btn      = document.getElementById('btnExtractUrl');
+  const url      = (urlInput ? urlInput.value.trim() : '');
+  if (!url) {
+    msgEl.className = 'small mt-1 text-danger';
+    msgEl.textContent = 'Please paste a marketplace URL first.';
+    return;
+  }
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Extracting...';
+  msgEl.className = 'small mt-1 text-muted';
+  msgEl.textContent = 'Checking permitted public metadata...';
+
+  try {
+    const fd = new FormData();
+    fd.append('url', url);
+    const csrfInput = document.querySelector('input[name="_csrf"]');
+    if (csrfInput) fd.append('_csrf', csrfInput.value);
+
+    const res  = await fetch('<?= e(admin_url('ajax/research_extract.php')) ?>', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.marketplace) {
+      const mktSel = document.querySelector('select[name="source_marketplace"]');
+      if (mktSel) mktSel.value = data.marketplace;
+    }
+    const f = data.fields || {};
+    const nameEl = document.querySelector('input[name="product_name"]');
+    if (f.product_name && nameEl && !nameEl.value.trim()) nameEl.value = f.product_name;
+    const brandEl = document.querySelector('input[name="brand"]');
+    if (f.brand && brandEl && !brandEl.value.trim()) brandEl.value = f.brand;
+    const notesEl = document.querySelector('textarea[name="product_notes"]');
+    if (f.product_notes && notesEl && !notesEl.value.trim()) notesEl.value = f.product_notes;
+    const demEl = document.querySelector('textarea[name="demand_assessment"]');
+    if (f.demand_assessment && demEl && !demEl.value.trim()) demEl.value = f.demand_assessment;
+    const riskEl = document.querySelector('textarea[name="risk_assessment"]');
+    if (f.risk_assessment && riskEl && !riskEl.value.trim()) riskEl.value = f.risk_assessment;
+
+    const warns = Array.isArray(data.warnings) && data.warnings.length ? (' ' + data.warnings.join(' ')) : '';
+    msgEl.className = 'small mt-1 ' + (warns ? 'text-warning-emphasis' : 'text-success');
+    msgEl.textContent = (data.message || 'Done.') + warns;
+  } catch (e) {
+    msgEl.className = 'small mt-1 text-danger';
+    msgEl.textContent = 'Extraction request failed.';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-magic me-1"></i> Extract Info';
+  }
+}
 </script>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>
