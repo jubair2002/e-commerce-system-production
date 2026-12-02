@@ -1,0 +1,117 @@
+name: CI/CD Deploy to EC2 (ap-south-1)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  EC2_ELASTIC_IP: 65.2.174.187
+  EC2_USER: ubuntu
+  APP_DIR: ~/e-commerce-system-production
+
+jobs:
+  lint:
+    name: PHP Syntax & Architecture Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: composer:v2
+
+      - name: PHP syntax check
+        run: |
+          find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+
+      - name: Redis architecture lint
+        run: |
+          if [ -f bin/redis-lint.php ]; then
+            php bin/redis-lint.php
+          fi
+
+  deploy:
+    name: Deploy to EC2 via Docker Compose
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Prepare SSH Key (EC2 Instance Connect or Fallback Key)
+        env:
+          FALLBACK_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "$FALLBACK_SSH_KEY" ]; then
+            printf '%s\n' "$FALLBACK_SSH_KEY" > /tmp/deploy_key
+            chmod 600 /tmp/deploy_key
+            echo "Using EC2_SSH_KEY secret."
+          else
+            ssh-keygen -t ed25519 -N "" -f /tmp/deploy_key >/dev/null
+            chmod 600 /tmp/deploy_key
+
+            INSTANCE_ID=$(aws ec2 describe-addresses \
+              --public-ips "${{ env.EC2_ELASTIC_IP }}" \
+              --query 'Addresses[0].InstanceId' \
+              --output text)
+            if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "None" ]; then
+              echo "::error::Could not find EC2 instance for Elastic IP ${{ env.EC2_ELASTIC_IP }} in ${{ env.AWS_REGION }}"
+              exit 1
+            fi
+
+            AZ=$(aws ec2 describe-instances \
+              --instance-ids "$INSTANCE_ID" \
+              --query 'Reservations[0].Instances[0].Placement.AvailabilityZone' \
+              --output text)
+
+            aws ec2-instance-connect send-ssh-public-key \
+              --instance-id "$INSTANCE_ID" \
+              --availability-zone "$AZ" \
+              --instance-os-user "${{ env.EC2_USER }}" \
+              --ssh-public-key file:///tmp/deploy_key.pub >/dev/null
+
+            echo "Pushed ephemeral SSH key via EC2 Instance Connect to $INSTANCE_ID ($AZ)."
+          fi
+
+      - name: Deploy on EC2 via Docker Compose
+        run: |
+          set -euo pipefail
+          ssh -i /tmp/deploy_key \
+              -o StrictHostKeyChecking=no \
+              -o ConnectTimeout=20 \
+              "${{ env.EC2_USER }}@${{ env.EC2_ELASTIC_IP }}" <<'EOF'
+            set -euo pipefail
+            cd ~/e-commerce-system-production
+
+            echo "==> Pulling latest main..."
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "==> Rebuilding & restarting Docker Compose stack..."
+            docker compose up -d --build --remove-orphans
+
+            echo "==> Cleaning up dangling Docker images..."
+            docker image prune -f
+
+            echo "==> Container status:"
+            docker compose ps
+          EOF
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f /tmp/deploy_key /tmp/deploy_key.pub
