@@ -52,11 +52,40 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Prepare SSH Key (EC2 Instance Connect or Fallback Key)
+      - name: Prepare SSH Key & Temporary Runner Firewall Rule
+        id: prep
         env:
           FALLBACK_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
           set -euo pipefail
+          INSTANCE_ID=$(aws ec2 describe-addresses \
+            --public-ips "${{ env.EC2_ELASTIC_IP }}" \
+            --query 'Addresses[0].InstanceId' \
+            --output text)
+          if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "None" ]; then
+            echo "::error::Could not find EC2 instance for Elastic IP ${{ env.EC2_ELASTIC_IP }} in ${{ env.AWS_REGION }}"
+            exit 1
+          fi
+
+          SG_ID=$(aws ec2 describe-instances \
+            --instance-ids "$INSTANCE_ID" \
+            --query 'Reservations[0].Instances[0].SecurityGroups[0].GroupId' \
+            --output text)
+          RUNNER_IP=$(curl -fsS https://checkip.amazonaws.com)
+          echo "sg_id=$SG_ID" >> "$GITHUB_OUTPUT"
+          echo "runner_ip=$RUNNER_IP" >> "$GITHUB_OUTPUT"
+
+          if aws ec2 authorize-security-group-ingress \
+            --group-id "$SG_ID" \
+            --protocol tcp --port 22 --cidr "${RUNNER_IP}/32" >/dev/null 2>&1; then
+            echo "added_sg_rule=true" >> "$GITHUB_OUTPUT"
+            echo "Temporarily opened port 22 for runner ${RUNNER_IP}/32 on $SG_ID."
+            sleep 5
+          else
+            echo "added_sg_rule=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped dynamic SG rule (already open or IAM lacks ec2:AuthorizeSecurityGroupIngress)."
+          fi
+
           if [ -n "$FALLBACK_SSH_KEY" ]; then
             printf '%s\n' "$FALLBACK_SSH_KEY" > /tmp/deploy_key
             chmod 600 /tmp/deploy_key
@@ -64,15 +93,6 @@ jobs:
           else
             ssh-keygen -t ed25519 -N "" -f /tmp/deploy_key >/dev/null
             chmod 600 /tmp/deploy_key
-
-            INSTANCE_ID=$(aws ec2 describe-addresses \
-              --public-ips "${{ env.EC2_ELASTIC_IP }}" \
-              --query 'Addresses[0].InstanceId' \
-              --output text)
-            if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "None" ]; then
-              echo "::error::Could not find EC2 instance for Elastic IP ${{ env.EC2_ELASTIC_IP }} in ${{ env.AWS_REGION }}"
-              exit 1
-            fi
 
             AZ=$(aws ec2 describe-instances \
               --instance-ids "$INSTANCE_ID" \
@@ -112,6 +132,14 @@ jobs:
             docker compose ps
           EOF
 
-      - name: Cleanup SSH key
+      - name: Cleanup SSH key & Temporary Firewall Rule
         if: always()
-        run: rm -f /tmp/deploy_key /tmp/deploy_key.pub
+        run: |
+          rm -f /tmp/deploy_key /tmp/deploy_key.pub
+          if [ "${{ steps.prep.outputs.added_sg_rule }}" = "true" ]; then
+            aws ec2 revoke-security-group-ingress \
+              --group-id "${{ steps.prep.outputs.sg_id }}" \
+              --protocol tcp --port 22 \
+              --cidr "${{ steps.prep.outputs.runner_ip }}/32" >/dev/null 2>&1 || true
+            echo "Revoked temporary port 22 rule for ${{ steps.prep.outputs.runner_ip }}/32."
+          fi
