@@ -83,6 +83,7 @@ services:
       - app_uploads:/var/www/html/assets/uploads
       - app_storage:/var/www/html/storage
       - ${LETSENCRYPT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
+      - ${SECRETS_HOST_DIR:-/opt/jinispotro/secrets}:/opt/jinispotro/secrets:ro
     depends_on:
       db:
         condition: service_healthy
