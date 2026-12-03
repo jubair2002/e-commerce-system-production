@@ -13,9 +13,9 @@ PAYLOAD=$(cat <<JSON
     "instance": "jinishpotro.store"
   },
   "annotations": {
-    "summary": "[TEST] মনিটরিং ইমেইল অ্যালার্ট পরীক্ষা",
-    "description": "এটি একটি পরীক্ষামূলক অ্যালার্ট (TEST)। Alertmanager থেকে আপনার ইমেইলে অ্যালার্ট পৌঁছাচ্ছে কিনা তা যাচাই করা হচ্ছে।",
-    "runbook": "এটি কেবল একটি পরীক্ষা — কোনো পদক্ষেপের প্রয়োজন নেই।"
+    "summary": "[TEST] Monitoring Email Alert Verification",
+    "description": "This is a TEST alert to verify Alertmanager email delivery.",
+    "runbook": "No action required — this is only a test."
   },
   "startsAt": "${NOW_UTC}",
   "endsAt": "${END_UTC}"

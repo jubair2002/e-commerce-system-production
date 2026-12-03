@@ -1,31 +1,31 @@
 {{ define "jinishpotro.email.html" }}
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head><meta charset="UTF-8"></head>
 <body style="font-family: Arial, sans-serif; background:#f8fafc; padding:20px; color:#0f172a;">
   <div style="max-width:640px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden;">
     <div style="padding:16px 20px; background:{{ if eq .Status "resolved" }}#16a34a{{ else if eq .CommonLabels.severity "critical" }}#dc2626{{ else }}#d97706{{ end }}; color:#ffffff;">
       <h2 style="margin:0; font-size:18px;">
-        {{ if eq .Status "resolved" }}[সমাধান হয়েছে]{{ else }}[{{ .CommonLabels.severity | toUpper }}]{{ end }}
+        {{ if eq .Status "resolved" }}[RESOLVED]{{ else }}[{{ .CommonLabels.severity | toUpper }}]{{ end }}
         jinishpotro.store — {{ .CommonLabels.alertname }}
       </h2>
     </div>
     <div style="padding:20px;">
       {{ range .Alerts }}
       <div style="border-bottom:1px solid #e2e8f0; padding-bottom:14px; margin-bottom:14px;">
-        <p style="margin:0 0 6px;"><strong>তীব্রতা (Severity):</strong> {{ .Labels.severity | toUpper }}</p>
-        <p style="margin:0 0 6px;"><strong>সারসংক্ষেপ:</strong> {{ .Annotations.summary }}</p>
-        <p style="margin:0 0 6px;"><strong>বিস্তারিত:</strong> {{ .Annotations.description }}</p>
-        <p style="margin:0 0 6px;"><strong>শুরুর সময় (Asia/Dhaka):</strong> {{ (.StartsAt.Add 21600000000000).Format "2006-01-02 15:04:05 +06" }}</p>
+        <p style="margin:0 0 6px;"><strong>Severity:</strong> {{ .Labels.severity | toUpper }}</p>
+        <p style="margin:0 0 6px;"><strong>Summary:</strong> {{ .Annotations.summary }}</p>
+        <p style="margin:0 0 6px;"><strong>Description:</strong> {{ .Annotations.description }}</p>
+        <p style="margin:0 0 6px;"><strong>Started (Asia/Dhaka):</strong> {{ (.StartsAt.Add 21600000000000).Format "2006-01-02 15:04:05 +06" }}</p>
         {{ if .Annotations.runbook }}
         <p style="margin:0; background:#f1f5f9; padding:8px 10px; border-radius:4px;">
-          <strong>করণীয় (Runbook):</strong> {{ .Annotations.runbook }}
+          <strong>Runbook:</strong> {{ .Annotations.runbook }}
         </p>
         {{ end }}
       </div>
       {{ end }}
       <p style="font-size:12px; color:#64748b; margin:0;">
-        এই ইমেইলটি jinishpotro.store-এর Alertmanager থেকে স্বয়ংক্রিয়ভাবে পাঠানো হয়েছে।
+        Automated notification from jinishpotro.store Alertmanager.
       </p>
     </div>
   </div>

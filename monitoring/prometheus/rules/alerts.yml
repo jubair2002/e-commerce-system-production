@@ -6,9 +6,9 @@ groups:
         labels:
           severity: none
         annotations:
-          summary: "মনিটরিং পাইপলাইন সচল আছে (Watchdog)"
-          description: "এটি একটি নিয়মিত হার্টবিট অ্যালার্ট; Alertmanager থেকে আপনার ইমেইল বা ডেড-ম্যানস সুইচ ঠিকমতো কাজ করছে তা নিশ্চিত করে।"
-          runbook: "কোনো কাজের প্রয়োজন নেই।"
+          summary: "Monitoring pipeline is active (Watchdog)"
+          description: "Periodic heartbeat alert confirming Prometheus and Alertmanager evaluation pipeline is running."
+          runbook: "No action required."
 
   - name: jinishpotro_availability
     rules:
@@ -18,9 +18,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "ওয়েবসাইট ডাউন: {{ $labels.instance }}"
-          description: "Blackbox HTTP প্রোব গত ২ মিনিট ধরে {{ $labels.instance }} এ সফল উত্তর পায়নি।"
-          runbook: "docker compose ps এবং app কন্টেইনারের লগ দেখুন (docker compose logs --tail=100 app)।"
+          summary: "Website down: {{ $labels.instance }}"
+          description: "Blackbox HTTP probe failed to reach {{ $labels.instance }} for 2 minutes."
+          runbook: "Check docker compose ps and app container logs (docker compose logs --tail=100 app)."
 
       - alert: SSLExpiryUnder14d
         expr: (probe_ssl_earliest_cert_expiry{job="blackbox_http"} - time()) / 86400 < 14
@@ -28,9 +28,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "SSL সার্টিফিকেটের মেয়াদ ১৪ দিনের কম: {{ $labels.instance }}"
-          description: "{{ $labels.instance }} এর TLS সার্টিফিকেট {{ $value | printf \"%.1f\" }} দিনের মধ্যে মেয়াদোত্তীর্ণ হবে।"
-          runbook: "Certbot / CloudFront / ACM সার্টিফিকেট রিনিউয়াল যাচাই করুন।"
+          summary: "SSL certificate expires in under 14 days: {{ $labels.instance }}"
+          description: "TLS certificate for {{ $labels.instance }} expires in {{ $value | printf \"%.1f\" }} days."
+          runbook: "Verify Certbot / CloudFront / ACM certificate renewal."
 
       - alert: ScrapeTargetDown
         expr: up == 0
@@ -38,9 +38,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "স্ক্রেপ টার্গেট বন্ধ: {{ $labels.job }} ({{ $labels.instance }})"
-          description: "Prometheus ৩ মিনিট ধরে {{ $labels.job }} / {{ $labels.instance }} থেকে মেট্রিক্স সংগ্রহ করতে পারছে না।"
-          runbook: "সংশ্লিষ্ট এক্সপোর্টার বা অ্যাপ কন্টেইনার চলছে কিনা যাচাই করুন।"
+          summary: "Scrape target down: {{ $labels.job }} ({{ $labels.instance }})"
+          description: "Prometheus has been unable to scrape {{ $labels.job }} / {{ $labels.instance }} for 3 minutes."
+          runbook: "Verify the exporter or application container is running and reachable."
 
       - alert: High5xxRate
         expr: (sum(jp_traffic_5xx_last_5m) / clamp_min(sum(jp_traffic_requests_last_5m), 1)) > 0.05 and sum(jp_traffic_requests_last_5m) >= 10
@@ -48,9 +48,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "অ্যাপে 5xx এরর রেট ৫%-এর বেশি"
-          description: "গত ৫ মিনিটে মোট রিকোয়েস্টের {{ $value | humanizePercentage }} অংশে 5xx সার্ভার এরর হয়েছে।"
-          runbook: "Apache error.log এবং PHP ফ্যাটাল এরর দেখুন।"
+          summary: "Application 5xx error rate above 5%"
+          description: "{{ $value | humanizePercentage }} of requests in the last 5 minutes returned 5xx responses."
+          runbook: "Inspect Apache error.log and PHP fatal error logs."
 
   - name: jinishpotro_host_containers
     rules:
@@ -60,9 +60,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "ডিস্ক ব্যবহার ৮০%-এর বেশি ({{ $labels.instance }})"
-          description: "রুট ডিস্ক বর্তমানে {{ $value | printf \"%.1f\" }}% পূর্ণ।"
-          runbook: "পুরনো Docker ইমেজ/লগ এবং /opt ব্যাকআপ সাইজ পরীক্ষা করুন।"
+          summary: "Root disk usage over 80% ({{ $labels.instance }})"
+          description: "Root filesystem is currently {{ $value | printf \"%.1f\" }}% full."
+          runbook: "Prune unused Docker images/logs and check /opt backup retention."
 
       - alert: MemoryAvailableUnder10pct
         expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 < 10
@@ -70,9 +70,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "সার্ভারের ফ্রি RAM ১০%-এর নিচে"
-          description: "মোট মেমোরির মাত্র {{ $value | printf \"%.1f\" }}% অবশিষ্ট আছে।"
-          runbook: "docker stats দিয়ে কোন কন্টেইনার বেশি মেমোরি নিচ্ছে তা দেখুন।"
+          summary: "Host available RAM below 10%"
+          description: "Only {{ $value | printf \"%.1f\" }}% of total host memory remains available."
+          runbook: "Run docker stats to identify high-memory containers."
 
       - alert: CPUOver85For10m
         expr: (100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)) > 85
@@ -80,9 +80,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "CPU লোড ১০ মিনিট ধরে ৮৫%-এর বেশি"
-          description: "{{ $labels.instance }} এ গড় CPU ব্যবহার {{ $value | printf \"%.1f\" }}%।"
-          runbook: "হোস্টে top/htop বা docker stats চালিয়ে কারণ দেখুন।"
+          summary: "Host CPU load over 85% for 10m"
+          description: "Average CPU utilization on {{ $labels.instance }} is {{ $value | printf \"%.1f\" }}%."
+          runbook: "Check top/htop and docker stats on the host."
 
       - alert: ContainerRestartLoop
         expr: changes(container_start_time_seconds{name!=""}[15m]) > 2
@@ -90,9 +90,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "কন্টেইনার বারবার রিস্টার্ট হচ্ছে: {{ $labels.name }}"
-          description: "গত ১৫ মিনিটে {{ $labels.name }} কন্টেইনারটি ২ বারের বেশি রিস্টার্ট হয়েছে।"
-          runbook: "docker logs --tail=100 {{ $labels.name }} পরীক্ষা করুন।"
+          summary: "Container restart loop: {{ $labels.name }}"
+          description: "Container {{ $labels.name }} restarted more than 2 times in the last 15 minutes."
+          runbook: "Inspect docker logs --tail=100 {{ $labels.name }}."
 
   - name: jinishpotro_mysql
     rules:
@@ -102,9 +102,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "MySQL এক্সপোর্টার ডাটাবেজে সংযোগ পাচ্ছে না"
-          description: "mysql_up == 0 গত ১ মিনিট ধরে।"
-          runbook: "jinispotro_db কন্টেইনারের অবস্থা ও লগ পরীক্ষা করুন।"
+          summary: "MySQL exporter cannot connect to database"
+          description: "mysql_up == 0 for 1 minute."
+          runbook: "Check jinispotro_db container health and logs."
 
       - alert: AppDatabaseDown
         expr: ecommerce_database_up == 0
@@ -112,9 +112,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "অ্যাপ থেকে MySQL সংযোগ বিচ্ছিন্ন"
-          description: "metrics.php থেকে ecommerce_database_up == 0 রিপোর্ট হয়েছে।"
-          runbook: "app কন্টেইনারের .env ও jinispotro_db হেলথ দেখুন।"
+          summary: "App database connection down"
+          description: "metrics.php reported ecommerce_database_up == 0."
+          runbook: "Check app .env DB credentials and jinispotro_db container status."
 
       - alert: MySQLTooManyConnections
         expr: (mysql_global_status_threads_connected / clamp_min(mysql_global_variables_max_connections, 1)) * 100 > 80
@@ -122,9 +122,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "MySQL কানেকশন ৮০%-এর বেশি ব্যবহৃত"
-          description: "বর্তমান সক্রিয় কানেকশন সর্বোচ্চ সীমার {{ $value | printf \"%.1f\" }}%।"
-          runbook: "SHOW PROCESSLIST চালিয়ে আটকে থাকা কুয়েরি দেখুন।"
+          summary: "MySQL connections over 80% of max_connections"
+          description: "Active MySQL connections are at {{ $value | printf \"%.1f\" }}% of the configured limit."
+          runbook: "Run SHOW PROCESSLIST to inspect long-running or stuck queries."
 
       - alert: MySQLSlowQueriesRising
         expr: increase(mysql_global_status_slow_queries[15m]) > 20
@@ -132,9 +132,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "MySQL স্লো কুয়েরি দ্রুত বাড়ছে"
-          description: "গত ১৫ মিনিটে {{ $value | printf \"%.0f\" }}টি নতুন স্লো কুয়েরি হয়েছে।"
-          runbook: "slow_requests টেবিল এবং MySQL slow query log যাচাই করুন।"
+          summary: "MySQL slow queries rising"
+          description: "{{ $value | printf \"%.0f\" }} new slow queries recorded in the last 15 minutes."
+          runbook: "Check slow_requests table and MySQL slow query log."
 
   - name: jinishpotro_redis
     rules:
@@ -144,9 +144,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "Redis এক্সপোর্টার ডাউন (role={{ $labels.role }})"
-          description: "redis-{{ $labels.role }} কন্টেইনারে এক্সপোর্টার সংযোগ পাচ্ছে না।"
-          runbook: "docker compose ps এবং redis-{{ $labels.role }} লগ দেখুন।"
+          summary: "Redis exporter down (role={{ $labels.role }})"
+          description: "Redis exporter cannot reach redis-{{ $labels.role }}."
+          runbook: "Check docker compose ps and redis-{{ $labels.role }} logs."
 
       - alert: AppRedisDown
         expr: ecommerce_redis_up == 0
@@ -154,9 +154,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "অ্যাপ থেকে Redis ({{ $labels.role }}) ডাউন"
-          description: "অ্যাপের metrics.php তে ecommerce_redis_up{role=\"{{ $labels.role }}\"} == 0।"
-          runbook: "ConnectionManager ও redis-{{ $labels.role }} পাসওয়ার্ড/নেটওয়ার্ক যাচাই করুন।"
+          summary: "App cannot reach Redis (role={{ $labels.role }})"
+          description: "metrics.php reported ecommerce_redis_up{role=\"{{ $labels.role }}\"} == 0."
+          runbook: "Check ConnectionManager, REDIS_*_PASSWORD, and Docker network connectivity."
 
       - alert: AppRedisBreakerOpen
         expr: ecommerce_redis_breaker_open == 1
@@ -164,9 +164,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Redis সার্কিট ব্রেকার ওপেন (role={{ $labels.role }})"
-          description: "গত ২ মিনিট ধরে অ্যাপের Redis ({{ $labels.role }}) সার্কিট ব্রেকার ওপেন অবস্থায় আছে।"
-          runbook: "app এর error_log এবং redis-{{ $labels.role }} সংযোগ পরীক্ষা করুন।"
+          summary: "Redis circuit breaker open (role={{ $labels.role }})"
+          description: "App circuit breaker for Redis ({{ $labels.role }}) has remained open for 2 minutes."
+          runbook: "Check app error_log and redis-{{ $labels.role }} connectivity."
 
       - alert: RedisEvictions
         expr: increase(redis_evicted_keys_total[15m]) > 100
@@ -174,9 +174,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Redis থেকে কী ইভিকশন বাড়ছে (role={{ $labels.role }})"
-          description: "গত ১৫ মিনিটে {{ $value | printf \"%.0f\" }}টি কী মেমোরির অভাবে মুছে গেছে।"
-          runbook: "redis-{{ $labels.role }} এর maxmemory যথেষ্ট কিনা দেখুন।"
+          summary: "Redis key evictions increasing (role={{ $labels.role }})"
+          description: "{{ $value | printf \"%.0f\" }} keys evicted in the last 15 minutes."
+          runbook: "Review maxmemory setting and key TTLs for redis-{{ $labels.role }}."
 
       - alert: RedisMemoryOver85
         expr: (redis_memory_used_bytes / clamp_min(redis_memory_max_bytes, 1)) * 100 > 85 and redis_memory_max_bytes > 0
@@ -184,9 +184,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Redis মেমোরি ৮৫%-এর বেশি (role={{ $labels.role }})"
-          description: "redis-{{ $labels.role }} নির্ধারিত মেমোরির {{ $value | printf \"%.1f\" }}% ব্যবহার করছে।"
-          runbook: "TTL এবং maxmemory-policy যাচাই করুন।"
+          summary: "Redis memory over 85% (role={{ $labels.role }})"
+          description: "redis-{{ $labels.role }} is using {{ $value | printf \"%.1f\" }}% of maxmemory."
+          runbook: "Review TTLs and maxmemory-policy for redis-{{ $labels.role }}."
 
   - name: jinishpotro_jobs_business
     rules:
@@ -196,9 +196,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "টেলিমেট্রি কিউ ৫,০০০ ছাড়িয়েছে"
-          description: "Redis টেলিমেট্রি কিউতে বর্তমানে {{ $value | printf \"%.0f\" }}টি ইভেন্ট জমা আছে।"
-          runbook: "cron/flush_telemetry.php ঠিকমতো চলছে কিনা পরীক্ষা করুন।"
+          summary: "Telemetry queue exceeded 5,000 events"
+          description: "{{ $value | printf \"%.0f\" }} buffered events are waiting in the Redis telemetry queue."
+          runbook: "Verify cron/flush_telemetry.php is running every minute."
 
       - alert: StorageSyncPendingHigh
         expr: ecommerce_storage_sync_pending > 50
@@ -206,9 +206,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "S3 স্টোরেজ সিঙ্ক পেন্ডিং ৫০-এর বেশি"
-          description: "{{ $value | printf \"%.0f\" }}টি ফাইল S3-তে সিঙ্ক হওয়ার অপেক্ষায় আছে।"
-          runbook: "bin/sync-storage.php লগ এবং AWS S3 ক্রেডেনশিয়াল দেখুন।"
+          summary: "S3 storage sync pending files over 50"
+          description: "{{ $value | printf \"%.0f\" }} files are pending sync to primary S3 storage."
+          runbook: "Check bin/sync-storage.php logs and AWS S3 credentials."
 
       - alert: EmailQueueStuck
         expr: ecommerce_email_queue_total{status="pending"} > 50 and jp_email_oldest_pending_age_seconds > 600
@@ -216,9 +216,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "ইমেইল কিউ ১০ মিনিটের বেশি আটকে আছে"
-          description: "৫০-এর বেশি ইমেইল পেন্ডিং এবং সবচেয়ে পুরনো ইমেইল {{ $value | printf \"%.0f\" }} সেকেন্ড ধরে অপেক্ষায়।"
-          runbook: "cron/process_mail_queue.php এবং SMTP সেটিংস পরীক্ষা করুন।"
+          summary: "Email queue stuck for over 10 minutes"
+          description: "Over 50 emails pending and oldest pending email is {{ $value | printf \"%.0f\" }}s old."
+          runbook: "Check cron/process_mail_queue.php and SMTP settings."
 
       - alert: EmailFailuresHigh
         expr: jp_email_failed_last_1h > 5
@@ -226,9 +226,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "গত ১ ঘণ্টায় ৫টির বেশি ইমেইল ব্যর্থ হয়েছে"
-          description: "গত ১ ঘণ্টায় {{ $value | printf \"%.0f\" }}টি ইমেইল পাঠানো ব্যর্থ হয়েছে।"
-          runbook: "Admin -> Mail System -> Mail Queue তে last_error দেখুন।"
+          summary: "High email failures in last 1 hour"
+          description: "{{ $value | printf \"%.0f\" }} emails failed in the last 60 minutes."
+          runbook: "Inspect last_error in Admin -> Mail System -> Mail Queue."
 
       - alert: CollectMetricsCronStale
         expr: jp_system_metrics_last_row_age_seconds > 180
@@ -236,9 +236,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "system_metrics সংগ্রহ ৩ মিনিটের বেশি বন্ধ"
-          description: "সর্বশেষ system_metrics সারি {{ $value | printf \"%.0f\" }} সেকেন্ড আগে রেকর্ড হয়েছে।"
-          runbook: "যদি collect_metrics.php বন্ধ করে থাকেন তবে এই নিয়মটি নিষ্ক্রিয় করুন, নতুবা cron যাচাই করুন।"
+          summary: "system_metrics collection stale for over 3 minutes"
+          description: "Latest system_metrics row is {{ $value | printf \"%.0f\" }}s old."
+          runbook: "Disable this rule if collect_metrics.php was intentionally removed, or check cron."
 
       - alert: BackupStale
         expr: (time() - jp_backup_last_success_timestamp_seconds) > 93600
@@ -246,9 +246,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "ডাটাবেজ ব্যাকআপ ২৬ ঘণ্টার বেশি পুরনো"
-          description: "শেষ সফল ব্যাকআপের পর ২৬ ঘণ্টার বেশি সময় পার হয়েছে।"
-          runbook: "হোস্টের backup_db.sh ক্রন ও লগ যাচাই করুন।"
+          summary: "Database backup stale (over 26 hours)"
+          description: "More than 26 hours have passed since the last successful database backup."
+          runbook: "Check host backup_db.sh cron job and logs."
 
       - alert: CleanupStale
         expr: (time() - jp_cleanup_last_success_timestamp_seconds) > 259200
@@ -256,9 +256,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "সার্ভার ক্লিনআপ স্ক্রিপ্ট ৩ দিনের বেশি চলেনি"
-          description: "শেষ সফল cleanup.sh চালানোর পর ৩ দিনের বেশি সময় পার হয়েছে।"
-          runbook: "হোস্টের cleanup.sh ক্রন ও লগ পরীক্ষা করুন।"
+          summary: "Host cleanup script stale (over 3 days)"
+          description: "More than 3 days have passed since the last successful cleanup.sh run."
+          runbook: "Check host cleanup.sh cron job and logs."
 
       - alert: OrdersPendingTooLong
         expr: jp_orders_pending_over_24h > 0
@@ -266,9 +266,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "২৪ ঘণ্টার বেশি সময় ধরে অর্ডার Pending আছে"
-          description: "{{ $value | printf \"%.0f\" }}টি অর্ডার ২৪ ঘণ্টার বেশি সময় ধরে Pending অবস্থায় রয়েছে।"
-          runbook: "Admin -> Orders এ গিয়ে অর্ডারগুলো কনফার্ম বা প্রসেস করুন।"
+          summary: "Orders pending for over 24 hours"
+          description: "{{ $value | printf \"%.0f\" }} order(s) have remained pending for more than 24 hours."
+          runbook: "Review pending orders in Admin -> Orders."
 
       - alert: LowStockSpike
         expr: ecommerce_products_low_stock > 20
@@ -276,6 +276,6 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "২০টির বেশি পণ্যের স্টক কম (<= 5)"
-          description: "বর্তমানে {{ $value | printf \"%.0f\" }}টি সক্রিয় পণ্যের স্টক ৫ বা তার কম।"
-          runbook: "Admin -> Inventory ও Sourcing এ রিস্টক পরিকল্পনা করুন।"
+          summary: "Low stock spike (> 20 active products <= 5 units)"
+          description: "{{ $value | printf \"%.0f\" }} active products have stock <= 5."
+          runbook: "Review Admin -> Inventory and Sourcing restock plan."
