@@ -1,33 +1,19 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_permission('orders.view', 'orders.manage');
+require_once dirname(__DIR__) . '/includes/preorder.php';
 
+preorder_ensure_columns();
 $pageTitle = 'Pre-Orders';
 $pdo       = db();
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_permission('orders.manage');
-    require_csrf();
-    $action = $_POST['action'] ?? '';
-    if ($action === 'update_status') {
-        $oid = (int)($_POST['order_id'] ?? 0);
-        $newStatus = trim((string)($_POST['status'] ?? ''));
-        $allowed = ['pending', 'processing', 'shipped', 'completed', 'cancelled'];
-        if ($oid > 0 && in_array($newStatus, $allowed, true)) {
-            $pdo->prepare("UPDATE orders SET status = ?, updated_at = NOW() WHERE id = ?")->execute([$newStatus, $oid]);
-            log_activity('preorder.status', "Updated pre-order #{$oid} status to {$newStatus}");
-            flash('success', "Pre-order status updated to " . ucfirst($newStatus) . ".");
-        }
-        admin_redirect('pre_orders.php' . (!empty($_GET['status']) ? '?status=' . urlencode($_GET['status']) : ''));
-    }
-}
+$stages    = preorder_stages();
 
 $statusFilter = trim((string)($_GET['status'] ?? ''));
 $q            = trim((string)($_GET['q'] ?? ''));
 $allowed      = ['pending', 'processing', 'shipped', 'completed', 'cancelled'];
 
 $where = [
-    "EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND p.is_preorder = 1)"
+    "(o.is_preorder = 1 OR EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND p.is_preorder = 1))"
 ];
 $params = [];
 
@@ -62,7 +48,7 @@ try {
     $cRows = $pdo->query(
         "SELECT o.status, COUNT(*) AS cnt
          FROM orders o
-         WHERE EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND p.is_preorder = 1)
+         WHERE (o.is_preorder = 1 OR EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND p.is_preorder = 1))
          GROUP BY o.status"
     )->fetchAll(PDO::FETCH_ASSOC) ?: [];
     foreach ($cRows as $cr) {
@@ -85,10 +71,10 @@ include __DIR__ . '/includes/header.php';
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
   <div>
     <h4 class="fw-bold mb-1">Pre-Orders</h4>
-    <div class="text-muted small">Manage and fulfill customer pre-orders (products marked Pre-Order) from confirmation to delivery.</div>
+    <div class="text-muted small">Dedicated fulfillment for pre-orders: partial advance payments (e.g. ৳500), extended sourcing stages, and tracking updates.</div>
   </div>
-  <a href="<?= e(admin_url('orders.php')) ?>" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-receipt me-1"></i> All Regular Orders
+  <a href="<?= e(admin_url('orders.php?order_type=regular')) ?>" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-receipt me-1"></i> Regular Orders
   </a>
 </div>
 
@@ -130,35 +116,53 @@ include __DIR__ . '/includes/header.php';
           <th>Order #</th>
           <th>Customer</th>
           <th>Pre-Order Items</th>
-          <th class="text-end">Total</th>
-          <th class="text-center">Status</th>
-          <th>Date</th>
+          <th class="text-end">Total / Advance / Due</th>
+          <th class="text-center">Payment</th>
+          <th class="text-center">Pre-Order Stage</th>
+          <th class="text-center">Order Status</th>
           <th class="text-end">Fulfill</th>
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($preOrders as $po): ?>
+        <?php foreach ($preOrders as $po):
+          $adv = (float)($po['advance_paid'] ?? 0);
+          $tot = (float)$po['total'];
+          $due = max(0, $tot - $adv);
+          $stgKey = $po['preorder_stage'] ?: 'awaiting_advance';
+          $stgMeta = $stages[$stgKey] ?? ['label' => ucfirst(str_replace('_', ' ', $stgKey)), 'badge' => 'bg-secondary'];
+        ?>
           <tr>
-            <td><a href="<?= e(admin_url('order_view.php?id=' . (int)$po['id'])) ?>" class="fw-bold text-decoration-none font-monospace"><?= e($po['order_number']) ?></a></td>
+            <td>
+              <a href="<?= e(admin_url('pre_order_view.php?id=' . (int)$po['id'])) ?>" class="fw-bold text-decoration-none font-monospace"><?= e($po['order_number']) ?></a>
+              <?php if (!empty($po['preorder_eta'])): ?><div class="text-muted" style="font-size:0.7rem;">ETA: <?= e($po['preorder_eta']) ?></div><?php endif; ?>
+            </td>
             <td>
               <div class="fw-semibold"><?= e($po['customer_name']) ?></div>
               <div class="text-muted" style="font-size:0.72rem;"><?= e($po['customer_phone'] ?: $po['customer_email']) ?></div>
             </td>
-            <td class="text-muted" style="max-width:280px;"><?= e($po['items_summary'] ?? '—') ?></td>
-            <td class="text-end fw-semibold">৳<?= number_format((float)$po['total'], 0) ?></td>
+            <td class="text-muted" style="max-width:240px;"><?= e($po['items_summary'] ?? '—') ?></td>
+            <td class="text-end text-nowrap">
+              <div class="fw-bold">৳<?= number_format($tot, 0) ?></div>
+              <div class="text-muted" style="font-size:0.72rem;">Paid: ৳<?= number_format($adv, 0) ?> · Due: ৳<?= number_format($due, 0) ?></div>
+            </td>
+            <td class="text-center">
+              <span class="badge <?= $po['payment_status'] === 'paid' ? 'bg-success' : ($po['payment_status'] === 'partial' ? 'bg-info text-dark' : ($po['payment_status'] === 'refunded' ? 'bg-danger' : 'bg-warning text-dark')) ?>">
+                <?= e(ucfirst($po['payment_status'])) ?>
+              </span>
+            </td>
+            <td class="text-center"><span class="badge <?= e($stgMeta['badge']) ?>"><?= e($stgMeta['label']) ?></span></td>
             <td class="text-center">
               <span class="badge <?= $badgeMap[$po['status']] ?? 'bg-secondary' ?>"><?= e(ucfirst($po['status'])) ?></span>
             </td>
-            <td class="text-muted"><?= e(date('M j, Y H:i', strtotime($po['created_at']))) ?></td>
             <td class="text-end text-nowrap">
-              <a href="<?= e(admin_url('order_view.php?id=' . (int)$po['id'])) ?>" class="btn btn-sm btn-primary py-0 px-2">
-                Fulfill / View
+              <a href="<?= e(admin_url('pre_order_view.php?id=' . (int)$po['id'])) ?>" class="btn btn-sm btn-primary py-0 px-2">
+                Fulfill / Manage
               </a>
             </td>
           </tr>
         <?php endforeach; ?>
         <?php if (empty($preOrders)): ?>
-          <tr><td colspan="7" class="text-center text-muted py-4">No pre-orders found.</td></tr>
+          <tr><td colspan="8" class="text-center text-muted py-4">No pre-orders found.</td></tr>
         <?php endif; ?>
       </tbody>
     </table>

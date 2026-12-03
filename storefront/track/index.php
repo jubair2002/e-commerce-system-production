@@ -3,6 +3,8 @@ ini_set('display_errors', 1);
 ini_set('display_startup_errors', 1);
 error_reporting(E_ALL);
 require_once __DIR__ . '/../../includes/shop_bootstrap.php';
+require_once __DIR__ . '/../../includes/preorder.php';
+preorder_ensure_columns();
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -199,10 +201,25 @@ include __DIR__ . '/../../includes/partials/header.php';
 
     <?php if ($order): ?>
       <?php
-        $isCancelled = ($order['status'] === 'cancelled');
-        $statusKeys = array_keys($timelineSteps);
-        $currentIdx = array_search($order['status'], $statusKeys, true);
-        if ($currentIdx === false) $currentIdx = -1;
+        $isCancelled = ($order['status'] === 'cancelled' || ($order['preorder_stage'] ?? '') === 'cancelled');
+        $isPreorderOrd = preorder_is_order_preorder($order);
+        if ($isPreorderOrd) {
+            $preStages = preorder_stages();
+            unset($preStages['cancelled']);
+            $preTimeline = [];
+            foreach ($preStages as $sk => $sm) {
+                $preTimeline[$sk] = ['title' => $sm['label'], 'icon' => $sm['icon']];
+            }
+            $statusKeys = array_keys($preTimeline);
+            $curPreStage = $order['preorder_stage'] ?: 'awaiting_advance';
+            $currentIdx = array_search($curPreStage, $statusKeys, true);
+            $timelineToRender = $preTimeline;
+        } else {
+            $statusKeys = array_keys($timelineSteps);
+            $currentIdx = array_search($order['status'], $statusKeys, true);
+            $timelineToRender = $timelineSteps;
+        }
+        if ($currentIdx === false) $currentIdx = 0;
       ?>
 
       <!-- Order Status Summary Card -->
@@ -211,7 +228,12 @@ include __DIR__ . '/../../includes/partials/header.php';
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
             <div>
               <span class="text-muted small">Tracking Order:</span>
-              <h4 class="fw-bold mb-0"><?= e($order['order_number']) ?></h4>
+              <h4 class="fw-bold mb-0">
+                <?= e($order['order_number']) ?>
+                <?php if ($isPreorderOrd): ?>
+                  <span class="badge bg-info text-dark fs-6 align-middle ms-1">Pre-Order</span>
+                <?php endif; ?>
+              </h4>
             </div>
             <div>
               <span class="badge <?= e($statusBadge[$order['status']] ?? 'bg-secondary') ?> fs-6 px-3 py-2 text-uppercase">
@@ -220,10 +242,31 @@ include __DIR__ . '/../../includes/partials/header.php';
             </div>
           </div>
 
-          <div class="text-muted small mb-4">
+          <div class="text-muted small mb-3">
             Placed on <?= date('F j, Y, g:i a', strtotime($order['created_at'])) ?>
             · Customer: <strong><?= e($order['customer_name']) ?></strong>
+            <?php if ($isPreorderOrd && !empty($order['preorder_eta'])): ?>
+              · Est. Arrival: <strong><?= e(date('M j, Y', strtotime($order['preorder_eta']))) ?></strong>
+            <?php endif; ?>
           </div>
+
+          <?php if ($isPreorderOrd):
+            $advPaid = (float)($order['advance_paid'] ?? 0);
+            $ordTot  = (float)($order['total'] ?? 0);
+            $dueBal  = max(0, $ordTot - $advPaid);
+          ?>
+            <div class="alert alert-info py-2 px-3 small mb-3">
+              <div class="d-flex flex-wrap justify-content-between gap-2">
+                <span><strong>Payment:</strong> <?= e(ucfirst($order['payment_status'] ?? 'unpaid')) ?></span>
+                <span><strong>Total:</strong> <?= e(price($ordTot)) ?></span>
+                <span><strong>Advance Paid:</strong> <?= e(price($advPaid)) ?></span>
+                <span><strong>Remaining Due:</strong> <?= e(price($dueBal)) ?></span>
+              </div>
+              <?php if (!empty($order['preorder_note'])): ?>
+                <div class="mt-1 pt-1 border-top border-info-subtle"><strong>Update:</strong> <?= e($order['preorder_note']) ?></div>
+              <?php endif; ?>
+            </div>
+          <?php endif; ?>
 
           <?php if ($isCancelled): ?>
             <div class="alert alert-danger mb-0">
@@ -234,15 +277,15 @@ include __DIR__ . '/../../includes/partials/header.php';
             </div>
           <?php else: ?>
             <!-- Visual Timeline Progress -->
-            <div class="py-3">
-              <div class="d-flex justify-content-between position-relative">
+            <div class="py-3 overflow-auto">
+              <div class="d-flex justify-content-between position-relative" style="min-width: <?= $isPreorderOrd ? '680px' : '100%' ?>;">
                 <div class="position-absolute top-50 start-0 translate-middle-y w-100" style="height: 4px; z-index: 1; background-color: var(--line);"></div>
                 <div class="position-absolute top-50 start-0 translate-middle-y"
-                     style="height: 4px; z-index: 1; background-color: var(--accent); width: <?= max(0, min(100, ($currentIdx / (count($statusKeys) - 1)) * 100)) ?>%;"></div>
+                     style="height: 4px; z-index: 1; background-color: var(--accent); width: <?= max(0, min(100, ($currentIdx / max(1, count($statusKeys) - 1)) * 100)) ?>%;"></div>
 
                 <?php foreach ($statusKeys as $idx => $sKey): ?>
                   <?php
-                    $step = $timelineSteps[$sKey];
+                    $step = $timelineToRender[$sKey];
                     $isDone = ($idx <= $currentIdx);
                     $isCur = ($idx === $currentIdx);
                   ?>

@@ -95,7 +95,7 @@ $canSeeConfig = has_permission(
             </li>
             <li class="nav-item">
               <a href="<?= e(admin_url('pre_orders.php')) ?>"
-                 class="nav-link <?= active_if($current === 'pre_orders.php') ?>">
+                 class="nav-link <?= active_if($current === 'pre_orders.php' || $current === 'pre_order_view.php') ?>">
                 <i class="nav-icon bi bi-clock-history"></i>
                 <p>
                   Pre-Orders

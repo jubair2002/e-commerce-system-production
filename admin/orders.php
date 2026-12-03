@@ -149,6 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $search   = trim((string)($_GET['q'] ?? ''));
 $status   = trim((string)($_GET['status'] ?? ''));
 $payStatus = trim((string)($_GET['payment_status'] ?? ''));
+$orderType = trim((string)($_GET['order_type'] ?? ''));
 $dateFrom = trim((string)($_GET['from'] ?? ''));
 $dateTo   = trim((string)($_GET['to'] ?? ''));
 $perPage  = max(5, min(100, (int)($_GET['per_page'] ?? setting('items_per_page', '15'))));
@@ -156,7 +157,7 @@ $page     = max(1, (int)($_GET['page'] ?? 1));
 $offset   = ($page - 1) * $perPage;
 
 $allowedStatuses = ['pending', 'processing', 'shipped', 'completed', 'cancelled'];
-$allowedPayStatuses = ['unpaid', 'paid', 'refunded'];
+$allowedPayStatuses = ['unpaid', 'partial', 'paid', 'refunded'];
 
 $where = []; $params = [];
 if ($search !== '') {
@@ -173,6 +174,11 @@ if (in_array($status, $allowedStatuses, true)) {
 if (in_array($payStatus, $allowedPayStatuses, true)) {
     $where[] = 'payment_status = :pst';
     $params[':pst'] = $payStatus;
+}
+if ($orderType === 'preorder') {
+    $where[] = "EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = orders.id AND p.is_preorder = 1)";
+} elseif ($orderType === 'regular') {
+    $where[] = "NOT EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = orders.id AND p.is_preorder = 1)";
 }
 if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
     $where[] = 'created_at >= :df';
@@ -264,7 +270,8 @@ $stmt->bindValue(':off', $offset,  PDO::PARAM_INT);
 $stmt->execute();
 $rows = $stmt->fetchAll() ?: [];
 
-// Batch load item counts for current page orders (eliminates correlated subquery)
+// Batch load item counts and pre-order flags for current page orders
+$preorderMap = [];
 if (!empty($rows)) {
     $orderIds = array_column($rows, 'id');
     $inClause = implode(',', array_map('intval', $orderIds));
@@ -273,6 +280,14 @@ if (!empty($rows)) {
     while ($cRow = $cntStmt->fetch()) {
         $counts[$cRow['order_id']] = (int)$cRow['cnt'];
     }
+    try {
+        $preStmt = db()->query(
+            "SELECT DISTINCT oi.order_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id IN ($inClause) AND p.is_preorder = 1"
+        );
+        while ($pr = $preStmt->fetch(PDO::FETCH_ASSOC)) {
+            $preorderMap[(int)$pr['order_id']] = true;
+        }
+    } catch (Throwable $e) {}
     foreach ($rows as &$r) {
         $r['item_count'] = $counts[$r['id']] ?? 0;
     }
@@ -355,6 +370,14 @@ include __DIR__ . '/includes/header.php';
           <?php foreach ($allowedStatuses as $s): ?>
             <option value="<?= $s ?>" <?= $status === $s ? 'selected' : '' ?>><?= ucfirst($s) ?></option>
           <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-muted">Order Type</label>
+        <select name="order_type" class="form-select">
+          <option value="">All Types</option>
+          <option value="regular" <?= $orderType === 'regular' ? 'selected' : '' ?>>Regular Orders</option>
+          <option value="preorder" <?= $orderType === 'preorder' ? 'selected' : '' ?>>Pre-Orders</option>
         </select>
       </div>
       <div class="col-md-2">
@@ -462,9 +485,13 @@ include __DIR__ . '/includes/header.php';
                   <input type="checkbox" name="selected_orders[]" value="<?= (int)$r['id'] ?>" class="form-check-input order-select">
                 </td>
                 <td>
-                  <a href="<?= e(admin_url('order_view.php?id=' . $r['id'])) ?>" class="fw-bold text-decoration-none">
+                  <?php $isPre = !empty($preorderMap[(int)$r['id']]); ?>
+                  <a href="<?= e(admin_url(($isPre ? 'pre_order_view.php?id=' : 'order_view.php?id=') . $r['id'])) ?>" class="fw-bold text-decoration-none">
                     <?= e($r['order_number']) ?>
                   </a>
+                  <?php if ($isPre): ?>
+                    <div><span class="badge bg-info text-dark" style="font-size: 10px;">Pre-Order</span></div>
+                  <?php endif; ?>
                   <?php if ($isPendingCod48h): ?>
                     <div><span class="badge bg-danger" style="font-size: 10px;">Pending &gt; 48h</span></div>
                   <?php endif; ?>
@@ -488,7 +515,7 @@ include __DIR__ . '/includes/header.php';
                     <?= e($r['payment_method']) ?>
                   </span>
                   <div class="small">
-                    <span class="badge <?= $r['payment_status'] === 'paid' ? 'bg-success' : ($r['payment_status'] === 'refunded' ? 'bg-danger' : 'bg-warning text-dark') ?>" style="font-size: 10px;">
+                    <span class="badge <?= $r['payment_status'] === 'paid' ? 'bg-success' : ($r['payment_status'] === 'partial' ? 'bg-info text-dark' : ($r['payment_status'] === 'refunded' ? 'bg-danger' : 'bg-warning text-dark')) ?>" style="font-size: 10px;">
                       <?= ucfirst($r['payment_status']) ?>
                     </span>
                   </div>
