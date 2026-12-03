@@ -12,6 +12,7 @@ $canSeeEcommerce = has_permission(
     'products.view', 'products.create', 'products.edit',
     'recycle_bin.view', 'recycle_bin.restore', 'recycle_bin.purge',
     'research.view', 'research.manage', 'research.delete',
+    'sync.view', 'sync.manage', 'sync.approve',
     'sourcing.view', 'sourcing.manage',
     'shipments.view', 'shipments.manage',
     'finance.view', 'finance.manage',
@@ -92,6 +93,25 @@ $canSeeConfig = has_permission(
                 </p>
               </a>
             </li>
+            <li class="nav-item">
+              <a href="<?= e(admin_url('pre_orders.php')) ?>"
+                 class="nav-link <?= active_if($current === 'pre_orders.php') ?>">
+                <i class="nav-icon bi bi-clock-history"></i>
+                <p>
+                  Pre-Orders
+                  <?php
+                    try {
+                      $pendingPreCount = (int) db()->query(
+                        "SELECT COUNT(*) FROM orders o WHERE o.status = 'pending' AND EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND p.is_preorder = 1)"
+                      )->fetchColumn();
+                    } catch (Throwable $e) { $pendingPreCount = 0; }
+                  ?>
+                  <?php if ($pendingPreCount > 0): ?>
+                    <span class="badge text-bg-info ms-auto"><?= $pendingPreCount ?></span>
+                  <?php endif; ?>
+                </p>
+              </a>
+            </li>
           <?php endif; ?>
 
           <?php if (has_permission('customers.view', 'customers.manage') || has_role('admin', 'editor')): ?>
@@ -120,9 +140,10 @@ $canSeeConfig = has_permission(
             $canSeeProducts = has_permission('products.view', 'products.create', 'products.edit') || has_role('admin', 'editor');
             $canSeeValidation = has_permission('analytics.view') || has_role('admin', 'editor');
             $canSeeRecycleBin = has_permission('recycle_bin.view', 'recycle_bin.restore', 'recycle_bin.purge') || has_role('admin');
-            $isProductsTreeOpen = in_array($current, ['products.php', 'product_form.php', 'product_import.php', 'product_validation.php', 'recycle_bin.php'], true);
+            $canSeeSync = has_permission('sync.view', 'sync.manage', 'sync.approve') || has_role('admin');
+            $isProductsTreeOpen = in_array($current, ['products.php', 'product_form.php', 'product_import.php', 'product_validation.php', 'recycle_bin.php', 'product_sync.php'], true);
           ?>
-          <?php if ($canSeeProducts || $canSeeValidation || $canSeeRecycleBin): ?>
+          <?php if ($canSeeProducts || $canSeeValidation || $canSeeRecycleBin || $canSeeSync): ?>
             <li class="nav-item">
               <a href="#productsSubmenu"
                  data-bs-toggle="collapse"
@@ -145,6 +166,16 @@ $canSeeConfig = has_permission(
                        style="padding-left: 1.85rem;">
                       <i class="nav-icon bi bi-list-ul"></i>
                       <p>All Products</p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+                <?php if ($canSeeSync): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('product_sync.php')) ?>"
+                       class="nav-link w-100 <?= active_if($current === 'product_sync.php') ?>"
+                       style="padding-left: 1.85rem;">
+                      <i class="nav-icon bi bi-file-earmark-spreadsheet"></i>
+                      <p>Google Sheets Sync</p>
                     </a>
                   </li>
                 <?php endif; ?>

@@ -247,15 +247,15 @@ include __DIR__ . '/includes/partials/header.php';
 
 					<div class="<?= $hasMedia ? 'd-flex align-items-center' : 'container h-full' ?>" style="<?= $hasMedia ? 'position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; z-index: 2; background: linear-gradient(90deg, rgba(15,23,42,0.58) 0%, rgba(15,23,42,0.18) 65%, transparent 100%);' : '' ?>">
 						<div class="container h-full">
-							<div class="flex-col-l-m h-full p-t-40 p-b-30 respon5">
+							<div class="flex-col-l-m h-full jp-hero-content respon5">
 								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[0] ?>" data-delay="0">
-									<span class="stext-101 respon2" style="color: <?= htmlspecialchars($subColor, ENT_QUOTES, 'UTF-8') ?>; font-size: 14px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;">
+									<span class="stext-101 respon2 jp-hero-sub" style="color: <?= htmlspecialchars($subColor, ENT_QUOTES, 'UTF-8') ?>;">
 										<?= htmlspecialchars($bDesc, ENT_QUOTES, 'UTF-8') ?>
 									</span>
 								</div>
 									
 								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[1] ?>" data-delay="800">
-									<h2 class="ltext-201 respon1" style="color: <?= htmlspecialchars($titleColor, ENT_QUOTES, 'UTF-8') ?>; font-size: 50px; font-weight: 800; letter-spacing: -1px; padding-top: 12px; padding-bottom: 26px; line-height: 1.15;">
+									<h2 class="ltext-201 respon1 jp-hero-title" style="color: <?= htmlspecialchars($titleColor, ENT_QUOTES, 'UTF-8') ?>;">
 										<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>
 									</h2>
 								</div>

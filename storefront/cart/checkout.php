@@ -772,6 +772,25 @@ include __DIR__ . '/../../includes/partials/header.php';
               <span class="summary-badge"><?= cart_count() ?> item<?= cart_count() === 1 ? '' : 's' ?></span>
             </div>
 
+            <?php
+              $hasPreorderInCart = false;
+              $cartPids = array_values(array_unique(array_filter(array_map(fn($ci) => (int)($ci['product_id'] ?? 0), $cart['items']))));
+              if (!empty($cartPids)) {
+                  try {
+                      $ph = implode(',', array_fill(0, count($cartPids), '?'));
+                      $stPre = db()->prepare("SELECT COUNT(*) FROM products WHERE id IN ({$ph}) AND is_preorder = 1");
+                      $stPre->execute($cartPids);
+                      $hasPreorderInCart = (int)$stPre->fetchColumn() > 0;
+                  } catch (Throwable $e) {}
+              }
+            ?>
+            <?php if ($hasPreorderInCart): ?>
+              <div class="mb-3 p-3 rounded border" style="background:#e0f2fe; border-color:#bae6fd !important; color:#0369a1; font-size:12.5px; line-height:1.5;">
+                <strong><i class="zmdi zmdi-time-restore m-r-4"></i> Pre-Order Procedure:</strong>
+                Your order includes a pre-order item. Please send <strong>৳500 advance</strong> after placing the order so our team can confirm, source, and ship it. Remaining balance is paid on delivery.
+              </div>
+            <?php endif; ?>
+
             <!-- Scrollable Items List (No text collision) -->
             <div class="summary-items-list">
               <?php foreach ($cart['items'] as $item): ?>

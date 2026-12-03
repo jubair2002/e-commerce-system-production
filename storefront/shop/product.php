@@ -338,10 +338,17 @@ include __DIR__ . '/../../includes/partials/header.php';
 						<?php endif; ?>
 					</div>
 
-					<!-- Backorder / Pre-Order Advance Payment Notice -->
-					<div id="pdpOrderNotice" class="m-b-16" style="display: <?= ($isPreorder || $isBackorder) ? 'block' : 'none' ?>; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5; <?= $isPreorder ? 'background-color: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;' : ($isBackorder ? 'background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a;' : '') ?>">
+					<!-- Backorder / Pre-Order Advance Payment Notice & Procedure -->
+					<div id="pdpOrderNotice" class="m-b-16" style="display: <?= ($isPreorder || $isBackorder) ? 'block' : 'none' ?>; padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.55; <?= $isPreorder ? 'background-color: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;' : ($isBackorder ? 'background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a;' : '') ?>">
 						<?php if ($isPreorder): ?>
-							<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Pre-Order Notice:</strong> Please send 500 taka in advance to confirm the order.
+							<div class="fw-bold m-b-4"><i class="zmdi zmdi-info-outline m-r-6"></i> Pre-Order Procedure</div>
+							<div>Please send <strong>৳500 advance</strong> to confirm your pre-order.</div>
+							<ol class="m-t-6 m-b-0 p-l-18" style="font-size: 12.5px;">
+								<li>Click <strong>Pre-Order</strong> below to proceed to checkout.</li>
+								<li>Submit your delivery details and pay the ৳500 advance (bKash/Nagad/Bank).</li>
+								<li>Our team confirms your order, sources the item, and ships to your address.</li>
+								<li>Pay the remaining balance upon delivery.</li>
+							</ol>
 						<?php elseif ($isBackorder): ?>
 							<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Backorder Notice:</strong> Please send the delivery charge in advance to confirm the order.
 						<?php endif; ?>
@@ -466,9 +473,13 @@ include __DIR__ . '/../../includes/partials/header.php';
 									<i class="zmdi zmdi-shopping-cart-plus m-r-8 fs-18"></i> Add to Cart
 								</button>
 
-								<!-- Buy Now (Direct Checkout) -->
+								<!-- Buy Now / Pre-Order (Direct Checkout) -->
 								<button type="submit" name="action_type" value="buy_now" class="pdp-btn-buy" id="pdpBuyNowBtn" <?= !$canPurchase ? 'disabled' : '' ?>>
-									<i class="zmdi zmdi-flash m-r-8 fs-18"></i> Buy Now
+									<?php if ($isPreorder): ?>
+										<i class="zmdi zmdi-time-restore m-r-8 fs-18"></i> Pre-Order
+									<?php else: ?>
+										<i class="zmdi zmdi-flash m-r-8 fs-18"></i> Buy Now
+									<?php endif; ?>
 								</button>
 
 								<!-- Wishlist Button -->

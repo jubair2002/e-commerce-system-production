@@ -1717,11 +1717,56 @@ svg.i {
   }
 }
 
+.jp-hero-content {
+  padding-top: 40px;
+  padding-bottom: 30px;
+}
+
+.jp-hero-sub {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  display: inline-block;
+}
+
+.jp-hero-title {
+  font-size: 50px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  padding-top: 12px;
+  padding-bottom: 26px;
+  line-height: 1.15;
+  margin: 0;
+}
+
 @media (max-width: 767px) {
   .item-slick1.jp-hero-has-media {
     aspect-ratio: 16 / 9;
-    min-height: 220px !important;
-    max-height: 360px !important;
+    min-height: 210px !important;
+    max-height: 300px !important;
+  }
+  .jp-hero-content {
+    padding-top: 16px !important;
+    padding-bottom: 16px !important;
+    max-width: 78%;
+  }
+  .jp-hero-sub {
+    font-size: 10.5px;
+    letter-spacing: 1.4px;
+  }
+  .jp-hero-title {
+    font-size: 24px !important;
+    letter-spacing: -0.4px;
+    padding-top: 6px;
+    padding-bottom: 14px;
+    line-height: 1.15;
+  }
+  .hero-shop-btn {
+    height: 38px !important;
+    min-width: 130px !important;
+    padding: 0 18px !important;
+    font-size: 13px !important;
   }
 }
 
@@ -1821,17 +1866,29 @@ svg.i {
 @media (max-width: 767.98px) {
   .jp-promo-grid {
     grid-template-columns: 1fr;
-    gap: 14px;
+    gap: 12px;
   }
   .jp-promo-card {
-    min-height: 190px;
+    min-height: 145px;
+    border-radius: 14px;
   }
   .jp-promo-content {
-    padding: 24px;
-    max-width: 88%;
+    padding: 18px 20px;
+    max-width: 82%;
+    gap: 6px;
+  }
+  .jp-promo-eyebrow {
+    font-size: 10.5px;
+    letter-spacing: 1.4px;
   }
   .jp-promo-title {
-    font-size: 22px;
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  .jp-promo-btn {
+    margin-top: 4px;
+    padding: 7px 18px;
+    font-size: 12.5px;
   }
 }
 

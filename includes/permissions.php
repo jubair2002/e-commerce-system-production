@@ -109,6 +109,18 @@ function admin_permissions_catalog(): array
                     'label'       => 'Manage Business Expenses',
                     'description' => 'Record, edit, and delete business operating expenses.',
                 ],
+                'sync.view' => [
+                    'label'       => 'View Google Sheets Sync',
+                    'description' => 'View Google Sheets sync settings, staging queue, and run history.',
+                ],
+                'sync.manage' => [
+                    'label'       => 'Run Google Sheets Sync',
+                    'description' => 'Configure Google Sheets connection and trigger manual sync.',
+                ],
+                'sync.approve' => [
+                    'label'       => 'Approve Synced Products',
+                    'description' => 'Approve or reject staged product creations and updates from Google Sheets.',
+                ],
             ],
         ],
         'inventory' => [
@@ -279,6 +291,7 @@ function admin_roles_catalog(): array
                 'sourcing.view', 'sourcing.manage',
                 'shipments.view', 'shipments.manage',
                 'finance.view', 'finance.manage',
+                'sync.view', 'sync.manage', 'sync.approve',
                 'inventory.view', 'inventory.manage',
                 'customers.view', 'customers.manage', 'reviews.view', 'reviews.manage',
                 'analytics.view', 'analytics.export', 'banners.manage', 'pages.manage',
