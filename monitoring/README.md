@@ -26,13 +26,8 @@ Production monitoring stack for `jinishpotro.store` running as Docker Compose pr
 
 ## 2. Security Model
 
-- **No public ports:** Prometheus (`9090`), Alertmanager (`9093`), all exporters, and Grafana are never bound to `0.0.0.0`. Only Grafana binds to `127.0.0.1:3000`.
-- **Access Grafana via SSH tunnel:**
-  ```bash
-  ssh -L 3000:127.0.0.1:3000 ubuntu@65.2.174.187
-  ```
-  Then open `http://localhost:3000` (`admin` + password from `monitoring/secrets/grafana_admin_password`).
-- **Optional HTTPS reverse proxy:** Set `GF_SERVER_ROOT_URL=https://monitor.jinishpotro.store` and `GF_COOKIE_SECURE=true` in `monitoring/.env`, and proxy `127.0.0.1:3000` behind Nginx/Caddy restricted by IP or Basic Auth.
+- **Only Grafana exposes a port:** Prometheus (`9090`), Alertmanager (`9093`), and all exporters remain internal only. Grafana binds to `${GRAFANA_BIND_IP:-0.0.0.0}:3000` so you can connect via your subdomain or `http://65.2.174.187:3000` (anonymous access and sign-up are disabled; login requires `admin` + `monitoring/secrets/grafana_admin_password`).
+- **Subdomain & HTTPS:** Set `GF_SERVER_ROOT_URL=https://your-subdomain.jinishpotro.store` and `GF_COOKIE_SECURE=true` in `monitoring/.env` (or `false` if testing plain HTTP on `:3000`). Open only port `3000` (or `443` if behind Nginx/Cloudflare) in your AWS Security Group.
 - **`metrics.php` restriction & Docker NAT note:**
   - `docker/apache.conf` uses `SetEnvIf Authorization` to pass Bearer tokens to PHP and `<Files "metrics.php">` to allow only `127.0.0.1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`.
   - `mod_remoteip` trusts `X-Forwarded-For` only from those private proxy ranges. Because Docker `userland-proxy` or certain NAT setups can rewrite external client source IPs to a bridge gateway (`172.x.x.1`), verify from an external machine after deploying that `metrics.php` returns `403 Forbidden`:
