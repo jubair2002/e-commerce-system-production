@@ -110,16 +110,25 @@ function sync_get_settings(): array
 {
     sync_ensure_tables();
     $row = db()->query("SELECT * FROM product_sync_settings WHERE id = 1 LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-    return $row ?: [
-        'id'                     => 1,
-        'spreadsheet_id'         => '',
-        'worksheet_name'         => 'Sheet1',
-        'credentials_path'       => '',
-        'sync_enabled'           => 0,
-        'auto_sync_interval_min' => 15,
-        'writeback_enabled'      => 0,
-        'last_sync_at'           => null,
-    ];
+    $defaultCreds = is_file('/opt/jinispotro/secrets/google-service-account.json')
+        ? '/opt/jinispotro/secrets/google-service-account.json'
+        : '';
+    if (!$row) {
+        return [
+            'id'                     => 1,
+            'spreadsheet_id'         => '',
+            'worksheet_name'         => 'Sheet1',
+            'credentials_path'       => $defaultCreds,
+            'sync_enabled'           => 0,
+            'auto_sync_interval_min' => 15,
+            'writeback_enabled'      => 0,
+            'last_sync_at'           => null,
+        ];
+    }
+    if (empty($row['credentials_path']) && $defaultCreds !== '') {
+        $row['credentials_path'] = $defaultCreds;
+    }
+    return $row;
 }
 
 function sync_save_settings(array $in, int $adminId): void

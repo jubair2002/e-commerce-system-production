@@ -13,8 +13,12 @@ class GoogleSheetsClient
 
     public function __construct(string $credentialsPath)
     {
-        if ($credentialsPath === '' || !is_file($credentialsPath) || !is_readable($credentialsPath)) {
-            throw new RuntimeException('Google Service Account JSON file not found or not readable.');
+        $credentialsPath = trim($credentialsPath);
+        if ($credentialsPath === '') {
+            throw new RuntimeException('Service Account JSON Path is not set. Save it in Connection Settings first.');
+        }
+        if (!is_file($credentialsPath) || !is_readable($credentialsPath)) {
+            throw new RuntimeException("Google Service Account JSON file not found or not readable at: {$credentialsPath}");
         }
         $json = json_decode((string)file_get_contents($credentialsPath), true);
         if (!is_array($json) || empty($json['client_email']) || empty($json['private_key'])) {
