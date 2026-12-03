@@ -81,14 +81,11 @@ fi
 if [ "$APP_ROLE" = "all" ]; then
     echo "Starting background cron daemon..."
     service cron start || true
-    echo "Collecting initial system metrics..."
-    su -s /bin/sh www-data -c "php /var/www/html/cron/collect_metrics.php >> /var/log/collect-metrics.log 2>&1" || true
 
     # Resilient background loop inheriting full container env (runs as www-data so storage files stay writable)
     (
         while true; do
             sleep 60
-            su -s /bin/sh www-data -c "php /var/www/html/cron/collect_metrics.php >> /var/log/collect-metrics.log 2>&1" || true
             [ -f /var/www/html/cron/flush_telemetry.php ] && su -s /bin/sh www-data -c "php /var/www/html/cron/flush_telemetry.php >> /var/log/telemetry-flush.log 2>&1" || true
             su -s /bin/sh www-data -c "php /var/www/html/cron/process_mail_queue.php >/dev/null 2>&1" || true
         done

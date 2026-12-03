@@ -70,52 +70,10 @@ if (!in_array($themeCookie, ['light', 'dark'], true)) {
               $notifFailedMail = (int)db()->query("SELECT COUNT(*) FROM email_queue WHERE status = 'failed'")->fetchColumn();
           } catch (Throwable $e) {}
           $rawNotifCount = $notifPendingOrders + $notifLowStock + $notifFailedMail;
-
-          // Server Health Dot
-          $serverHealthColor = 'secondary';
-          $serverHealthTitle = 'System Health: Initializing...';
-          try {
-              $stmtH = db()->query("SELECT collected_at, cpu_percent, mem_used, mem_total, disk_used, disk_total FROM system_metrics ORDER BY id DESC LIMIT 1");
-              $smRow = $stmtH ? $stmtH->fetch(PDO::FETCH_ASSOC) : false;
-              if ($smRow && !empty($smRow['collected_at'])) {
-                  $cpu = (float)($smRow['cpu_percent'] ?? 0);
-                  $memTotal = (float)($smRow['mem_total'] ?? 0);
-                  $memUsed = (float)($smRow['mem_used'] ?? 0);
-                  $ram = ($memTotal > 0) ? ($memUsed / $memTotal) * 100 : 0;
-                  $diskTotal = (float)($smRow['disk_total'] ?? 0);
-                  $diskUsed = (float)($smRow['disk_used'] ?? 0);
-                  $disk = ($diskTotal > 0) ? ($diskUsed / $diskTotal) * 100 : 0;
-
-                  $lag = time() - strtotime($smRow['collected_at']);
-                  if ($lag > 300) {
-                      $serverHealthColor = 'warning';
-                      $serverHealthTitle = "System Health: Stale Data (" . round($lag / 60) . "m ago)";
-                  } elseif ($cpu >= 90 || $ram >= 90 || $disk >= 95) {
-                      $serverHealthColor = 'danger';
-                      $serverHealthTitle = "System Health: High Load (CPU " . round($cpu) . "%, RAM " . round($ram) . "%, Disk " . round($disk) . "%)";
-                  } elseif ($cpu >= 75 || $ram >= 75 || $disk >= 85) {
-                      $serverHealthColor = 'warning';
-                      $serverHealthTitle = "System Health: Elevated Load (CPU " . round($cpu) . "%, RAM " . round($ram) . "%)";
-                  } else {
-                      $serverHealthColor = 'success';
-                      $serverHealthTitle = "System Health: Good (CPU " . round($cpu) . "%, RAM " . round($ram) . "%)";
-                  }
-              }
-          } catch (Throwable $e) {}
         ?>
 
         <!-- End navbar links -->
         <ul class="navbar-nav ms-auto align-items-center gap-2">
-          <!-- Server Health -->
-          <li class="nav-item d-none d-sm-block">
-            <a href="<?= e(admin_url('monitoring.php')) ?>" class="nav-link px-2 py-1" title="<?= e($serverHealthTitle) ?>">
-              <span class="badge bg-<?= e($serverHealthColor) ?>-subtle text-<?= e($serverHealthColor) ?> border border-<?= e($serverHealthColor) ?>-subtle rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1">
-                <span class="status-dot bg-<?= e($serverHealthColor) ?>"></span>
-                <span class="small fw-semibold">Health</span>
-              </span>
-            </a>
-          </li>
-
           <!-- Notifications Dropdown -->
           <li class="nav-item dropdown">
             <a class="nav-link px-2 position-relative" data-bs-toggle="dropdown" href="#" role="button" aria-expanded="false" title="Notifications">

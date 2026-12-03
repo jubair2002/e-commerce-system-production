@@ -2272,7 +2272,7 @@ include __DIR__ . '/includes/header.php';
           <div class="p-3 bg-light rounded border mb-4">
             <h6 class="fw-bold mb-2"><i class="bi bi-speedometer text-primary me-2"></i> External Monitoring Integration (Netdata / Grafana)</h6>
             <p class="small text-muted mb-2">
-              Optionally link an external APM dashboard (like Netdata, Grafana, or Glances) inside the <a href="<?= e(admin_url('monitoring.php')) ?>">Server Monitoring</a> dashboard.
+              Optionally link an external APM dashboard (such as Prometheus / Grafana or Netdata).
             </p>
             <div class="row g-2">
               <div class="col-md-8">

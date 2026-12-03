@@ -9,8 +9,6 @@
           All rights reserved.
         </div>
         <div class="d-flex align-items-center gap-3 text-muted">
-          <a href="<?= e(admin_url('monitoring.php')) ?>" class="text-decoration-none text-muted">System Health</a>
-          <span>&middot;</span>
           <span class="d-none d-sm-inline"><b>AdminLTE</b> 4.0</span>
         </div>
       </div>

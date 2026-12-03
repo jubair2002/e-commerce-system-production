@@ -26,7 +26,7 @@ $canSeeContent = has_permission(
 
 $canSeeConfig = has_permission(
     'users.view', 'users.manage', 'settings.general', 'settings.storage',
-    'mail.manage', 'monitoring.view'
+    'mail.manage'
 ) || has_role('admin');
 ?>
 <aside class="app-sidebar sidebar-dark-primary shadow" id="sidebar" data-bs-theme="dark">
@@ -268,34 +268,35 @@ $canSeeConfig = has_permission(
 
           <?php if (has_permission('sourcing.view', 'sourcing.manage', 'shipments.view', 'shipments.manage') || has_role('admin')): ?>
             <?php $isSourcingOpen = in_array($current, ['suppliers.php', 'purchase_orders.php', 'purchase_order_view.php', 'shipments.php', 'shipment_view.php'], true); ?>
-            <li class="nav-item flex-column">
+            <li class="nav-item">
               <a href="#sourcingSubmenu"
                  data-bs-toggle="collapse"
                  role="button"
                  aria-expanded="<?= $isSourcingOpen ? 'true' : 'false' ?>"
                  aria-controls="sourcingSubmenu"
-                 class="nav-link w-100 <?= $isSourcingOpen ? 'active' : '' ?>">
+                 class="nav-link <?= $isSourcingOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%; <?= $isSourcingOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
                 <i class="nav-icon bi bi-globe-asia-australia"></i>
                 <p>
                   <span>Sourcing &amp; Cargo</span>
-                  <i class="nav-arrow bi bi-chevron-right ms-auto"></i>
+                  <i class="bi bi-chevron-down ms-auto small tree-chevron"></i>
                 </p>
               </a>
               <ul class="collapse <?= $isSourcingOpen ? 'show' : '' ?> list-unstyled w-100 m-0 p-0" id="sourcingSubmenu">
                 <?php if (has_permission('sourcing.view', 'sourcing.manage') || has_role('admin')): ?>
-                  <li class="nav-item w-100">
+                  <li class="nav-item">
                     <a href="<?= e(admin_url('suppliers.php')) ?>" class="nav-link w-100 <?= active_if($current === 'suppliers.php') ?>" style="padding-left: 1.85rem;">
                       <i class="nav-icon bi bi-building"></i><p>Suppliers</p>
                     </a>
                   </li>
-                  <li class="nav-item w-100">
+                  <li class="nav-item">
                     <a href="<?= e(admin_url('purchase_orders.php')) ?>" class="nav-link w-100 <?= active_if($current === 'purchase_orders.php' || $current === 'purchase_order_view.php') ?>" style="padding-left: 1.85rem;">
                       <i class="nav-icon bi bi-bag-check"></i><p>Purchase Orders</p>
                     </a>
                   </li>
                 <?php endif; ?>
                 <?php if (has_permission('shipments.view', 'shipments.manage') || has_role('admin')): ?>
-                  <li class="nav-item w-100">
+                  <li class="nav-item">
                     <a href="<?= e(admin_url('shipments.php')) ?>" class="nav-link w-100 <?= active_if($current === 'shipments.php' || $current === 'shipment_view.php') ?>" style="padding-left: 1.85rem;">
                       <i class="nav-icon bi bi-airplane"></i><p>China Shipments</p>
                     </a>
@@ -307,26 +308,27 @@ $canSeeConfig = has_permission(
 
           <?php if (has_permission('finance.view', 'finance.manage') || has_role('admin')): ?>
             <?php $isFinanceOpen = in_array($current, ['expenses.php', 'profitability.php'], true); ?>
-            <li class="nav-item flex-column">
+            <li class="nav-item">
               <a href="#financeSubmenu"
                  data-bs-toggle="collapse"
                  role="button"
                  aria-expanded="<?= $isFinanceOpen ? 'true' : 'false' ?>"
                  aria-controls="financeSubmenu"
-                 class="nav-link w-100 <?= $isFinanceOpen ? 'active' : '' ?>">
+                 class="nav-link <?= $isFinanceOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%; <?= $isFinanceOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
                 <i class="nav-icon bi bi-cash-coin"></i>
                 <p>
                   <span>Business Finance</span>
-                  <i class="nav-arrow bi bi-chevron-right ms-auto"></i>
+                  <i class="bi bi-chevron-down ms-auto small tree-chevron"></i>
                 </p>
               </a>
               <ul class="collapse <?= $isFinanceOpen ? 'show' : '' ?> list-unstyled w-100 m-0 p-0" id="financeSubmenu">
-                <li class="nav-item w-100">
+                <li class="nav-item">
                   <a href="<?= e(admin_url('expenses.php')) ?>" class="nav-link w-100 <?= active_if($current === 'expenses.php') ?>" style="padding-left: 1.85rem;">
                     <i class="nav-icon bi bi-wallet2"></i><p>Business Expenses</p>
                   </a>
                 </li>
-                <li class="nav-item w-100">
+                <li class="nav-item">
                   <a href="<?= e(admin_url('profitability.php')) ?>" class="nav-link w-100 <?= active_if($current === 'profitability.php') ?>" style="padding-left: 1.85rem;">
                     <i class="nav-icon bi bi-graph-up"></i><p>Profitability (P&amp;L)</p>
                   </a>
@@ -468,16 +470,6 @@ $canSeeConfig = has_permission(
                  class="nav-link <?= active_if($current === 'mail_settings.php' || $current === 'mail_templates.php' || $current === 'mail_queue.php') ?>">
                 <i class="nav-icon bi bi-envelope"></i>
                 <p>Mail System</p>
-              </a>
-            </li>
-          <?php endif; ?>
-
-          <?php if (has_permission('monitoring.view') || has_role('admin')): ?>
-            <li class="nav-item">
-              <a href="<?= e(admin_url('monitoring.php')) ?>"
-                 class="nav-link <?= active_if($current === 'monitoring.php') ?>">
-                <i class="nav-icon bi bi-cpu"></i>
-                <p>Monitoring</p>
               </a>
             </li>
           <?php endif; ?>
