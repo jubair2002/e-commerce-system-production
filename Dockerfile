@@ -35,7 +35,7 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && rm -rf /tmp/pear
 
 # Enable Apache modules
-RUN a2enmod rewrite headers expires deflate remoteip ssl
+RUN a2enmod rewrite headers expires deflate remoteip ssl setenvif
 
 # Copy PHP and Apache configurations
 COPY docker/php.ini /usr/local/etc/php/conf.d/custom.ini

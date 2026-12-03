@@ -44,12 +44,18 @@ $lines = [];
 
 function emit_metric(string $name, $value, array $labels = [], string $help = '', string $type = 'gauge'): string
 {
+    static $emittedHeaders = [];
     $out = '';
-    if ($help !== '') {
-        $out .= "# HELP {$name} {$help}\n";
-    }
-    if ($type !== '') {
-        $out .= "# TYPE {$name} {$type}\n";
+    if (!isset($emittedHeaders[$name])) {
+        if ($help !== '') {
+            $out .= "# HELP {$name} {$help}\n";
+        }
+        if ($type !== '') {
+            $out .= "# TYPE {$name} {$type}\n";
+        }
+        if ($help !== '' || $type !== '') {
+            $emittedHeaders[$name] = true;
+        }
     }
     $labelStr = '';
     if (!empty($labels)) {
@@ -139,11 +145,19 @@ try {
 
     // Redis Cache & State Metrics
     require_once __DIR__ . '/includes/FileCache.php';
+    $redisUpRows = [];
+    $redisBreakerRows = [];
     foreach (['cache', 'state'] as $rRole) {
-        $rUp = ConnectionManager::isHealthy($rRole) && ConnectionManager::get($rRole) !== null ? 1 : 0;
-        echo emit_metric('ecommerce_redis_up', $rUp, ['role' => $rRole], 'Redis role connectivity (1 = up, 0 = down/breaker)', 'gauge');
-        $breakerOpen = ConnectionManager::breakerState($rRole) === 'open' ? 1 : 0;
-        echo emit_metric('ecommerce_redis_breaker_open', $breakerOpen, ['role' => $rRole], 'Redis circuit breaker open state', 'gauge');
+        $redisUpRows[$rRole] = ConnectionManager::isHealthy($rRole) && ConnectionManager::get($rRole) !== null ? 1 : 0;
+        $redisBreakerRows[$rRole] = ConnectionManager::breakerState($rRole) === 'open' ? 1 : 0;
+    }
+    echo "# HELP ecommerce_redis_up Redis role connectivity (1 = up, 0 = down/breaker)\n# TYPE ecommerce_redis_up gauge\n";
+    foreach ($redisUpRows as $rRole => $rUp) {
+        echo emit_metric('ecommerce_redis_up', $rUp, ['role' => $rRole], '', '');
+    }
+    echo "# HELP ecommerce_redis_breaker_open Redis circuit breaker open state\n# TYPE ecommerce_redis_breaker_open gauge\n";
+    foreach ($redisBreakerRows as $rRole => $breakerOpen) {
+        echo emit_metric('ecommerce_redis_breaker_open', $breakerOpen, ['role' => $rRole], '', '');
     }
     $stateClient = ConnectionManager::get('state');
     if ($stateClient !== null) {
