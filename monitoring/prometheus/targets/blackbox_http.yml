@@ -1,0 +1,7 @@
+- targets:
+    - https://jinishpotro.store/
+    - https://jinishpotro.store/shop
+    - https://jinishpotro.store/healthz
+    - https://jinishpotro.store/admin/login.php
+  labels:
+    site: jinishpotro

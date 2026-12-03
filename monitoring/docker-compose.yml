@@ -1,0 +1,340 @@
+name: jp-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: jp_prometheus
+    restart: unless-stopped
+    user: "65534:65534"
+    mem_limit: 512m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--storage.tsdb.retention.size=5GB"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/consoles"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - ./prometheus/targets:/etc/prometheus/targets:ro
+      - ./secrets/metrics_token:/etc/prometheus/secrets/metrics_token:ro
+      - ${MONITORING_DATA_DIR:-/opt/jinispotro/monitoring-data}/prometheus:/prometheus
+    networks:
+      - monitoring_net
+      - app_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: jp_alertmanager
+    restart: unless-stopped
+    user: "65534:65534"
+    mem_limit: 96m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    volumes:
+      - ./alertmanager/alertmanager.generated.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./alertmanager/templates:/etc/alertmanager/templates:ro
+      - ./secrets/smtp_password:/etc/alertmanager/secrets/smtp_password:ro
+      - ${MONITORING_DATA_DIR:-/opt/jinispotro/monitoring-data}/alertmanager:/alertmanager
+    networks:
+      - monitoring_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9093/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  grafana:
+    image: grafana/grafana-oss:11.3.1
+    container_name: jp_grafana
+    restart: unless-stopped
+    user: "472:472"
+    mem_limit: 256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SERVER_ROOT_URL: ${GF_SERVER_ROOT_URL:-http://localhost:3000}
+      GF_SECURITY_COOKIE_SECURE: ${GF_COOKIE_SECURE:-false}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_LOG_MODE: console
+    volumes:
+      - ./secrets/grafana_admin_password:/run/secrets/grafana_admin_password:ro
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ${MONITORING_DATA_DIR:-/opt/jinispotro/monitoring-data}/grafana:/var/lib/grafana
+    networks:
+      - monitoring_net
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: jp_node_exporter
+    restart: unless-stopped
+    mem_limit: 48m
+    read_only: true
+    pid: host
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/host/root"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+      - "--collector.textfile.directory=/var/lib/node_exporter/textfile_collector"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+      - ${HOST_TEXTFILE_DIR:-/opt/jinispotro/monitoring-data/textfile_collector}:/var/lib/node_exporter/textfile_collector:ro
+    networks:
+      - monitoring_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9100/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: jp_cadvisor
+    restart: unless-stopped
+    mem_limit: 192m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_READ_SEARCH
+      - SYS_PTRACE
+    command:
+      - "--housekeeping_interval=15s"
+      - "--docker_only=true"
+      - "--store_container_labels=false"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    networks:
+      - monitoring_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mysqld-exporter:
+    image: prom/mysqld-exporter:v0.15.1
+    container_name: jp_mysqld_exporter
+    restart: unless-stopped
+    mem_limit: 64m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - "--config.my-cnf=/etc/mysqld-exporter/.my.cnf"
+      - "--mysqld.address=jinispotro_db:3306"
+    volumes:
+      - ./secrets/mysqld_exporter.cnf:/etc/mysqld-exporter/.my.cnf:ro
+    networks:
+      - monitoring_net
+      - app_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9104/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis-exporter-cache:
+    image: oliver006/redis_exporter:v1.66.0
+    container_name: jp_redis_exporter_cache
+    restart: unless-stopped
+    mem_limit: 32m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      REDIS_ADDR: "redis://redis-cache:6379"
+      REDIS_PASSWORD_FILE: /run/secrets/redis_cache_password
+    volumes:
+      - ./secrets/redis_cache_password:/run/secrets/redis_cache_password:ro
+    networks:
+      - monitoring_net
+      - app_net
+    healthcheck:
+      test: ["CMD", "/redis_exporter", "--version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis-exporter-state:
+    image: oliver006/redis_exporter:v1.66.0
+    container_name: jp_redis_exporter_state
+    restart: unless-stopped
+    mem_limit: 32m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      REDIS_ADDR: "redis://redis-state:6379"
+      REDIS_PASSWORD_FILE: /run/secrets/redis_state_password
+    volumes:
+      - ./secrets/redis_state_password:/run/secrets/redis_state_password:ro
+    networks:
+      - monitoring_net
+      - app_net
+    healthcheck:
+      test: ["CMD", "/redis_exporter", "--version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: jp_blackbox_exporter
+    restart: unless-stopped
+    mem_limit: 48m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - "--config.file=/etc/blackbox_exporter/config.yml"
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    networks:
+      - monitoring_net
+      - app_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9115/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  sql-exporter:
+    image: burningalchemist/sql_exporter:0.15.0
+    container_name: jp_sql_exporter
+    restart: unless-stopped
+    mem_limit: 96m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - "-config.file=/etc/sql_exporter/sql_exporter.yml"
+    env_file:
+      - path: ./secrets/sql_exporter.env
+        required: false
+    volumes:
+      - ./sql_exporter/sql_exporter.yml:/etc/sql_exporter/sql_exporter.yml:ro
+      - ./sql_exporter/collectors:/etc/sql_exporter/collectors:ro
+    networks:
+      - monitoring_net
+      - app_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9399/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  monitoring_net:
+    driver: bridge
+  app_net:
+    external: true
+    name: ${APP_DOCKER_NETWORK:-e-commerce-system-production_jinispotro_net}

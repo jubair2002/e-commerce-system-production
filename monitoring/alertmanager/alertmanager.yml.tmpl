@@ -1,0 +1,68 @@
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: '__SMTP_SMARTHOST__'
+  smtp_from: '__SMTP_FROM__'
+  smtp_auth_username: '__SMTP_USERNAME__'
+  smtp_auth_password_file: '/etc/alertmanager/secrets/smtp_password'
+  smtp_require_tls: __SMTP_REQUIRE_TLS__
+
+templates:
+  - '/etc/alertmanager/templates/*.tmpl'
+
+route:
+  receiver: 'email-default'
+  group_by: ['alertname', 'severity', 'role']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - alertname="Watchdog"
+      receiver: 'watchdog-null'
+      repeat_interval: 24h
+    - matchers:
+        - severity="critical"
+      receiver: 'email-critical'
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+    - matchers:
+        - severity="warning"
+      receiver: 'email-warning'
+      group_wait: 2m
+      group_interval: 15m
+      repeat_interval: 6h
+
+inhibit_rules:
+  - source_matchers:
+      - alertname="SiteDown"
+    target_matchers:
+      - alertname=~"High5xxRate|AppDatabaseDown|AppRedisDown|ScrapeTargetDown"
+    equal: ['env']
+
+receivers:
+  - name: 'watchdog-null'
+
+  - name: 'email-default'
+    email_configs:
+      - to: '__ALERT_TO__'
+        send_resolved: true
+        headers:
+          Subject: '[{{ .Status | toUpper }}] jinishpotro: {{ .CommonLabels.alertname }}'
+        html: '{{ template "jinishpotro.email.html" . }}'
+
+  - name: 'email-critical'
+    email_configs:
+      - to: '__ALERT_TO__'
+        send_resolved: true
+        headers:
+          Subject: '[CRITICAL] jinishpotro: {{ .CommonLabels.alertname }}'
+        html: '{{ template "jinishpotro.email.html" . }}'
+
+  - name: 'email-warning'
+    email_configs:
+      - to: '__ALERT_TO__'
+        send_resolved: true
+        headers:
+          Subject: '[WARNING] jinishpotro: {{ .CommonLabels.alertname }}'
+        html: '{{ template "jinishpotro.email.html" . }}'

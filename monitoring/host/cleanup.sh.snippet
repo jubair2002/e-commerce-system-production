@@ -1,0 +1,16 @@
+# Append these lines at the end of /opt/jinispotro/cleanup.sh (after cleanup completes)
+# Host textfile directory: /opt/jinispotro/monitoring-data/textfile_collector
+
+TEXTFILE_DIR="${HOST_TEXTFILE_DIR:-/opt/jinispotro/monitoring-data/textfile_collector}"
+mkdir -p "$TEXTFILE_DIR"
+TMP_PROM="${TEXTFILE_DIR}/jp_cleanup.prom.$$"
+cat > "$TMP_PROM" <<EOF
+# HELP jp_cleanup_last_success_timestamp_seconds Unix timestamp of last successful cleanup run
+# TYPE jp_cleanup_last_success_timestamp_seconds gauge
+jp_cleanup_last_success_timestamp_seconds $(date +%s)
+# HELP jp_cleanup_freed_bytes Bytes freed in last cleanup run
+# TYPE jp_cleanup_freed_bytes gauge
+jp_cleanup_freed_bytes ${CLEANUP_FREED_BYTES:-0}
+EOF
+chmod 644 "$TMP_PROM"
+mv -f "$TMP_PROM" "${TEXTFILE_DIR}/jp_cleanup.prom"

@@ -59,6 +59,11 @@ assets/uploads/cache/*
 # Root storage symlink
 /uploads
 
+# Monitoring stack secrets, env, and local data
+monitoring/.env
+monitoring/secrets/
+monitoring/data/
+
 # Downloaded template originals
 _template/
 

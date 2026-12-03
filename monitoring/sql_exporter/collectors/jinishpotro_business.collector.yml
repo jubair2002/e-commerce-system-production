@@ -1,0 +1,190 @@
+collector_name: jinishpotro_business
+min_interval: 60s
+
+metrics:
+  # Asia/Dhaka (+06:00) day boundary helper:
+  # config/database.php:111-127 sets session time_zone = '+06:00', so all DATETIME columns store Dhaka local time.
+  # Using CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00') guarantees exact Asia/Dhaka boundaries regardless of MySQL session tz.
+
+  - metric_name: jp_orders_created_today
+    type: gauge
+    help: "Orders created today (Asia/Dhaka). Source: sql/schema.sql:107,124"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM orders
+      WHERE created_at >= TIMESTAMP(DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')));
+
+  - metric_name: jp_orders_created_last_1h
+    type: gauge
+    help: "Orders created in the last 60 minutes. Source: sql/schema.sql:107,124"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM orders
+      WHERE created_at >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00'), INTERVAL 1 HOUR);
+
+  - metric_name: jp_orders_pending_over_24h
+    type: gauge
+    help: "Pending orders older than 24 hours. Source: sql/schema.sql:121,124"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM orders
+      WHERE status = 'pending'
+        AND created_at < DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00'), INTERVAL 24 HOUR);
+
+  - metric_name: jp_revenue_today_bdt
+    type: gauge
+    help: "Order revenue today in BDT excluding cancelled orders (Asia/Dhaka). Source: sql/schema.sql:119,121,124"
+    values: [val]
+    query: |
+      SELECT COALESCE(SUM(total), 0) AS val
+      FROM orders
+      WHERE status <> 'cancelled'
+        AND created_at >= TIMESTAMP(DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')));
+
+  - metric_name: jp_products_out_of_stock
+    type: gauge
+    help: "Active tracked products with stock <= 0 and backorders disabled. Source: sql/schema.sql:85,87,92,259,265"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM products
+      WHERE status = 'active'
+        AND deleted_at IS NULL
+        AND track_inventory = 1
+        AND allow_backorder = 0
+        AND stock <= 0;
+
+  - metric_name: jp_variants_out_of_stock
+    type: gauge
+    help: "Active product variants with stock <= 0 under active tracked products. Source: sql/schema.sql:195,204,207"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM product_variants pv
+      JOIN products p ON p.id = pv.product_id
+      WHERE pv.status = 'active'
+        AND pv.stock <= 0
+        AND p.status = 'active'
+        AND p.deleted_at IS NULL
+        AND p.track_inventory = 1
+        AND p.allow_backorder = 0;
+
+  - metric_name: jp_customers_new_today
+    type: gauge
+    help: "New customers registered today (Asia/Dhaka). Source: sql/schema.sql:997,1012,1013"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM customers
+      WHERE deleted_at IS NULL
+        AND created_at >= TIMESTAMP(DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')));
+
+  - metric_name: jp_customers_locked
+    type: gauge
+    help: "Currently locked customer accounts. Source: sql/schema.sql:1008,1012"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM customers
+      WHERE deleted_at IS NULL
+        AND locked_until IS NOT NULL
+        AND locked_until > CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00');
+
+  - metric_name: jp_reviews_pending
+    type: gauge
+    help: "Product reviews awaiting moderation. Source: sql/schema.sql:1202,1211"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM product_reviews
+      WHERE status = 'pending';
+
+  - metric_name: jp_contact_messages_unread
+    type: gauge
+    help: "Unread contact messages (status='new'). Source: sql/schema.sql:1174,1182"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM contact_messages
+      WHERE status = 'new';
+
+  - metric_name: jp_email_oldest_pending_age_seconds
+    type: gauge
+    help: "Age in seconds of oldest pending email in queue (0 if none). Source: sql/schema.sql:592,602,605"
+    values: [val]
+    query: |
+      SELECT COALESCE(MAX(TIMESTAMPDIFF(SECOND, scheduled_at, CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00'))), 0) AS val
+      FROM email_queue
+      WHERE status = 'pending'
+        AND scheduled_at <= CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00');
+
+  - metric_name: jp_email_failed_last_1h
+    type: gauge
+    help: "Failed emails in the last 60 minutes. Source: sql/schema.sql:602,607"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM email_queue
+      WHERE status = 'failed'
+        AND created_at >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00'), INTERVAL 1 HOUR);
+
+  - metric_name: jp_traffic_requests_last_5m
+    type: gauge
+    help: "Total requests in the last 5 minutes from traffic_minute. Source: sql/schema.sql:726-738"
+    values: [val]
+    query: |
+      SELECT COALESCE(SUM(requests), 0) AS val
+      FROM traffic_minute
+      WHERE bucket >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00'), INTERVAL 5 MINUTE);
+
+  - metric_name: jp_traffic_5xx_last_5m
+    type: gauge
+    help: "5xx responses in the last 5 minutes from traffic_minute. Source: sql/schema.sql:726,737"
+    values: [val]
+    query: |
+      SELECT COALESCE(SUM(s5xx), 0) AS val
+      FROM traffic_minute
+      WHERE bucket >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00'), INTERVAL 5 MINUTE);
+
+  - metric_name: jp_traffic_avg_ms_last_5m
+    type: gauge
+    help: "Average response latency in ms over the last 5 minutes. Source: sql/schema.sql:726,729,732"
+    values: [val]
+    query: |
+      SELECT CASE WHEN COALESCE(SUM(requests), 0) > 0
+                  THEN ROUND(SUM(total_ms) / SUM(requests), 2)
+                  ELSE 0 END AS val
+      FROM traffic_minute
+      WHERE bucket >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00'), INTERVAL 5 MINUTE);
+
+  - metric_name: jp_slow_requests_last_1h
+    type: gauge
+    help: "Slow requests logged in the last 60 minutes. Source: sql/schema.sql:742,749"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM slow_requests
+      WHERE created_at >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00'), INTERVAL 1 HOUR);
+
+  - metric_name: jp_system_metrics_last_row_age_seconds
+    type: gauge
+    help: "Seconds since last system_metrics row (-1 if table empty). Source: sql/schema.sql:684,686"
+    values: [val]
+    query: |
+      SELECT COALESCE(TIMESTAMPDIFF(SECOND, MAX(collected_at), CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')), -1) AS val
+      FROM system_metrics;
+
+  - metric_name: jp_coupon_redemptions_today
+    type: gauge
+    help: "Orders with a coupon_code placed today excluding cancelled (Asia/Dhaka). Source: sql/schema.sql:490"
+    values: [val]
+    query: |
+      SELECT COUNT(*) AS val
+      FROM orders
+      WHERE coupon_code IS NOT NULL
+        AND coupon_code <> ''
+        AND status <> 'cancelled'
+        AND created_at >= TIMESTAMP(DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+06:00')));

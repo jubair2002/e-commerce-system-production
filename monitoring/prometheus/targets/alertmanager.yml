@@ -1,0 +1,3 @@
+- targets: ['alertmanager:9093']
+  labels:
+    service: alertmanager

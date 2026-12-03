@@ -1,0 +1,19 @@
+# Append these lines at the end of /opt/jinispotro/backup_db.sh (after successful dump & size/duration calculation)
+# Host textfile directory: /opt/jinispotro/monitoring-data/textfile_collector (owned by root or backup user, readable by 65534/node-exporter)
+
+TEXTFILE_DIR="${HOST_TEXTFILE_DIR:-/opt/jinispotro/monitoring-data/textfile_collector}"
+mkdir -p "$TEXTFILE_DIR"
+TMP_PROM="${TEXTFILE_DIR}/jp_backup.prom.$$"
+cat > "$TMP_PROM" <<EOF
+# HELP jp_backup_last_success_timestamp_seconds Unix timestamp of last successful DB backup
+# TYPE jp_backup_last_success_timestamp_seconds gauge
+jp_backup_last_success_timestamp_seconds $(date +%s)
+# HELP jp_backup_last_size_bytes Size in bytes of last successful DB backup
+# TYPE jp_backup_last_size_bytes gauge
+jp_backup_last_size_bytes ${BACKUP_SIZE_BYTES:-0}
+# HELP jp_backup_last_duration_seconds Duration in seconds of last DB backup
+# TYPE jp_backup_last_duration_seconds gauge
+jp_backup_last_duration_seconds ${BACKUP_DURATION_SECONDS:-0}
+EOF
+chmod 644 "$TMP_PROM"
+mv -f "$TMP_PROM" "${TEXTFILE_DIR}/jp_backup.prom"

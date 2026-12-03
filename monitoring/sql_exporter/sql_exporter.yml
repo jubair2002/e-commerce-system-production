@@ -1,0 +1,15 @@
+global:
+  scrape_timeout: 10s
+  scrape_timeout_offset: 500ms
+  min_interval: 60s
+  max_connections: 3
+  max_idle_connections: 1
+
+target:
+  name: jinispotro_mysql
+  data_source_name: ${SQL_EXPORTER_DSN}
+  collectors:
+    - jinishpotro_business
+
+collector_files:
+  - "/etc/sql_exporter/collectors/*.collector.yml"

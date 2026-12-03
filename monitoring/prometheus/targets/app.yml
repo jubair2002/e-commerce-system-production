@@ -1,0 +1,3 @@
+- targets: ['app:443']
+  labels:
+    service: jinispotro_app

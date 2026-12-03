@@ -1,0 +1,3 @@
+- targets: ['redis-exporter-state:9121']
+  labels:
+    role: state
