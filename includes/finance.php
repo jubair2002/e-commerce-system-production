@@ -100,7 +100,7 @@ function finance_profitability_report(string $fromDate, string $toDate): array
     $stProd = $pdo->prepare(
         "SELECT p.id, p.name, p.sku, p.price, p.sale_price, p.stock,
                 COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN oi.quantity ELSE 0 END), 0) AS units_sold,
-                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN oi.total ELSE 0 END), 0) AS gross_revenue
+                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN oi.line_total ELSE 0 END), 0) AS gross_revenue
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id
          JOIN products p ON p.id = oi.product_id
