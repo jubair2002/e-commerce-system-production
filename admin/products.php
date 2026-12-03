@@ -135,7 +135,7 @@ $pages = max(1, (int) ceil($total / $perPage));
 
 $selectSql = "
     SELECT p.id, p.name, p.slug, p.sku, p.price, p.sale_price, p.stock, p.image,
-           p.status, p.featured, p.product_type, p.low_stock_threshold,
+           p.status, p.featured, p.product_type, p.low_stock_threshold, p.is_preorder,
            c.name AS category_name,
            COALESCE(vps.total_stock, p.stock) AS calculated_stock,
            COALESCE(vps.variant_count, 1) AS variant_count
@@ -321,7 +321,7 @@ include __DIR__ . '/includes/header.php';
                     <span class="fw-semibold"><?= e(price((float)$p['price'])) ?></span>
                   <?php endif; ?>
                 </td>
-                <td id="stock_badge_col_<?= (int)$p['id'] ?>">
+                <td id="stock_badge_col_<?= (int)$p['id'] ?>" data-preorder="<?= !empty($p['is_preorder']) ? '1' : '0' ?>">
                   <?php if (!empty($p['is_preorder'])): ?>
                     <span class="badge text-bg-info text-dark">Pre-Order</span>
                   <?php elseif ($calcStock <= 0): ?>
@@ -587,7 +587,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!data || !data.products) return;
         Object.entries(data.products).forEach(([pid, p]) => {
           const col = document.getElementById(`stock_badge_col_${pid}`);
-          if (!col) return;
+          if (!col || col.dataset.preorder === '1') return;
           const stock = parseInt(p.total_stock, 10);
           const thresh = p.threshold || 5;
           let badgeHtml = '';
