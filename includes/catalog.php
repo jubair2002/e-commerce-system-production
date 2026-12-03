@@ -268,7 +268,7 @@ function variant_available_qty(array $variant, array $product): int
     if (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0) {
         return 999999;
     }
-    if (!empty($product['allow_backorder'])) {
+    if (!empty($product['allow_backorder']) || !empty($product['is_preorder'])) {
         return 999999;
     }
     return max(0, (int)($variant['stock'] ?? 0));
@@ -283,7 +283,7 @@ function product_available_qty(int $productId): int
     if (!$p) {
         return 0;
     }
-    if (!empty($p['allow_backorder'])) {
+    if (!empty($p['allow_backorder']) || !empty($p['is_preorder'])) {
         return 999999;
     }
 

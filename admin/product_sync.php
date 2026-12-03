@@ -66,6 +66,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash($errCnt > 0 ? 'warning' : 'success', "Bulk approval: {$okCnt} synced, {$errCnt} failed.");
         admin_redirect('product_sync.php');
     }
+
+    if ($action === 'bulk_reject') {
+        require_permission('sync.approve');
+        $ids = $_POST['selected_ids'] ?? [];
+        $rejCnt = 0;
+        if (is_array($ids)) {
+            foreach ($ids as $sid) {
+                $r = sync_reject_staging((int)$sid, $adminId, 'Bulk rejected by admin');
+                if ($r['ok']) $rejCnt++;
+            }
+        }
+        flash('info', "Rejected {$rejCnt} selected proposal(s).");
+        admin_redirect('product_sync.php');
+    }
+
+    if ($action === 'reject_all_updates') {
+        require_permission('sync.approve');
+        $updIds = $pdo->query("SELECT id FROM product_sync_staging WHERE status = 'pending' AND change_type = 'update'")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $rejCnt = 0;
+        foreach ($updIds as $sid) {
+            $r = sync_reject_staging((int)$sid, $adminId, 'Rejected existing product updates');
+            if ($r['ok']) $rejCnt++;
+        }
+        flash('info', "Rejected {$rejCnt} existing product update(s).");
+        admin_redirect('product_sync.php');
+    }
 }
 
 $tab      = trim((string)($_GET['tab'] ?? 'staging'));
@@ -116,14 +142,21 @@ include __DIR__ . '/includes/header.php';
 <?php if ($tab === 'staging'): ?>
   <form method="post">
     <?= csrf_field() ?>
-    <input type="hidden" name="action" value="bulk_approve">
     <div class="card border-0 shadow-sm">
-      <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+      <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span class="fw-bold small">Staged Proposals Awaiting Admin Approval</span>
         <?php if ($canApprove && !empty($pending)): ?>
-          <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Approve & apply selected proposals to the live catalog?');">
-            <i class="bi bi-check2-all me-1"></i> Approve Selected
-          </button>
+          <div class="d-flex gap-2 flex-wrap">
+            <button type="submit" name="action" value="reject_all_updates" class="btn btn-sm btn-outline-danger" onclick="return confirm('Reject ALL pending updates to existing products?');">
+              <i class="bi bi-x-circle me-1"></i> Reject All Existing
+            </button>
+            <button type="submit" name="action" value="bulk_reject" class="btn btn-sm btn-outline-secondary" onclick="return confirm('Reject selected proposals?');">
+              <i class="bi bi-x-lg me-1"></i> Reject Selected
+            </button>
+            <button type="submit" name="action" value="bulk_approve" class="btn btn-sm btn-success" onclick="return confirm('Approve & apply selected proposals to the live catalog?');">
+              <i class="bi bi-check2-all me-1"></i> Approve Selected
+            </button>
+          </div>
         <?php endif; ?>
       </div>
       <div class="table-responsive">

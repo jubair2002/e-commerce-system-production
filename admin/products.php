@@ -322,7 +322,9 @@ include __DIR__ . '/includes/header.php';
                   <?php endif; ?>
                 </td>
                 <td id="stock_badge_col_<?= (int)$p['id'] ?>">
-                  <?php if ($calcStock <= 0): ?>
+                  <?php if (!empty($p['is_preorder'])): ?>
+                    <span class="badge text-bg-info text-dark">Pre-Order</span>
+                  <?php elseif ($calcStock <= 0): ?>
                     <span class="badge text-bg-danger">Out of stock</span>
                   <?php elseif ($calcStock <= $lowThresh): ?>
                     <span class="badge text-bg-warning"><?= $calcStock ?> in stock</span>

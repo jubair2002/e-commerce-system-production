@@ -49,7 +49,7 @@ function stock_adjust(
     try {
         // Fetch product to inspect inventory rules
         $stmtP = $pdo->prepare(
-            "SELECT id, product_type, stock, track_inventory, allow_backorder, low_stock_threshold
+            "SELECT id, product_type, stock, track_inventory, allow_backorder, is_preorder, low_stock_threshold
              FROM products WHERE id = :id"
         );
         $stmtP->execute([':id' => $productId]);
@@ -62,6 +62,7 @@ function stock_adjust(
 
         $trackInventory = isset($product['track_inventory']) ? (int)$product['track_inventory'] : 1;
         $allowBackorder = !empty($product['allow_backorder']);
+        $isPreorder     = !empty($product['is_preorder']);
 
         $stockAfter = 0;
 
@@ -79,7 +80,13 @@ function stock_adjust(
             }
 
             // Negative delta requires atomic conditional check when tracking is enabled and backorders are disallowed
-            if ($delta < 0 && $trackInventory && !$allowBackorder) {
+            if ($delta < 0 && $isPreorder) {
+                // Keep variant stock non-negative for pre-order items
+                $stmtUpdateV = $pdo->prepare(
+                    "UPDATE product_variants SET stock = GREATEST(0, stock + :delta) WHERE id = :id"
+                );
+                $stmtUpdateV->execute([':delta' => $delta, ':id' => $variantId]);
+            } elseif ($delta < 0 && $trackInventory && !$allowBackorder) {
                 $stmtUpdate = $pdo->prepare(
                     "UPDATE product_variants
                      SET stock = stock + :delta
@@ -105,7 +112,12 @@ function stock_adjust(
             $stockAfter = (int)$stmtAfter->fetchColumn();
         } else {
             // Simple product
-            if ($delta < 0 && $trackInventory && !$allowBackorder) {
+            if ($delta < 0 && $isPreorder) {
+                $stmtUpdate = $pdo->prepare(
+                    "UPDATE products SET stock = GREATEST(0, stock + :delta) WHERE id = :id"
+                );
+                $stmtUpdate->execute([':delta' => $delta, ':id' => $productId]);
+            } elseif ($delta < 0 && $trackInventory && !$allowBackorder) {
                 $stmtUpdate = $pdo->prepare(
                     "UPDATE products
                      SET stock = stock + :delta
