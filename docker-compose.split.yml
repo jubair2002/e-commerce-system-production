@@ -1,0 +1,354 @@
+# ==============================================================================
+# Jinishpotro Level 2 Split-Container Deployment Stack
+#
+# Services:
+#   - proxy            : Pinned Nginx reverse proxy owning ports 80/443 + TLS
+#   - shared-state-gate: Prerequisite check (bin/check-shared-state.php) + TLS fallback prep
+#   - app-shop         : Public storefront container (APP_PANEL=shop, APP_ROLE=web)
+#   - app-admin        : Admin panel container (APP_PANEL=admin, APP_ROLE=web)
+#   - app-seller       : Optional vendor skeleton (profile: vendor, disabled by default)
+#   - scheduler        : Single-instance cron worker (APP_ROLE=scheduler, no Apache)
+#   - db, redis-cache, redis-state : Unchanged data & Redis services
+#
+# Note: docker-compose.yml remains untouched for Level 1 / single-container rollback.
+# ==============================================================================
+
+x-split-app-env: &split-app-env
+  DB_HOST: ${DB_HOST:-db}
+  DB_PORT: ${DB_PORT:-3306}
+  DB_NAME: ${DB_NAME:-php_admin_panel}
+  DB_USER: ${DB_USER:-jinispotro}
+  DB_PASS: ${DB_PASS:?DB_PASS is required}
+  DB_CHARSET: utf8mb4
+
+  # Storage (S3 or shared volume across split containers)
+  STORAGE_PRIMARY: ${STORAGE_PRIMARY:-s3}
+  STORAGE_FALLBACK: ${STORAGE_FALLBACK:-local}
+  SHARED_STORAGE_VOLUME: ${SHARED_STORAGE_VOLUME:-1}
+  AWS_REGION: ${AWS_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:-}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+  S3_KEY_PREFIX: ${S3_KEY_PREFIX:-uploads/}
+  STORAGE_S3_DELIVERY: ${STORAGE_S3_DELIVERY:-public}
+  UPLOADS_PATH: ${UPLOADS_PATH:-}
+  UPLOADS_URL: ${UPLOADS_URL:-}
+  LOCAL_STORAGE_URL: ${LOCAL_STORAGE_URL:-}
+
+  # App & Panel Settings
+  APP_NAME: "${APP_NAME:-Jinishpotro E-Commerce}"
+  APP_ENV: ${APP_ENV:-production}
+  APP_KEY: ${APP_KEY:?APP_KEY is required}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Dhaka}
+  APP_TLS: off
+  BASE_URL: ${BASE_URL:-/}
+  SITE_URL: ${SITE_URL:-https://jinishpotro.store}
+  ADMIN_HOST: ${ADMIN_HOST:-admin.jinishpotro.store}
+  ADMIN_URL: ${ADMIN_URL:-https://admin.jinishpotro.store/admin/}
+  ADMIN_REDIRECT_ENABLED: ${ADMIN_REDIRECT_ENABLED:-true}
+  ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-}
+  VENDOR_HOST: ${VENDOR_HOST:-}
+  VENDOR_URL: ${VENDOR_URL:-}
+  VENDOR_PORTAL_ENABLED: ${VENDOR_PORTAL_ENABLED:-false}
+  SESSION_NAME_ADMIN: ${SESSION_NAME_ADMIN:-}
+  SESSION_NAME_VENDOR: ${SESSION_NAME_VENDOR:-}
+  SESSION_NAME_SHOP: ${SESSION_NAME_SHOP:-}
+  FORCE_HTTPS: ${FORCE_HTTPS:-true}
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+
+  # Shared-State Drivers (required in split mode)
+  SHARED_STATE: ${SHARED_STATE:-1}
+  SKIP_SHARED_STATE_CHECK: ${SKIP_SHARED_STATE_CHECK:-false}
+  SCHEDULER_REPLICAS: ${SCHEDULER_REPLICAS:-1}
+  CACHE_DRIVER: ${CACHE_DRIVER:-redis}
+  SESSION_DRIVER: ${SESSION_DRIVER:-redis}
+  RATE_LIMIT_DRIVER: ${RATE_LIMIT_DRIVER:-redis}
+  TRAFFIC_BUFFER_DRIVER: ${TRAFFIC_BUFFER_DRIVER:-redis}
+
+  # Cache & Session Tuning
+  REDIS_PREFIX: ${REDIS_PREFIX:-jp:${APP_ENV:-production}:}
+  CACHE_SCHEMA_VERSION: ${CACHE_SCHEMA_VERSION:-1}
+  SESSION_TTL: ${SESSION_TTL:-604800}
+  SESSION_TTL_ANON: ${SESSION_TTL_ANON:-1800}
+  SESSION_TTL_ADMIN: ${SESSION_TTL_ADMIN:-43200}
+
+  # Redis Cache Role
+  REDIS_CACHE_MODE: ${REDIS_CACHE_MODE:-standalone}
+  REDIS_CACHE_URL: ${REDIS_CACHE_URL:-}
+  REDIS_CACHE_HOST: ${REDIS_CACHE_HOST:-redis-cache}
+  REDIS_CACHE_PORT: ${REDIS_CACHE_PORT:-6379}
+  REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:-}
+  REDIS_CACHE_TLS: ${REDIS_CACHE_TLS:-false}
+  REDIS_CACHE_DB: ${REDIS_CACHE_DB:-0}
+
+  # Redis State Role
+  REDIS_STATE_MODE: ${REDIS_STATE_MODE:-standalone}
+  REDIS_STATE_URL: ${REDIS_STATE_URL:-}
+  REDIS_STATE_HOST: ${REDIS_STATE_HOST:-redis-state}
+  REDIS_STATE_PORT: ${REDIS_STATE_PORT:-6379}
+  REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:-}
+  REDIS_STATE_TLS: ${REDIS_STATE_TLS:-false}
+  REDIS_STATE_DB: ${REDIS_STATE_DB:-0}
+
+services:
+  shared-state-gate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${APP_IMAGE:-jinispotro-app:latest}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        if [ "$${SKIP_SHARED_STATE_CHECK:-false}" = "true" ] || [ "$${SKIP_SHARED_STATE_CHECK:-false}" = "1" ]; then
+          echo "[GATE] WARNING: SKIP_SHARED_STATE_CHECK=true; bypassing bin/check-shared-state.php"
+        else
+          php /var/www/html/bin/check-shared-state.php
+        fi
+        # Ensure fallback self-signed cert exists for proxy if /etc/letsencrypt has no match yet
+        mkdir -p /etc/ssl/proxy/default
+        if [ ! -f /etc/ssl/proxy/default/cert.pem ] || [ ! -f /etc/ssl/proxy/default/privkey.pem ]; then
+          openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+            -keyout /etc/ssl/proxy/default/privkey.pem \
+            -out /etc/ssl/proxy/default/cert.pem \
+            -subj "/CN=jinishpotro.store" \
+            -addext "subjectAltName=DNS:jinishpotro.store,DNS:www.jinishpotro.store,DNS:${ADMIN_HOST:-admin.jinishpotro.store}" 2>/dev/null || true
+        fi
+    environment:
+      <<: *split-app-env
+      APP_ROLE: web
+    volumes:
+      - proxy_tls:/etc/ssl/proxy
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-state:
+        condition: service_healthy
+    networks:
+      - jinispotro_net
+
+  app-shop:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${APP_IMAGE:-jinispotro-app:latest}
+    restart: unless-stopped
+    mem_limit: ${SHOP_MEM_LIMIT:-512m}
+    cpus: ${SHOP_CPUS:-1.0}
+    environment:
+      <<: *split-app-env
+      APP_ROLE: web
+      APP_PANEL: shop
+    volumes:
+      - app_uploads:/var/www/html/assets/uploads
+      - ${SECRETS_HOST_DIR:-/opt/jinispotro/secrets}:/opt/jinispotro/secrets:ro
+    depends_on:
+      shared-state-gate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - jinispotro_net
+
+  app-admin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${APP_IMAGE:-jinispotro-app:latest}
+    restart: unless-stopped
+    mem_limit: ${ADMIN_MEM_LIMIT:-256m}
+    cpus: ${ADMIN_CPUS:-0.5}
+    environment:
+      <<: *split-app-env
+      APP_ROLE: web
+      APP_PANEL: admin
+    volumes:
+      - app_uploads:/var/www/html/assets/uploads
+      - ${SECRETS_HOST_DIR:-/opt/jinispotro/secrets}:/opt/jinispotro/secrets:ro
+    depends_on:
+      shared-state-gate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - jinispotro_net
+
+  app-seller:
+    profiles: ["vendor"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${APP_IMAGE:-jinispotro-app:latest}
+    restart: unless-stopped
+    mem_limit: ${SELLER_MEM_LIMIT:-256m}
+    cpus: ${SELLER_CPUS:-0.5}
+    environment:
+      <<: *split-app-env
+      APP_ROLE: web
+      APP_PANEL: vendor
+    volumes:
+      - app_uploads:/var/www/html/assets/uploads
+      - ${SECRETS_HOST_DIR:-/opt/jinispotro/secrets}:/opt/jinispotro/secrets:ro
+    depends_on:
+      shared-state-gate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - jinispotro_net
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${APP_IMAGE:-jinispotro-app:latest}
+    restart: unless-stopped
+    deploy:
+      replicas: 1
+    mem_limit: ${SCHEDULER_MEM_LIMIT:-256m}
+    cpus: ${SCHEDULER_CPUS:-0.5}
+    environment:
+      <<: *split-app-env
+      APP_ROLE: scheduler
+      APP_PANEL: shop
+    volumes:
+      - app_uploads:/var/www/html/assets/uploads
+      - ${SECRETS_HOST_DIR:-/opt/jinispotro/secrets}:/opt/jinispotro/secrets:ro
+    depends_on:
+      shared-state-gate:
+        condition: service_completed_successfully
+    networks:
+      - jinispotro_net
+
+  proxy:
+    image: nginx:1.27.3-alpine
+    restart: unless-stopped
+    ports:
+      - "${PORT_HTTP:-80}:80"
+      - "${PORT_HTTPS:-443}:443"
+    environment:
+      SHOP_PRIMARY_HOST: ${SHOP_PRIMARY_HOST:-jinishpotro.store}
+      ADMIN_HOST: ${ADMIN_HOST:-admin.jinishpotro.store}
+      VENDOR_HOST: ${VENDOR_HOST:-}
+    entrypoint: ["/usr/local/bin/nginx-split-entrypoint.sh"]
+    volumes:
+      - ./docker/nginx/entrypoint.sh:/usr/local/bin/nginx-split-entrypoint.sh:ro
+      - ${LETSENCRYPT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
+      - proxy_tls:/etc/ssl/proxy:ro
+      - certbot_webroot:/var/www/certbot
+    depends_on:
+      app-shop:
+        condition: service_healthy
+      app-admin:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - jinispotro_net
+
+  db:
+    image: mysql:8.0
+    container_name: jinispotro_db
+    restart: unless-stopped
+    command:
+      - --default-authentication-plugin=mysql_native_password
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max-connections=250
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-2G}
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-php_admin_panel}
+      MYSQL_USER: ${DB_USER:-jinispotro}
+      MYSQL_PASSWORD: ${DB_PASS:?DB_PASS is required}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD is required}
+    ports:
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD} || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - jinispotro_net
+
+  redis-cache:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: >
+      sh -c 'if [ -n "$$REDIS_CACHE_PASSWORD" ]; then exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDIS_CACHE_PASSWORD"; else exec redis-server /usr/local/etc/redis/redis.conf; fi'
+    environment:
+      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD:-}
+    volumes:
+      - ./docker/redis/redis-cache.conf:/usr/local/etc/redis/redis.conf:ro
+    deploy:
+      resources:
+        limits:
+          memory: 600M
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_CACHE_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - jinispotro_net
+
+  redis-state:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: >
+      sh -c 'if [ -n "$$REDIS_STATE_PASSWORD" ]; then exec redis-server /usr/local/etc/redis/redis.conf --requirepass "$$REDIS_STATE_PASSWORD"; else exec redis-server /usr/local/etc/redis/redis.conf; fi'
+    environment:
+      REDIS_STATE_PASSWORD: ${REDIS_STATE_PASSWORD:-}
+    volumes:
+      - ./docker/redis/redis-state.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_state_data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 340M
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_STATE_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - jinispotro_net
+
+volumes:
+  db_data:
+    driver: local
+  app_uploads:
+    driver: local
+  redis_state_data:
+    driver: local
+  proxy_tls:
+    driver: local
+  certbot_webroot:
+    driver: local
+
+networks:
+  jinispotro_net:
+    driver: bridge

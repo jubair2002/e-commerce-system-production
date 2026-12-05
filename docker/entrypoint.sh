@@ -73,6 +73,22 @@ echo "Applying database schema migrations..."
 php bin/migrate.php up
 fi
 
+# 3b. Multi-container shared-state prerequisite gate (when SHARED_STATE=1)
+SHARED_STATE_CLEAN="$(echo "${SHARED_STATE:-0}" | tr '[:upper:]' '[:lower:]' | xargs)"
+SKIP_SS_CLEAN="$(echo "${SKIP_SHARED_STATE_CHECK:-false}" | tr '[:upper:]' '[:lower:]' | xargs)"
+if [ "$SHARED_STATE_CLEAN" = "1" ] || [ "$SHARED_STATE_CLEAN" = "true" ]; then
+    if [ "$SKIP_SS_CLEAN" = "true" ] || [ "$SKIP_SS_CLEAN" = "1" ]; then
+        echo "[GATE] WARNING: SKIP_SHARED_STATE_CHECK=${SKIP_SHARED_STATE_CHECK}; bypassing bin/check-shared-state.php!" >&2
+    else
+        echo "[GATE] Verifying multi-container shared-state readiness..."
+        if ! php /var/www/html/bin/check-shared-state.php; then
+            echo "[GATE] ERROR: Refusing to start split service because shared-state prerequisites failed." >&2
+            echo "[GATE] Fix the configuration above or set SKIP_SHARED_STATE_CHECK=true to override explicitly." >&2
+            exit 1
+        fi
+    fi
+fi
+
 # 4. Ensure upload, cache, and log files exist with correct permissions
 if [ -L /var/www/html/uploads ] && [ ! -e /var/www/html/uploads ]; then
     rm -f /var/www/html/uploads
@@ -107,7 +123,8 @@ else
 fi
 
 # 7. Deterministic per-host TLS selection & Apache vhost generation
-echo "Configuring SSL and Apache VirtualHosts..."
+APP_TLS_CLEAN="$(echo "${APP_TLS:-on}" | tr '[:upper:]' '[:lower:]' | xargs)"
+echo "Configuring Apache VirtualHosts (APP_TLS=${APP_TLS_CLEAN})..."
 
 select_ssl_for_host() {
     local target_host="$1"
@@ -195,17 +212,22 @@ select_ssl_for_host() {
     echo "${safe_dir}/cert.pem|${safe_dir}/privkey.pem"
 }
 
-SHOP_HOST="${SHOP_PRIMARY_HOST:-jinishpotro.store}"
-SHOP_SSL_PAIR="$(select_ssl_for_host "$SHOP_HOST")"
-SSL_CERT_PATH="${SHOP_SSL_PAIR%%|*}"
-SSL_KEY_PATH="${SHOP_SSL_PAIR#*|}"
-echo "[SSL] Shop ($SHOP_HOST) using cert: $SSL_CERT_PATH"
-
-export APACHE_SSL_CERT="$SSL_CERT_PATH"
-export APACHE_SSL_KEY="$SSL_KEY_PATH"
 sed -i '/^export APACHE_SSL_CERT=/d;/^export APACHE_SSL_KEY=/d;/^export APACHE_ADMIN_SSL_/d;/^export APACHE_VENDOR_SSL_/d' /etc/apache2/envvars 2>/dev/null || true
-echo "export APACHE_SSL_CERT=\"$SSL_CERT_PATH\"" >> /etc/apache2/envvars
-echo "export APACHE_SSL_KEY=\"$SSL_KEY_PATH\"" >> /etc/apache2/envvars
+
+if [ "$APP_TLS_CLEAN" = "off" ] || [ "$APP_TLS_CLEAN" = "false" ] || [ "$APP_TLS_CLEAN" = "0" ]; then
+    echo "[SSL] APP_TLS=${APP_TLS_CLEAN}: skipping Apache TLS setup (TLS terminated at reverse proxy)."
+else
+    SHOP_HOST="${SHOP_PRIMARY_HOST:-jinishpotro.store}"
+    SHOP_SSL_PAIR="$(select_ssl_for_host "$SHOP_HOST")"
+    SSL_CERT_PATH="${SHOP_SSL_PAIR%%|*}"
+    SSL_KEY_PATH="${SHOP_SSL_PAIR#*|}"
+    echo "[SSL] Shop ($SHOP_HOST) using cert: $SSL_CERT_PATH"
+
+    export APACHE_SSL_CERT="$SSL_CERT_PATH"
+    export APACHE_SSL_KEY="$SSL_KEY_PATH"
+    echo "export APACHE_SSL_CERT=\"$SSL_CERT_PATH\"" >> /etc/apache2/envvars
+    echo "export APACHE_SSL_KEY=\"$SSL_KEY_PATH\"" >> /etc/apache2/envvars
+fi
 
 # Clean previous generated panel vhosts
 rm -f /etc/apache2/sites-enabled/010-admin.conf /etc/apache2/sites-available/010-admin.conf \
@@ -215,9 +237,22 @@ ADMIN_HOST_CLEAN="$(echo "${ADMIN_HOST:-}" | xargs)"
 VENDOR_HOST_CLEAN="$(echo "${VENDOR_HOST:-}" | xargs)"
 ADMIN_REDIR_CLEAN="$(echo "${ADMIN_REDIRECT_ENABLED:-true}" | tr '[:upper:]' '[:lower:]' | xargs)"
 FORCE_HTTPS_CLEAN="$(echo "${FORCE_HTTPS:-false}" | tr '[:upper:]' '[:lower:]' | xargs)"
+if [ "$APP_TLS_CLEAN" = "off" ] || [ "$APP_TLS_CLEAN" = "false" ] || [ "$APP_TLS_CLEAN" = "0" ]; then
+    FORCE_HTTPS_CLEAN="false"
+fi
 
 # Always start from the repository base config for 000-default.conf
 cp /var/www/html/docker/apache.conf /etc/apache2/sites-available/000-default.conf
+
+# When APP_TLS=off, strip port-443 vhost and mod_remoteip from 000-default.conf so PHP sees real proxy IP
+if [ "$APP_TLS_CLEAN" = "off" ] || [ "$APP_TLS_CLEAN" = "false" ] || [ "$APP_TLS_CLEAN" = "0" ]; then
+    php -r '
+        $conf = (string)file_get_contents("/etc/apache2/sites-available/000-default.conf");
+        $conf = preg_replace("/<IfModule mod_ssl\.c>.*<\/IfModule>/s", "", $conf);
+        $conf = preg_replace("/\s*<IfModule mod_remoteip\.c>.*?<\/IfModule>/s", "", $conf);
+        file_put_contents("/etc/apache2/sites-available/000-default.conf", $conf);
+    '
+fi
 
 # When ADMIN_HOST or VENDOR_HOST or FORCE_HTTPS are set, configure shop redirects & panel vhosts
 if [ -n "$ADMIN_HOST_CLEAN" ] || [ -n "$VENDOR_HOST_CLEAN" ] || [ "$FORCE_HTTPS_CLEAN" = "true" ] || [ "$FORCE_HTTPS_CLEAN" = "1" ]; then
@@ -328,6 +363,20 @@ EOF
 )
     fi
 
+    local remoteip_block=""
+    if [ "$APP_TLS_CLEAN" != "off" ] && [ "$APP_TLS_CLEAN" != "false" ] && [ "$APP_TLS_CLEAN" != "0" ]; then
+        remoteip_block=$(cat <<'EOF'
+
+    <IfModule mod_remoteip.c>
+        RemoteIPHeader X-Forwarded-For
+        RemoteIPTrustedProxy 10.0.0.0/8
+        RemoteIPTrustedProxy 172.16.0.0/12
+        RemoteIPTrustedProxy 192.168.0.0/16
+    </IfModule>
+EOF
+)
+    fi
+
     cat > "$out_file" <<EOF
 # Auto-generated ${panel} panel VirtualHost (${host})
 <VirtualHost *:80>
@@ -361,19 +410,17 @@ ${force_block}
         Header always set X-XSS-Protection "1; mode=block"
         Header always set Referrer-Policy "strict-origin-when-cross-origin"
     </IfModule>
-
-    <IfModule mod_remoteip.c>
-        RemoteIPHeader X-Forwarded-For
-        RemoteIPTrustedProxy 10.0.0.0/8
-        RemoteIPTrustedProxy 172.16.0.0/12
-        RemoteIPTrustedProxy 192.168.0.0/16
-    </IfModule>
+${remoteip_block}
 
     SetEnvIf User-Agent "^curl" dontlog
 
     ErrorLog \${APACHE_LOG_DIR}/${panel}_error.log
     CustomLog \${APACHE_LOG_DIR}/${panel}_access.log combined env=!dontlog
 </VirtualHost>
+EOF
+
+    if [ "$APP_TLS_CLEAN" != "off" ] && [ "$APP_TLS_CLEAN" != "false" ] && [ "$APP_TLS_CLEAN" != "0" ]; then
+        cat >> "$out_file" <<EOF
 
 <IfModule mod_ssl.c>
 <VirtualHost *:443>
@@ -416,13 +463,7 @@ ${allow_conds}
         Header always set Referrer-Policy "strict-origin-when-cross-origin"
         Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
     </IfModule>
-
-    <IfModule mod_remoteip.c>
-        RemoteIPHeader X-Forwarded-For
-        RemoteIPTrustedProxy 10.0.0.0/8
-        RemoteIPTrustedProxy 172.16.0.0/12
-        RemoteIPTrustedProxy 192.168.0.0/16
-    </IfModule>
+${remoteip_block}
 
     SetEnvIf User-Agent "^curl" dontlog
 
@@ -431,25 +472,34 @@ ${allow_conds}
 </VirtualHost>
 </IfModule>
 EOF
+    fi
 }
 
 if [ -n "$ADMIN_HOST_CLEAN" ]; then
-    ADMIN_SSL_PAIR="$(select_ssl_for_host "$ADMIN_HOST_CLEAN")"
-    ADMIN_CERT="${ADMIN_SSL_PAIR%%|*}"
-    ADMIN_KEY="${ADMIN_SSL_PAIR#*|}"
-    echo "[SSL] Admin ($ADMIN_HOST_CLEAN) using cert: $ADMIN_CERT"
+    ADMIN_CERT=""
+    ADMIN_KEY=""
+    if [ "$APP_TLS_CLEAN" != "off" ] && [ "$APP_TLS_CLEAN" != "false" ] && [ "$APP_TLS_CLEAN" != "0" ]; then
+        ADMIN_SSL_PAIR="$(select_ssl_for_host "$ADMIN_HOST_CLEAN")"
+        ADMIN_CERT="${ADMIN_SSL_PAIR%%|*}"
+        ADMIN_KEY="${ADMIN_SSL_PAIR#*|}"
+        echo "[SSL] Admin ($ADMIN_HOST_CLEAN) using cert: $ADMIN_CERT"
+    fi
     write_panel_vhost "admin" "$ADMIN_HOST_CLEAN" "$ADMIN_CERT" "$ADMIN_KEY" "/etc/apache2/sites-available/010-admin.conf"
     a2ensite 010-admin >/dev/null
 fi
 
 if [ -n "$VENDOR_HOST_CLEAN" ]; then
-    VENDOR_SSL_PAIR="$(select_ssl_for_host "$VENDOR_HOST_CLEAN")"
-    VENDOR_CERT="${VENDOR_SSL_PAIR%%|*}"
-    VENDOR_KEY="${VENDOR_SSL_PAIR#*|}"
-    echo "[SSL] Vendor ($VENDOR_HOST_CLEAN) using cert: $VENDOR_CERT"
+    VENDOR_CERT=""
+    VENDOR_KEY=""
+    if [ "$APP_TLS_CLEAN" != "off" ] && [ "$APP_TLS_CLEAN" != "false" ] && [ "$APP_TLS_CLEAN" != "0" ]; then
+        VENDOR_SSL_PAIR="$(select_ssl_for_host "$VENDOR_HOST_CLEAN")"
+        VENDOR_CERT="${VENDOR_SSL_PAIR%%|*}"
+        VENDOR_KEY="${VENDOR_SSL_PAIR#*|}"
+        echo "[SSL] Vendor ($VENDOR_HOST_CLEAN) using cert: $VENDOR_CERT"
+    fi
     write_panel_vhost "vendor" "$VENDOR_HOST_CLEAN" "$VENDOR_CERT" "$VENDOR_KEY" "/etc/apache2/sites-available/020-vendor.conf"
     a2ensite 020-vendor >/dev/null
 fi
 
-echo "=== Jinishpotro is ready to serve requests on ports 80 and 443 ==="
+echo "=== Jinishpotro is ready ==="
 exec "$@"

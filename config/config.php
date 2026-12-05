@@ -4,6 +4,7 @@
  * All secrets and environment-specific settings are loaded from .env.
  */
 require_once __DIR__ . '/env.php';
+require_once __DIR__ . '/../includes/panel.php';
 
 // Composer Autoloader
 if (file_exists(dirname(__DIR__) . '/vendor/autoload.php')) {
@@ -26,7 +27,9 @@ define('APP_ENV',  (string)env('APP_ENV', 'development')); // 'development' or '
 define('APP_KEY', (string)env('APP_KEY', 'CHANGE_ME_TO_64_RANDOM_CHARS'));
 
 /**
- * Detect whether the current request is HTTPS, including behind AWS ALB, ELB, CloudFront, Cloudflare, or reverse proxies.
+ * Detect whether the current request is HTTPS.
+ * Proxy-forwarded protocol headers (X-Forwarded-Proto, CloudFront-Forwarded-Proto, etc.)
+ * are honored ONLY when the request comes from TRUSTED_PROXIES.
  */
 if (!function_exists('is_https')) {
     function is_https(): bool
@@ -37,6 +40,17 @@ if (!function_exists('is_https')) {
 
         if (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) {
             return true;
+        }
+
+        $trustedRaw = (string)(function_exists('env') ? env('TRUSTED_PROXIES', '') : (getenv('TRUSTED_PROXIES') ?: ''));
+        if (trim($trustedRaw) === '') {
+            return false;
+        }
+
+        $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+        $trusted = array_values(array_filter(array_map('trim', explode(',', $trustedRaw))));
+        if (empty($trusted) || !function_exists('ip_in_cidrs') || !ip_in_cidrs($remote, $trusted)) {
+            return false;
         }
 
         $forwardedProto = $_SERVER['HTTP_X_FORWARDED_PROTO']
@@ -201,8 +215,6 @@ if (APP_ENV === 'development') {
     error_reporting(0);
     ini_set('display_errors', '0');
 }
-
-require_once __DIR__ . '/../includes/panel.php';
 
 // ----- Session -----
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {

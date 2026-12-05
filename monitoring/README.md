@@ -104,7 +104,32 @@ Both write to a temp file and atomically `mv -f` into `/opt/jinispotro/monitorin
 
 ---
 
-## 6. Adding Targets & Custom Metrics
+## 7. Multi-Host & Split-Container Monitoring (Level 1 & Level 2)
+
+When subdomain separation (`ADMIN_HOST` / `VENDOR_HOST`) and/or `docker-compose.split.yml` are active:
+
+### Blackbox Probes for Every Host
+Update `monitoring/prometheus/targets/blackbox_http.yml` to probe each subdomain independently (remember `https://jinishpotro.store/admin/login.php` redirects `302` to `ADMIN_HOST` once `ADMIN_REDIRECT_ENABLED=true`):
+```yaml
+- targets:
+    - https://jinishpotro.store/
+    - https://jinishpotro.store/shop
+    - https://jinishpotro.store/healthz
+    - https://admin.jinishpotro.store/admin/login.php
+    - https://admin.jinishpotro.store/healthz
+    # Optional when VENDOR_HOST is active:
+    # - https://vendor.jinishpotro.store/healthz
+  labels:
+    site: jinishpotro
+```
+
+### Per-Container Labels (cAdvisor & Prometheus Scrape)
+In `docker-compose.split.yml`, cAdvisor automatically exposes separate series per container name (`proxy`, `app-shop`, `app-admin`, `app-seller`, `scheduler`, `db`, `redis-cache`, `redis-state`) via the `name` / `container_label_com_docker_compose_service` labels.
+For Prometheus `jinispotro_app` scraping `/metrics.php` in split mode, scrape `http://app-shop:80/metrics.php` (since `app-shop` owns `/metrics.php`, `APP_TLS=off`, and `app-admin` / `app-seller` deny `/metrics.php` with `404`), setting `scheme: http` on the internal Docker hop and adding `panel: shop` / `service: app-shop` labels in `monitoring/prometheus/targets/app.yml`.
+
+---
+
+*Original monitoring guide notes follow:*
 
 - **Add a new server target:** Add `- targets: ['10.0.1.25:9100']` to `monitoring/prometheus/targets/node.yml` (or the appropriate `targets/*.yml` file) without editing `docker-compose.yml`.
 - **Add a new `sql_exporter` custom metric** in `monitoring/sql_exporter/collectors/jinishpotro_business.collector.yml` (always use the `jp_` prefix):

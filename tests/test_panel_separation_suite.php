@@ -191,11 +191,13 @@ $pidAdmin = suite_start_server($root, 18971, [
     'ADMIN_HOST' => 'admin.jinishpotro.store',
     'APP_PANEL' => 'admin',
     'APP_ENV' => 'testing',
+    'TRUSTED_PROXIES' => '127.0.0.1/32',
 ]);
 $pidShop = suite_start_server($root, 18972, [
     'ADMIN_HOST' => 'admin.jinishpotro.store',
     'APP_PANEL' => 'shop',
     'APP_ENV' => 'testing',
+    'TRUSTED_PROXIES' => '127.0.0.1/32',
 ]);
 $pidLegacy = suite_start_server($root, 18973, [
     'ADMIN_HOST' => '',

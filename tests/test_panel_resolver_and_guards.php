@@ -124,6 +124,7 @@ $pidAdmin = $startServer(18951, [
     'ADMIN_HOST' => 'admin.jinishpotro.store',
     'APP_PANEL' => 'admin',
     'APP_ENV' => 'testing',
+    'TRUSTED_PROXIES' => '127.0.0.1/32',
 ]);
 try {
     $rLogin = $httpRequest(18951, '/admin/login.php', ['X-Forwarded-Proto' => 'https']);
@@ -159,6 +160,7 @@ $pidShop = $startServer(18952, [
     'ADMIN_HOST' => 'admin.jinishpotro.store',
     'APP_PANEL' => 'shop',
     'APP_ENV' => 'testing',
+    'TRUSTED_PROXIES' => '127.0.0.1/32',
 ]);
 try {
     $rAdminOnShop = $httpRequest(18952, '/admin/login.php', ['APP_PANEL' => 'admin', 'X-Panel' => 'admin']);

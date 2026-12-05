@@ -175,3 +175,51 @@ docker compose up -d app
 | অ্যাডমিন হোস্ট থেকে `404` আসছে (অথচ `/admin/` ইউআরএল ঠিক) | `ADMIN_ALLOWED_IPS` এ বর্তমান পাবলিক IP/CIDR নেই বা `TRUSTED_PROXIES` অনুপস্থিত | `.env`-এ `ADMIN_ALLOWED_IPS` ও `TRUSTED_PROXIES` পরীক্ষা করুন (স্বাস্থ্য পরীক্ষা করতে সাময়িকভাবে খালি করুন) |
 | অর্ডার/রিভিউ ইমেইলে পুরোনো `jinishpotro.store/admin/...` লিংক যাচ্ছে | ডাটাবেসের `email_templates` রো-তে হার্ডকোডেড `/admin/` পাথ আছে | `php bin/audit-email-templates.php` চালিয়ে পাওয়া টেমপ্লেটগুলো অ্যাডমিন প্যানেলে প্লেসহোল্ডার (`{{admin_order_url}}`) দিয়ে আপডেট করুন |
 | ক্রন জবে `ADMIN_HOST` বা `ADMIN_URL` পাচ্ছে না | `/etc/environment` পুরোনো ছিল | `docker compose restart app` করুন; `docker/entrypoint.sh` `ADMIN_` ও `VENDOR_` প্রিফিক্স ওভাররাইট করে দেয় |
+
+---
+
+## ১০. Level 2: আলাদা কন্টেইনার আর্কিটেকচার (`docker-compose.split.yml`)
+
+Level 1 এক সপ্তাহ স্থিতিশীল চলার পর `docker-compose.split.yml` দিয়ে `proxy` (Nginx), `app-shop`, `app-admin`, ঐচ্ছিক `app-seller` (`--profile vendor`) এবং একক `scheduler` কন্টেইনার চালানো যাবে। মূল `docker-compose.yml` সম্পূর্ণ অপরিবর্তিত থাকে।
+
+### ক. পাথ Allow-List অবস্থান ও প্রক্সি নীতি
+- **পাথ Allow-List কন্টেইনার ভহোস্টেই রাখা হয়েছে** (`docker/entrypoint.sh` `APP_TLS=off` মোডেও `010-admin.conf` এবং `020-vendor.conf`-এ Task 5-এর strict allow-list সক্রিয় রাখে) এবং Nginx `proxy` হোস্ট অনুযায়ী রুট করে (`Host`, `X-Forwarded-For`, `X-Forwarded-Proto` ফরওয়ার্ড করে, `api/availability_stream.php`-এ বাফারিং বন্ধ রাখে, এবং `client_max_body_size 64m` অনুমোদন করে)।
+- PHP-তে `is_https()`, Secure কুকি, HSTS, `FORCE_HTTPS` এবং `get_client_ip()` কেবল `TRUSTED_PROXIES` থেকে আসা `X-Forwarded-Proto` / `X-Forwarded-For` হেডার গ্রহণ করে।
+- `APP_TLS=off` সেট থাকায় কন্টেইনার Apache কেবল পোর্ট `80`-এ চলে এবং SSL সেটআপ এড়িয়ে যায়।
+
+### খ. প্রাক-শর্ত গেট (`bin/check-shared-state.php`)
+- `shared-state-gate` সার্ভিস ও `entrypoint.sh` `SHARED_STATE=1` অবস্থায় `php bin/check-shared-state.php` পাস না করলে অ্যাপ সার্ভিস চালু হতে দেয় না।
+- জরুরি প্রয়োজনে কেবল `SKIP_SHARED_STATE_CHECK=true` দিয়ে এটি ওভাররাইড করা যায় (প্রোডাকশনে সুপারিশকৃত নয়)।
+
+### গ. প্রক্সি পোর্ট ৮০ দখলে রেখে SSL সার্টিফিকেট রিনিউয়াল
+Nginx `proxy` পোর্ট `80` ধরে রাখায় `certbot --standalone` ছাড়াই webroot পদ্ধতিতে রিনিউ করা যাবে:
+
+```bash
+# হোস্টে certbot webroot রিনিউয়াল টেস্ট (পোর্ট ৮০ বন্ধ না করেই)
+sudo certbot renew --webroot \
+  -w /var/lib/docker/volumes/<project>_certbot_webroot/_data \
+  --deploy-hook "docker compose -f docker-compose.split.yml exec -T proxy nginx -s reload" \
+  --dry-run
+```
+*(বিকল্প হিসেবে প্রক্সি থামিয়ে `--standalone` ব্যবহার করতে পারেন: `docker compose -f docker-compose.split.yml stop proxy && sudo certbot renew && docker compose -f docker-compose.split.yml start proxy`)*
+
+### ঘ. Level 2 যাচাইকরণ ও ফেইলিউর ড্রিল
+```bash
+docker compose -f docker-compose.split.yml up -d
+./bin/verify-split.sh jinishpotro.store admin.jinishpotro.store
+# ফেইলিউর ড্রিলসহ (app-admin ও Redis থামিয়ে পরীক্ষা):
+./bin/verify-split.sh jinishpotro.store admin.jinishpotro.store --with-drills
+```
+
+### ঙ. এক-কমান্ডে Level 1 সিঙ্গেল-কন্টেইনারে রোলব্যাক (ডাটা লস ছাড়া)
+যেহেতু `db_data`, `app_uploads`, এবং `redis_state_data` ভলিউম এবং ডাটাবেস শেয়ার্ড অবস্থায় থাকে, কোনো ডাটা লস ছাড়াই সিঙ্গেল-কন্টেইনারে ফেরা যায়:
+
+```bash
+# ১. স্প্লিট অ্যাপ ও প্রক্সি নামিয়ে দিন (ডাটা ভলিউম রেখে)
+docker compose -f docker-compose.split.yml stop proxy app-shop app-admin scheduler && docker compose -f docker-compose.split.yml rm -f proxy app-shop app-admin scheduler
+
+# ২. .env ফাইলে SHARED_STATE=0 করুন (এবং চাইলে Level 1 রাখুন বা ADMIN_HOST খালি করে লিগ্যাসি করুন)
+# ৩. মূল সিঙ্গেল-কন্টেইনার স্ট্যাক চালু করুন
+docker compose up -d
+```
+*(এক-লাইনে জরুরি রোলব্যাক: `docker compose -f docker-compose.split.yml down && SHARED_STATE=0 docker compose up -d` — ভলিউম `-v` ছাড়া কখনোই ডিলিট হয় না)।*
