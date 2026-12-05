@@ -104,6 +104,10 @@ echo "  Admin : ${ADMIN_HOST}"
 echo "=========================================================="
 
 # 1. Admin host checks
+hdr_admin_root="$(fetch_headers "$ADMIN_HOST" "$HTTPS_PORT" "https://${ADMIN_HOST}/")"
+code_admin_root="$(echo "$hdr_admin_root" | awk 'NR==1{print $2}')"
+check_status "Admin host / redirect to /admin/" "302" "$code_admin_root"
+
 hdr_admin_login="$(fetch_headers "$ADMIN_HOST" "$HTTPS_PORT" "https://${ADMIN_HOST}/admin/login.php")"
 code_admin_login="$(echo "$hdr_admin_login" | awk 'NR==1{print $2}')"
 check_status "Admin host /admin/login.php" "200" "$code_admin_login"

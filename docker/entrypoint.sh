@@ -326,9 +326,11 @@ write_panel_vhost() {
     local out_file="$5"
 
     local allow_conds=""
+    local root_redirect=""
     if [ "$panel" = "admin" ]; then
         allow_conds=$(cat <<'EOF'
     RewriteCond %{ENV:REDIRECT_STATUS} ^$
+    RewriteCond %{REQUEST_URI} !^/$
     RewriteCond %{REQUEST_URI} !^/admin(?:/.*)?$
     RewriteCond %{REQUEST_URI} !^/assets/
     RewriteCond %{REQUEST_URI} !^/uploads/
@@ -336,15 +338,18 @@ write_panel_vhost() {
     RewriteCond %{REQUEST_URI} !^/healthz/?$
 EOF
 )
+        root_redirect='    RewriteRule ^/?$ /admin/ [R=302,L]'
     else
         allow_conds=$(cat <<'EOF'
     RewriteCond %{ENV:REDIRECT_STATUS} ^$
+    RewriteCond %{REQUEST_URI} !^/$
     RewriteCond %{REQUEST_URI} !^/seller(?:/.*)?$
     RewriteCond %{REQUEST_URI} !^/assets/
     RewriteCond %{REQUEST_URI} !^/uploads/
     RewriteCond %{REQUEST_URI} !^/healthz/?$
 EOF
 )
+        root_redirect='    RewriteRule ^/?$ /seller/ [R=302,L]'
     fi
 
     local force_block=""
@@ -392,6 +397,7 @@ EOF
 ${allow_conds}
     RewriteRule ^ - [R=404,L]
 ${force_block}
+${root_redirect}
 
     <Directory /var/www/html>
         Options -Indexes +FollowSymLinks
@@ -444,6 +450,7 @@ EOF
     RewriteRule ^/(?:admin/)?install\.php$ - [R=404,L]
 ${allow_conds}
     RewriteRule ^ - [R=404,L]
+${root_redirect}
 
     <Directory /var/www/html>
         Options -Indexes +FollowSymLinks

@@ -156,8 +156,14 @@ check_contains "https://${ADMIN_HOST_TEST}/uploads/* routes via uploads.php" "<s
 assets_upl_body="$(docker exec "$TARGET_CONTAINER" curl -sk --resolve "${ADMIN_HOST_TEST}:443:127.0.0.1" "https://${ADMIN_HOST_TEST}/assets/uploads/does_not_exist.jpg")"
 check_contains "https://${ADMIN_HOST_TEST}/assets/uploads/* routes via uploads.php" "<svg" "$assets_upl_body"
 
+# Admin root / redirects 302 to /admin/
+hdr_admin_root="$(run_curl_headers "https://${ADMIN_HOST_TEST}/" "$ADMIN_HOST_TEST" 443)"
+code="$(echo "$hdr_admin_root" | awk 'NR==1{print $2}')"
+check_code "https://${ADMIN_HOST_TEST}/ -> 302 redirect to /admin/" "302" "$code"
+check_contains "Admin root redirects Location to /admin/" "/admin/" "$hdr_admin_root"
+
 # Disallowed paths on admin host MUST return 404 with NO redirect
-for denied_path in "/" "/checkout" "/shop" "/account" "/metrics.php" "/admin/install.php" "/install.php"; do
+for denied_path in "/checkout" "/shop" "/account" "/metrics.php" "/admin/install.php" "/install.php"; do
     code="$(run_curl_code "https://${ADMIN_HOST_TEST}${denied_path}" "$ADMIN_HOST_TEST" 443)"
     check_code "https://${ADMIN_HOST_TEST}${denied_path} -> 404" "404" "$code"
 done
@@ -179,7 +185,12 @@ check_code "https://${VENDOR_HOST_TEST}/healthz -> 200" "200" "$code"
 code="$(run_curl_code "https://${VENDOR_HOST_TEST}/seller/" "$VENDOR_HOST_TEST" 443)"
 check_code "https://${VENDOR_HOST_TEST}/seller/ -> 404 (VENDOR_PORTAL_ENABLED=false)" "404" "$code"
 
-for vdenied in "/" "/shop" "/admin/login.php" "/api/availability.php"; do
+hdr_vendor_root="$(run_curl_headers "https://${VENDOR_HOST_TEST}/" "$VENDOR_HOST_TEST" 443)"
+code="$(echo "$hdr_vendor_root" | awk 'NR==1{print $2}')"
+check_code "https://${VENDOR_HOST_TEST}/ -> 302 redirect to /seller/" "302" "$code"
+check_contains "Vendor root redirects Location to /seller/" "/seller/" "$hdr_vendor_root"
+
+for vdenied in "/shop" "/admin/login.php" "/api/availability.php"; do
     code="$(run_curl_code "https://${VENDOR_HOST_TEST}${vdenied}" "$VENDOR_HOST_TEST" 443)"
     check_code "https://${VENDOR_HOST_TEST}${vdenied} -> 404" "404" "$code"
 done
