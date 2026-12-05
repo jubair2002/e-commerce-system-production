@@ -6,6 +6,14 @@
  * fail-open fallback to local flock() when Redis is disabled or unreachable.
  */
 
+if (!function_exists('shared_state_enabled')) {
+    function shared_state_enabled(): bool
+    {
+        $val = function_exists('env') ? env('SHARED_STATE', '0') : (getenv('SHARED_STATE') ?: '0');
+        return $val === true || $val === '1' || strtolower((string)$val) === 'true';
+    }
+}
+
 function cache_driver(): CacheInterface
 {
     return FileCache::driver();
@@ -127,6 +135,27 @@ function cache_lock(string $name, int $ttlSeconds = 30, int $waitMs = 0): ?strin
         } while (true);
     }
 
+    // When SHARED_STATE=1, use MySQL GET_LOCK instead of container-local flock()
+    if (shared_state_enabled() && function_exists('db')) {
+        $dbLockName = 'jp_lock_' . substr(sha1($safeName), 0, 48);
+        try {
+            $pdo = db();
+            do {
+                $st = $pdo->prepare('SELECT GET_LOCK(:name, 0)');
+                $st->execute([':name' => $dbLockName]);
+                if ((int)$st->fetchColumn() === 1) {
+                    return 'db:' . $dbLockName;
+                }
+                if ($waitMs <= 0 || microtime(true) >= $deadline) {
+                    return null;
+                }
+                usleep(25000);
+            } while (true);
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+
     // Fallback: local flock() in sys_get_temp_dir()
     $lockFile = rtrim(sys_get_temp_dir(), '/\\') . '/jp_lock_' . sha1($safeName) . '.lock';
     $fp = @fopen($lockFile, 'c+');
@@ -154,6 +183,20 @@ function cache_lock(string $name, int $ttlSeconds = 30, int $waitMs = 0): ?strin
 function cache_unlock(string $name, ?string $token): bool
 {
     if ($token === null || $token === '') {
+        return false;
+    }
+
+    if (str_starts_with($token, 'db:')) {
+        if (function_exists('db')) {
+            try {
+                $dbLockName = substr($token, 3);
+                $st = db()->prepare('SELECT RELEASE_LOCK(:name)');
+                $st->execute([':name' => $dbLockName]);
+                return (int)$st->fetchColumn() === 1;
+            } catch (Throwable $e) {
+                return false;
+            }
+        }
         return false;
     }
 

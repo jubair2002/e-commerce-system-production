@@ -15,12 +15,23 @@ require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/product_sync/SyncService.php';
 
-$lockPath = dirname(__DIR__) . '/storage/product_sync.lock';
-@mkdir(dirname($lockPath), 0775, true);
-$fp = fopen($lockPath, 'c+');
-if (!$fp || !flock($fp, LOCK_EX | LOCK_NB)) {
-    echo "[" . date('Y-m-d H:i:s') . "] Sync already running; skipping.\n";
-    exit(0);
+$sharedToken = null;
+$fp = null;
+
+if (function_exists('shared_state_enabled') && shared_state_enabled()) {
+    $sharedToken = cache_lock('product_sync', 300, 0);
+    if ($sharedToken === null) {
+        echo "[" . date('Y-m-d H:i:s') . "] Sync already running; skipping.\n";
+        exit(0);
+    }
+} else {
+    $lockPath = dirname(__DIR__) . '/storage/product_sync.lock';
+    @mkdir(dirname($lockPath), 0775, true);
+    $fp = fopen($lockPath, 'c+');
+    if (!$fp || !flock($fp, LOCK_EX | LOCK_NB)) {
+        echo "[" . date('Y-m-d H:i:s') . "] Sync already running; skipping.\n";
+        exit(0);
+    }
 }
 
 try {
@@ -38,6 +49,11 @@ try {
     fwrite(STDERR, "[" . date('Y-m-d H:i:s') . "] ERROR: " . $e->getMessage() . "\n");
     exit(1);
 } finally {
-    flock($fp, LOCK_UN);
-    fclose($fp);
+    if ($sharedToken !== null) {
+        cache_unlock('product_sync', $sharedToken);
+    }
+    if ($fp) {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
 }

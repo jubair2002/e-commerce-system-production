@@ -198,14 +198,45 @@ function get_route_map(): array
     return $map;
 }
 
+if (!function_exists('shared_state_enabled')) {
+    function shared_state_enabled(): bool
+    {
+        $val = function_exists('env') ? env('SHARED_STATE', '0') : (getenv('SHARED_STATE') ?: '0');
+        return $val === true || $val === '1' || strtolower((string)$val) === 'true';
+    }
+}
+
 /**
  * Determine if pretty URLs are active.
+ * When SHARED_STATE=1, reads exclusively from the DB `settings` table (never local file).
  */
-function pretty_urls_active(): bool
+function pretty_urls_active(bool $reset = false): bool
 {
     static $active = null;
+    if ($reset) {
+        $active = null;
+    }
     if ($active !== null) {
         return $active;
+    }
+    if (shared_state_enabled()) {
+        if (function_exists('setting')) {
+            $dbVal = setting('pretty_urls', null);
+            if ($dbVal !== null) {
+                $active = ((int)$dbVal === 1);
+                return $active;
+            }
+        }
+        try {
+            $st = db()->prepare("SELECT `value` FROM `settings` WHERE `key_name` = 'pretty_urls' LIMIT 1");
+            $st->execute();
+            $val = $st->fetchColumn();
+            $active = ($val !== false && (int)$val === 1);
+            return $active;
+        } catch (Throwable $e) {
+            $active = false;
+            return false;
+        }
     }
     if (function_exists('setting')) {
         $dbVal = setting('pretty_urls', null);
@@ -1425,10 +1456,53 @@ function homepage_product_sync_sections(int $productId, array $sectionIds): void
 }
 
 /**
- * Record a cron job execution heartbeat in storage/cron_heartbeats.json.
+ * Record a cron job execution heartbeat.
+ * In shared-state mode (SHARED_STATE=1), writes to Redis 'state' and/or DB `settings`
+ * rather than relying on container-local storage/cron_heartbeats.json.
  */
 function cron_record_heartbeat(string $jobName, string $status = 'ok', string $note = ''): void
 {
+    $entry = [
+        'last_run_at' => date('Y-m-d H:i:s'),
+        'last_run_ts' => time(),
+        'status'      => $status,
+        'note'        => $note,
+    ];
+
+    if (shared_state_enabled()) {
+        $persisted = false;
+        if (class_exists('ConnectionManager')) {
+            $client = ConnectionManager::get('state');
+            if ($client !== null) {
+                try {
+                    $hKey = ConnectionManager::prefix() . '{cron}:heartbeats';
+                    $client->hset($hKey, $jobName, json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                    $client->expire($hKey, 604800);
+                    $persisted = true;
+                } catch (Throwable $e) {
+                    ConnectionManager::tripBreaker('state', $e->getMessage());
+                }
+            }
+        }
+        try {
+            $safeJob = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $jobName);
+            $stmt = db()->prepare(
+                "INSERT INTO `settings` (`key_name`, `value`) VALUES (:k, :v)
+                 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)"
+            );
+            $stmt->execute([
+                ':k' => 'cron_hb_' . $safeJob,
+                ':v' => json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            $persisted = true;
+        } catch (Throwable $e) {
+            // Fall through to file fallback only if both Redis and DB failed
+        }
+        if ($persisted) {
+            return;
+        }
+    }
+
     try {
         $dir = defined('ROOT_PATH') ? ROOT_PATH . '/storage' : dirname(__DIR__) . '/storage';
         if (!is_dir($dir)) {
@@ -1442,16 +1516,64 @@ function cron_record_heartbeat(string $jobName, string $status = 'ok', string $n
                 $data = json_decode($raw, true) ?: [];
             }
         }
-        $data[$jobName] = [
-            'last_run_at' => date('Y-m-d H:i:s'),
-            'last_run_ts' => time(),
-            'status'      => $status,
-            'note'        => $note,
-        ];
+        $data[$jobName] = $entry;
         @file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT), LOCK_EX);
     } catch (Throwable $e) {
         // Non-fatal
     }
+}
+
+/**
+ * Read recorded cron job heartbeats (Redis/DB in SHARED_STATE=1 mode, JSON file otherwise).
+ */
+function cron_get_heartbeats(): array
+{
+    if (shared_state_enabled()) {
+        $out = [];
+        if (class_exists('ConnectionManager')) {
+            $client = ConnectionManager::get('state');
+            if ($client !== null) {
+                try {
+                    $hKey = ConnectionManager::prefix() . '{cron}:heartbeats';
+                    $all = $client->hgetall($hKey);
+                    if (is_array($all)) {
+                        foreach ($all as $job => $json) {
+                            $decoded = json_decode((string)$json, true);
+                            if (is_array($decoded)) {
+                                $out[(string)$job] = $decoded;
+                            }
+                        }
+                    }
+                } catch (Throwable $e) {
+                    ConnectionManager::tripBreaker('state', $e->getMessage());
+                }
+            }
+        }
+        try {
+            $stmt = db()->query("SELECT `key_name`, `value` FROM `settings` WHERE `key_name` LIKE 'cron_hb_%'");
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $job = substr((string)$row['key_name'], 8);
+                if (!isset($out[$job])) {
+                    $decoded = json_decode((string)$row['value'], true);
+                    if (is_array($decoded)) {
+                        $out[$job] = $decoded;
+                    }
+                }
+            }
+        } catch (Throwable $e) {}
+        if (!empty($out)) {
+            return $out;
+        }
+    }
+
+    $dir = defined('ROOT_PATH') ? ROOT_PATH . '/storage' : dirname(__DIR__) . '/storage';
+    $file = $dir . '/cron_heartbeats.json';
+    if (!is_file($file)) {
+        return [];
+    }
+    $raw = @file_get_contents($file);
+    $decoded = $raw ? json_decode($raw, true) : null;
+    return is_array($decoded) ? $decoded : [];
 }
 
 /**
