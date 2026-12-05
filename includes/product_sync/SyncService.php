@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/GoogleSheetsClient.php';
+require_once dirname(__DIR__) . '/product_import_pipeline.php';
 
 function sync_ensure_tables(): void
 {
@@ -190,12 +191,12 @@ function sync_stage_rows(array $grid, string $triggerType = 'manual', int $actor
         return ['ok' => false, 'run_id' => $runId, 'summary' => [], 'message' => 'Empty worksheet or missing header row.'];
     }
 
-    // Dynamic header mapping (case-insensitive, supports reordered columns)
+    // Dynamic header mapping (case-insensitive, supports reordered columns & CSV aliases)
     $rawHeaders = $grid[0];
     $headerMap = [];
     foreach ($rawHeaders as $idx => $h) {
-        $norm = strtolower(preg_replace('/[^a-z0-9_]/', '', str_replace(' ', '_', trim((string)$h))));
-        if ($norm !== '') {
+        $norm = normalize_csv_header((string)$h);
+        if ($norm !== '' && !isset($headerMap[$norm])) {
             $headerMap[$norm] = $idx;
         }
     }
@@ -281,8 +282,27 @@ function sync_stage_rows(array $grid, string $triggerType = 'manual', int $actor
             $catId = $catMap[$ck]['id'];
         }
 
-        $ptypeRaw = strtolower($get('product_type'));
-        $productType = str_contains($ptypeRaw, 'option') || str_contains($ptypeRaw, 'variable') ? 'variable' : 'simple';
+        $parsedOptions = product_import_parse_options([
+            'options'       => $get('options'),
+            'color'         => $get('color'),
+            'size'          => $get('size'),
+            'model'         => $get('model'),
+            'storage'       => $get('storage'),
+            'option1_name'  => $get('option1_name'),
+            'option1_value' => $get('option1_value'),
+            'option2_name'  => $get('option2_name'),
+            'option2_value' => $get('option2_value'),
+            'option3_name'  => $get('option3_name'),
+            'option3_value' => $get('option3_value'),
+        ]);
+        $comboCount  = product_import_count_combinations($parsedOptions);
+        $ptypeRaw    = $get('product_type');
+        $productType = product_import_detect_product_type($ptypeRaw, $comboCount, $get('parent'));
+        if ($productType === 'variant') {
+            $failed++;
+            $stItem->execute([$runId, $rowNum, $sku, 'error', 'Variant child rows without a parent product row are not supported in Sheet1 sync.', null]);
+            continue;
+        }
 
         $statusVal = strtolower($get('status'));
         $status    = in_array($statusVal, ['active', 'inactive', 'draft'], true) ? $statusVal : 'draft';
@@ -300,6 +320,10 @@ function sync_stage_rows(array $grid, string $triggerType = 'manual', int $actor
             'color'                 => $get('color'),
             'size'                  => $get('size'),
             'model'                 => $get('model'),
+            'storage'               => $get('storage'),
+            'options_raw'           => $get('options'),
+            'options'               => $parsedOptions,
+            'combo_count'           => $comboCount,
             'short_description'     => $get('short_description'),
             'description'           => $get('description'),
             'brand'                 => $get('brand'),
@@ -329,10 +353,17 @@ function sync_stage_rows(array $grid, string $triggerType = 'manual', int $actor
         $changed    = [];
 
         if ($existing) {
+            // Preserve existing variable product_type if spreadsheet option cells and product_type are blank
+            if ($ptypeRaw === '' && empty($parsedOptions) && ($existing['product_type'] ?? 'simple') === 'variable') {
+                $proposed['product_type'] = 'variable';
+                $fingerprint = sync_compute_fingerprint($proposed);
+            }
+
             $previous = [
                 'id'                => (int)$existing['id'],
                 'sku'               => $existing['sku'],
                 'name'              => $existing['name'],
+                'product_type'      => (string)($existing['product_type'] ?? 'simple'),
                 'category_id'       => $existing['category_id'] !== null ? (int)$existing['category_id'] : null,
                 'price'             => round((float)$existing['price'], 2),
                 'sale_price'        => $existing['sale_price'] !== null ? round((float)$existing['sale_price'], 2) : null,
@@ -341,7 +372,7 @@ function sync_stage_rows(array $grid, string $triggerType = 'manual', int $actor
                 'status'            => (string)$existing['status'],
                 'featured'          => (int)$existing['featured'],
             ];
-            foreach (['name', 'category_id', 'price', 'sale_price', 'short_description', 'description', 'status', 'featured'] as $f) {
+            foreach (['name', 'category_id', 'product_type', 'price', 'sale_price', 'short_description', 'description', 'status', 'featured'] as $f) {
                 $newVal = $proposed[$f];
                 $oldVal = $previous[$f];
                 // Do not wipe existing non-empty optional text when spreadsheet cell is blank
@@ -355,6 +386,24 @@ function sync_stage_rows(array $grid, string $triggerType = 'manual', int $actor
                     $changed[$f] = ['from' => $oldVal, 'to' => $newVal];
                 }
             }
+
+            if ($proposed['product_type'] === 'variable' && !empty($parsedOptions)) {
+                $missingVariants = product_import_count_missing_variants($pdo, (int)$existing['id'], $parsedOptions);
+                if ($missingVariants > 0) {
+                    $stVarCnt = $pdo->prepare("SELECT COUNT(*) FROM product_variants WHERE product_id = ?");
+                    $stVarCnt->execute([(int)$existing['id']]);
+                    $existingVarCnt = (int)$stVarCnt->fetchColumn();
+                    $summaryParts = [];
+                    foreach ($parsedOptions as $oName => $oVals) {
+                        $summaryParts[] = $oName . ' (' . implode(', ', $oVals) . ')';
+                    }
+                    $changed['variants'] = [
+                        'from' => "{$existingVarCnt} variant(s)",
+                        'to'   => "{$comboCount} combination(s): " . implode('; ', $summaryParts),
+                    ];
+                }
+            }
+
             if (empty($changed)) {
                 $unchanged++;
                 $stItem->execute([$runId, $rowNum, $sku, 'no_change', null, null]);
@@ -362,6 +411,16 @@ function sync_stage_rows(array $grid, string $triggerType = 'manual', int $actor
             }
         } else {
             $changed = ['new_product' => ['from' => null, 'to' => $name]];
+            if ($productType === 'variable' && !empty($parsedOptions)) {
+                $summaryParts = [];
+                foreach ($parsedOptions as $oName => $oVals) {
+                    $summaryParts[] = $oName . ' (' . implode(', ', $oVals) . ')';
+                }
+                $changed['variants'] = [
+                    'from' => '0',
+                    'to'   => "{$comboCount} combination(s): " . implode('; ', $summaryParts),
+                ];
+            }
         }
 
         // Check existing pending staging for this SKU (stale-approval protection)
@@ -449,8 +508,23 @@ function sync_approve_staging(int $stagingId, int $adminId): array
         return ['ok' => false, 'message' => 'Invalid proposed JSON payload.'];
     }
 
+    $parsedOptions = (!empty($prop['options']) && is_array($prop['options']))
+        ? $prop['options']
+        : product_import_parse_options([
+            'options' => $prop['options_raw'] ?? '',
+            'color'   => $prop['color'] ?? '',
+            'size'    => $prop['size'] ?? '',
+            'model'   => $prop['model'] ?? '',
+            'storage' => $prop['storage'] ?? '',
+        ]);
+    $comboCount = product_import_count_combinations($parsedOptions);
+    $actualProductType = product_import_detect_product_type((string)($prop['product_type'] ?? ''), $comboCount);
+
     $pdo->beginTransaction();
     try {
+        $prodCols = $pdo->query("SHOW COLUMNS FROM `products`")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $hasMetaKeywords = in_array('meta_keywords', $prodCols, true);
+
         if ($row['change_type'] === 'create') {
             $dup = $pdo->prepare("SELECT id FROM products WHERE sku = ? LIMIT 1");
             $dup->execute([$row['sku']]);
@@ -466,38 +540,65 @@ function sync_approve_staging(int $stagingId, int $adminId): array
             }
 
             // Stock starts at 0; automatic inventory reconciliation is disabled
-            $pdo->prepare(
-                "INSERT INTO products (category_id, name, slug, sku, short_description, description, price, sale_price, stock, status, featured)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)"
-            )->execute([
+            $cols = [
+                'category_id', 'name', 'slug', 'product_type', 'sku',
+                'short_description', 'description', 'price', 'sale_price',
+                'brand', 'tags', 'meta_title', 'meta_description',
+                'stock', 'status', 'featured',
+            ];
+            $vals = [
                 $prop['category_id'] ?: null,
                 $prop['name'],
                 $slug,
+                $actualProductType,
                 $row['sku'],
-                $prop['short_description'] ?: null,
-                $prop['description'] ?: null,
+                ($prop['short_description'] ?? '') !== '' ? $prop['short_description'] : null,
+                ($prop['description'] ?? '') !== '' ? $prop['description'] : null,
                 $prop['price'],
                 $prop['sale_price'],
+                ($prop['brand'] ?? '') !== '' ? $prop['brand'] : null,
+                ($prop['tags'] ?? '') !== '' ? $prop['tags'] : null,
+                ($prop['meta_title'] ?? '') !== '' ? $prop['meta_title'] : null,
+                ($prop['meta_description'] ?? '') !== '' ? $prop['meta_description'] : null,
+                0,
                 $prop['status'] ?: 'draft',
                 (int)($prop['featured'] ?? 0),
-            ]);
+            ];
+            if ($hasMetaKeywords) {
+                $cols[] = 'meta_keywords';
+                $vals[] = ($prop['meta_keywords'] ?? '') !== '' ? $prop['meta_keywords'] : null;
+            }
+            $placeholders = implode(', ', array_fill(0, count($cols), '?'));
+            $pdo->prepare("INSERT INTO products (" . implode(', ', $cols) . ") VALUES ({$placeholders})")->execute($vals);
             $prodId = (int)$pdo->lastInsertId();
         } else {
             $prodId = (int)$row['existing_product_id'];
-            $chk = $pdo->prepare("SELECT id FROM products WHERE id = ? AND deleted_at IS NULL LIMIT 1");
+            $chk = $pdo->prepare("SELECT id, product_type FROM products WHERE id = ? AND deleted_at IS NULL LIMIT 1");
             $chk->execute([$prodId]);
-            if (!$chk->fetch()) {
+            $existingRow = $chk->fetch(PDO::FETCH_ASSOC);
+            if (!$existingRow) {
                 throw new RuntimeException('Target website product no longer exists or is in Recycle Bin.');
             }
+            // Never downgrade an existing variable product if no options were supplied in this proposal
+            $targetProductType = $actualProductType;
+            if (($existingRow['product_type'] ?? 'simple') === 'variable' && empty($parsedOptions) && empty($prop['product_type'])) {
+                $targetProductType = 'variable';
+            }
+
             // Update only approved catalog fields; never touch products.stock
             $pdo->prepare(
                 "UPDATE products SET
                     name = ?,
                     category_id = COALESCE(?, category_id),
+                    product_type = ?,
                     price = ?,
                     sale_price = ?,
                     short_description = CASE WHEN ? <> '' THEN ? ELSE short_description END,
                     description = CASE WHEN ? <> '' THEN ? ELSE description END,
+                    brand = CASE WHEN ? <> '' THEN ? ELSE brand END,
+                    tags = CASE WHEN ? <> '' THEN ? ELSE tags END,
+                    meta_title = CASE WHEN ? <> '' THEN ? ELSE meta_title END,
+                    meta_description = CASE WHEN ? <> '' THEN ? ELSE meta_description END,
                     status = ?,
                     featured = ?,
                     updated_at = NOW()
@@ -505,15 +606,38 @@ function sync_approve_staging(int $stagingId, int $adminId): array
             )->execute([
                 $prop['name'],
                 $prop['category_id'] ?: null,
+                $targetProductType,
                 $prop['price'],
                 $prop['sale_price'],
-                $prop['short_description'],
-                $prop['short_description'],
-                $prop['description'],
-                $prop['description'],
+                (string)($prop['short_description'] ?? ''),
+                (string)($prop['short_description'] ?? ''),
+                (string)($prop['description'] ?? ''),
+                (string)($prop['description'] ?? ''),
+                (string)($prop['brand'] ?? ''),
+                (string)($prop['brand'] ?? ''),
+                (string)($prop['tags'] ?? ''),
+                (string)($prop['tags'] ?? ''),
+                (string)($prop['meta_title'] ?? ''),
+                (string)($prop['meta_title'] ?? ''),
+                (string)($prop['meta_description'] ?? ''),
+                (string)($prop['meta_description'] ?? ''),
                 $prop['status'] ?: 'draft',
                 (int)($prop['featured'] ?? 0),
                 $prodId,
+            ]);
+            $actualProductType = $targetProductType;
+        }
+
+        // Sync options and variant combinations using the same validated pipeline as CSV import
+        // (stock starts at 0 and existing variants/stock/prices are preserved untouched).
+        if ($actualProductType === 'variable' && !empty($parsedOptions)) {
+            product_import_sync_variants($pdo, $prodId, $parsedOptions, [
+                'parent_sku'        => (string)$row['sku'],
+                'price'             => (float)$prop['price'],
+                'sale_price'        => $prop['sale_price'],
+                'initial_stock'     => 0,
+                'adjust_stock'      => false,
+                'stock_reason_note' => 'Variant created via Google Sheets sync',
             ]);
         }
 
@@ -524,6 +648,13 @@ function sync_approve_staging(int $stagingId, int $adminId): array
         )->execute([$prodId, $adminId ?: null, $stagingId]);
 
         $pdo->commit();
+
+        if (function_exists('cache_invalidate_product')) {
+            cache_invalidate_product($prodId);
+        }
+        if (function_exists('cache_invalidate_category')) {
+            cache_invalidate_category();
+        }
         sync_log(null, $row['sku'], 'staging.approved', "Approved & applied {$row['change_type']} to product #{$prodId}.", $adminId ?: null);
         if (function_exists('log_activity')) {
             log_activity('sync.approve', "Approved Sheet sync {$row['change_type']} for SKU {$row['sku']} (product #{$prodId})");
