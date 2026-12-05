@@ -20,6 +20,9 @@ ErrorDocument 500 storefront/errors/500.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # Block removed web installer endpoints (404)
+    RewriteRule ^(?:admin/)?install\.php$ - [R=404,L]
+
     # -----------------------------------------------------------------
     # Optional: Force HTTPS (Only enable after SSL is active on Port 443 / CloudFront / ALB)
     # Enable by setting FORCE_HTTPS=true in .env or uncommenting below
