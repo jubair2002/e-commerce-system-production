@@ -6,6 +6,9 @@ require_once __DIR__ . '/../../includes/shop_bootstrap.php';
 require_once __DIR__ . '/../../includes/preorder.php';
 preorder_ensure_columns();
 if (session_status() === PHP_SESSION_NONE) {
+    if (function_exists('panel_configure_session')) {
+        panel_configure_session();
+    }
     session_start();
 }
 

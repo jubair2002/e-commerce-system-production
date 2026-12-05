@@ -2,6 +2,14 @@
 /**
  * Authentication helpers: login, logout, role checks.
  */
+require_once __DIR__ . '/../../config/env.php';
+require_once __DIR__ . '/../../includes/panel.php';
+require_panel('admin');
+enforce_admin_ip_allowlist();
+if (!defined('JP_PANEL_GUARDED')) {
+    define('JP_PANEL_GUARDED', true);
+}
+
 require_once __DIR__ . '/../../includes/traffic.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/crypto.php';
@@ -11,7 +19,9 @@ require_once __DIR__ . '/../../includes/inventory.php';
 require_once __DIR__ . '/../../includes/mailer.php';
 require_once __DIR__ . '/../../includes/analytics.php';
 require_once __DIR__ . '/../../includes/permissions.php';
-require_once __DIR__ . '/../../includes/customer_auth.php';
+if (current_panel() !== 'admin') {
+    require_once __DIR__ . '/../../includes/customer_auth.php';
+}
 
 function attempt_login(string $email, string $password): bool
 {
@@ -79,13 +89,20 @@ function logout(): void
 {
     log_activity('logout', 'User logged out');
     $_SESSION = [];
-    if (ini_get('session.use_cookies')) {
+    if (ini_get('session.use_cookies') && !headers_sent()) {
         $params = session_get_cookie_params();
-        setcookie(session_name(), '', time() - 42000,
-            $params['path'], $params['domain'],
-            $params['secure'], $params['httponly']);
+        setcookie(session_name(), '', [
+            'expires'  => time() - 42000,
+            'path'     => $params['path'],
+            'domain'   => $params['domain'],
+            'secure'   => $params['secure'],
+            'httponly' => $params['httponly'],
+            'samesite' => $params['samesite'] ?? 'Lax',
+        ]);
     }
-    session_destroy();
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
 }
 
 function current_user(): ?array

@@ -202,8 +202,11 @@ if (APP_ENV === 'development') {
     ini_set('display_errors', '0');
 }
 
+require_once __DIR__ . '/../includes/panel.php';
+
 // ----- Session -----
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    panel_configure_session();
     $sessionDriver = strtolower((string)env('SESSION_DRIVER', 'files'));
     if ($sessionDriver === 'redis') {
         require_once __DIR__ . '/../includes/cache/ConnectionManager.php';
@@ -216,19 +219,6 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
     if (APP_ENV === 'testing' && !empty($_GET['test_sess']) && preg_match('/^[a-zA-Z0-9,-]+$/', $_GET['test_sess'])) {
         session_id($_GET['test_sess']);
     }
-    ini_set('session.use_strict_mode', '1');
-    ini_set('session.use_only_cookies', '1');
-    ini_set('session.cookie_httponly', '1');
-    if (is_https()) {
-        ini_set('session.cookie_secure', '1');
-    }
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path'     => '/',
-        'httponly' => true,
-        'secure'   => is_https(),
-        'samesite' => 'Lax',
-    ]);
     session_start();
 }
 

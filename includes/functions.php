@@ -365,6 +365,7 @@ function require_csrf(): void
 // Flash messages
 // ----------------------------------------------------------------
 
+if (!function_exists('ip_in_cidrs')) {
 function ip_in_cidrs(string $ip, array $cidrs): bool
 {
     if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP)) {
@@ -383,7 +384,8 @@ function ip_in_cidrs(string $ip, array $cidrs): bool
             return true;
         }
         if (!str_contains($cidr, '/')) {
-            if ($ip === $cidr) {
+            $cidrBin = @inet_pton($cidr);
+            if ($ip === $cidr || ($cidrBin !== false && $ipBin === $cidrBin)) {
                 return true;
             }
             continue;
@@ -413,7 +415,9 @@ function ip_in_cidrs(string $ip, array $cidrs): bool
     }
     return false;
 }
+}
 
+if (!function_exists('get_client_ip')) {
 /**
  * Returns the client IP address, trusting proxy headers only from TRUSTED_PROXIES.
  */
@@ -445,6 +449,7 @@ function get_client_ip(): string
         return trim($_SERVER['HTTP_CLIENT_IP']);
     }
     return $remote;
+}
 }
 
 function flash(string $type, string $message, ?string $linkUrl = null, ?string $linkLabel = null): void

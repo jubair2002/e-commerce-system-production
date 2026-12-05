@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 // Security token check (403 if unconfigured in non-dev, 401 on mismatch)
 require_once __DIR__ . '/config/config.php';
+require_panel('shop');
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
