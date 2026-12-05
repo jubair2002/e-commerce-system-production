@@ -1,0 +1,159 @@
+# প্যানেল সেপারেশন ডিপ্লয়মেন্ট রানবুক (Level 1)
+
+এই রানবুকে একই রিপোজিটরি এবং একই Docker কন্টেইনারে `jinishpotro.store` (স্টোরফ্রন্ট), `admin.jinishpotro.store` (অ্যাডমিন প্যানেল) এবং সংরক্ষিত `vendor.jinishpotro.store` (ভেন্ডর পোর্টাল স্কেলেটন) সাবডোমেইনে আলাদা করার সম্পূর্ণ নির্দেশনা দেওয়া হলো।
+
+---
+
+## ১. প্রয়োজনীয় DNS রেকর্ড
+
+প্রোডাকশন সার্ভারের পাবলিক IPv4 ঠিকানায় নিচের সবকটি `A` রেকর্ড পয়েন্ট করুন এবং ডিপ্লয়ের আগে প্রোপাগেশন যাচাই করুন:
+
+| Host / Subdomain | Type | Value | উদ্দেশ্য |
+|---|---|---|---|
+| `jinishpotro.store` | `A` | `<SERVER_PUBLIC_IP>` | পাবলিক স্টোরফ্রন্ট |
+| `www.jinishpotro.store` | `A` | `<SERVER_PUBLIC_IP>` | স্টোরফ্রন্ট Alias |
+| `admin.jinishpotro.store` | `A` | `<SERVER_PUBLIC_IP>` | অ্যাডমিন কন্ট্রোল প্যানেল |
+| `vendor.jinishpotro.store` | `A` | `<SERVER_PUBLIC_IP>` | সংরক্ষিত ভেন্ডর পোর্টাল (ঐচ্ছিক) |
+
+DNS যাচাই কমান্ড:
+```bash
+dig +short jinishpotro.store A
+dig +short www.jinishpotro.store A
+dig +short admin.jinishpotro.store A
+dig +short vendor.jinishpotro.store A
+```
+
+---
+
+## ২. SSL সার্টিফিকেট এক্সপ্যানশন (Certbot)
+
+সাইটে `Strict-Transport-Security: max-age=31536000; includeSubDomains` চালু থাকায় প্রতিটি সক্রিয় সাবডোমেইনের জন্য বৈধ HTTPS সার্টিফিকেট থাকা বাধ্যতামূলক।
+
+সঠিক কমান্ড দেখতে চালাতে পারেন:
+```bash
+SSL_EXTRA_DOMAINS=admin.jinishpotro.store,vendor.jinishpotro.store ./bin/setup-ssl.sh
+```
+
+বিদ্যমান সার্টিফিকেট expand করার কমান্ড (প্রোডাকশন হোস্টে):
+```bash
+docker compose stop app
+sudo certbot certonly --standalone --expand \
+  -d jinishpotro.store \
+  -d www.jinishpotro.store \
+  -d admin.jinishpotro.store \
+  -d vendor.jinishpotro.store \
+  --email admin@jinishpotro.store \
+  --agree-tos --no-eff-email
+docker compose start app
+```
+
+---
+
+## ৩. `.env` কনফিগারেশন কী ও উদাহরণ
+
+সব প্যানেল সেপারেশন ফিচার কেবল `.env` দ্বারা নিয়ন্ত্রিত। `ADMIN_HOST` খালি থাকলে অ্যাপ লিগ্যাসি মোডে চলে।
+
+| `.env` Key | উদাহরণ মান (Level 1) | লিগ্যাসি / রোলব্যাক মান | বিবরণ |
+|---|---|---|---|
+| `SITE_URL` | `https://jinishpotro.store` | `https://jinishpotro.store` | স্টোরফ্রন্টের মূল URL (অপরিবর্তিত) |
+| `ADMIN_HOST` | `admin.jinishpotro.store` | *(খালি)* | অ্যাডমিন সাবডোমেইন; খালি রাখলে লিগ্যাসি মোড |
+| `ADMIN_URL` | `https://admin.jinishpotro.store/admin/` | *(খালি)* | অ্যাডমিনের অ্যাবসোলিউট বেস URL |
+| `ADMIN_REDIRECT_ENABLED` | `true` | `true` | `jinishpotro.store/admin/*` থেকে অ্যাডমিন হোস্টে 302 রিডাইরেক্ট |
+| `ADMIN_ALLOWED_IPS` | *(খালি বা CIDR লিস্ট)* | *(খালি)* | অ্যাডমিন হোস্টে IP/CIDR সীমাবদ্ধতা (উদা: `203.0.113.10,10.0.0.0/8`) |
+| `VENDOR_HOST` | `vendor.jinishpotro.store` | *(খালি)* | সংরক্ষিত ভেন্ডর সাবডোমেইন |
+| `VENDOR_URL` | `https://vendor.jinishpotro.store/seller/` | *(খালি)* | সংরক্ষিত ভেন্ডর বেস URL |
+| `SESSION_NAME_SHOP` | *(খালি)* | *(খালি)* | খালি থাকলে PHP ডিফল্ট কুকি (`PHPSESSID`) অক্ষত থাকে |
+| `SESSION_NAME_ADMIN` | `jp_admin` | *(খালি)* | অ্যাডমিন প্যানেলের সেশন কুকি নাম |
+| `SESSION_NAME_VENDOR` | `jp_vendor` | *(খালি)* | ভেন্ডর প্যানেলের সেশন কুকি নাম |
+
+---
+
+## ৪. ডিপ্লয়মেন্ট ক্রম (সার্ভার)
+
+১. **ডাটাবেস ব্যাকআপ নিন (বাধ্যতামূলক):**
+```bash
+docker compose exec db mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" php_admin_panel > backup_before_panel_sep_$(date +%Y%m%d_%H%M).sql
+```
+২. **DNS রেকর্ড ও SSL সার্টিফিকেট প্রস্তুত করুন** (ধাপ ১ ও ২)।
+৩. **কোড আপডেট এবং ইমেজ বিল্ড করুন:**
+```bash
+git pull origin main
+docker compose build app
+```
+৪. **প্রয়োজনে ইমেইল টেমপ্লেট অডিট করুন (রিড-অনলি):**
+```bash
+docker compose exec app php bin/audit-email-templates.php
+```
+৫. **`.env` ফাইলে নতুন কীগুলো যোগ করুন** (ধাপ ৩ অনুযায়ী) এবং কন্টেইনার রিস্টার্ট করুন:
+```bash
+docker compose up -d app
+```
+৬. **প্রয়োজন হলে CLI দিয়ে অ্যাডমিন অ্যাকাউন্ট তৈরি বা রিসেট করুন:**
+```bash
+docker compose exec app php bin/create-admin.php
+```
+
+---
+
+## ৫. ব্যবহারকারী ও অ্যাডমিনের অভিজ্ঞতা
+
+- **স্টোরফ্রন্ট গ্রাহক:** কোনো পরিবর্তন অনুভব করবেন না। গ্রাহকের কার্ট, লগইন সেশন (`PHPSESSID`) এবং `customer_remember` কুকি সম্পূর্ণ অক্ষত থাকবে।
+- **অ্যাডমিন ব্যবহারকারী:** কেবল প্রথমবার নতুন সাবডোমেইন `https://admin.jinishpotro.store/admin/login.php`-তে একবার লগইন করতে হবে (কারণ অ্যাডমিন সেশন কুকি `jp_admin` আলাদা হোস্ট-অনলি কুকিতে চলে) এবং ব্রাউজার বুকমার্ক আপডেট করতে হবে। পুরোনো `/admin/...` লিংকে গেলে স্বয়ংক্রিয়ভাবে নতুন সাবডোমেইনে রিডাইরেক্ট হবে।
+
+---
+
+## ৬. যাচাইকরণ কমান্ড (Verification)
+
+ডিপ্লয় শেষ হলে সার্ভার থেকেই নিচের কমান্ডগুলো চালিয়ে সব হোস্ট ও কুকি যাচাই করুন:
+
+```bash
+# Apache কনফিগারেশন সিনট্যাক্স যাচাই
+docker compose exec app bash -c '. /etc/apache2/envvars && apache2ctl -t'
+
+# প্যানেল ভেরিফিকেশন স্ক্রিপ্ট (কুকি ভ্যালু প্রিন্ট না করে স্ট্যাটাস ও হেডার পরীক্ষা)
+./bin/verify-panels.sh jinishpotro.store admin.jinishpotro.store vendor.jinishpotro.store
+
+# অটোমেটেড ইউনিট ও গার্ড টেস্ট
+docker compose exec app php tests/test_panel_separation_suite.php
+```
+
+ম্যানুয়াল `curl` উদাহরণ:
+```bash
+curl -Ik --resolve admin.jinishpotro.store:443:127.0.0.1 https://admin.jinishpotro.store/admin/login.php
+curl -Ik --resolve admin.jinishpotro.store:443:127.0.0.1 https://admin.jinishpotro.store/checkout
+curl -Ik --resolve jinishpotro.store:443:127.0.0.1 "https://jinishpotro.store/admin/orders.php?x=1"
+```
+
+---
+
+## ৭. রোলব্যাক পদ্ধতি (শুধু `.env` পরিবর্তনের মাধ্যমে)
+
+কোনো কোড রোলব্যাক বা ডাটাবেস পরিবর্তনের দরকার নেই। লিগ্যাসি এক-ডোমেইন আচরণে ফিরে যেতে `.env` ফাইলে নিচের মানগুলো খালি করে দিন:
+
+```ini
+ADMIN_HOST=
+ADMIN_URL=
+VENDOR_HOST=
+VENDOR_URL=
+ADMIN_ALLOWED_IPS=
+SESSION_NAME_ADMIN=
+SESSION_NAME_VENDOR=
+```
+
+তারপর কেবল অ্যাপ কন্টেইনার রিক্রিয়েট করুন:
+```bash
+docker compose up -d app
+```
+এতে `jinishpotro.store/admin/` পুনরায় আগের মতো কাজ করবে এবং কোনো প্যানেল গার্ড বা অতিরিক্ত ভহোস্ট থাকবে না।
+
+---
+
+## ৮. ট্রাবলশুটিং টেবিল
+
+| সমস্যা | সম্ভাব্য কারণ | সমাধান |
+|---|---|---|
+| `admin.jinishpotro.store`-এ ব্রাউজারে HSTS/SSL এরর | সার্টিফিকেটে `admin.` সাবডোমেইন নেই, ফ্যালব্যাক সেলফ-সাইনড চলছে | কন্টেইনার লগে `[SSL] WARNING` দেখুন এবং `certbot --expand` চালিয়ে `docker compose restart app` করুন |
+| `/admin/orders.php` রিডাইরেক্ট লুপ হচ্ছে | `ADMIN_REDIRECT_ENABLED` ভুলভাবে অ্যাডমিন ভহোস্টে চলে যাচ্ছে বা প্রক্সি `Host` ফরওয়ার্ড করছে না | `docker/apache.conf` ও প্রক্সির `Host` হেডার ফরওয়ার্ডিং পরীক্ষা করুন |
+| অ্যাডমিন হোস্ট থেকে `404` আসছে (অথচ `/admin/` ইউআরএল ঠিক) | `ADMIN_ALLOWED_IPS` এ বর্তমান পাবলিক IP/CIDR নেই বা `TRUSTED_PROXIES` অনুপস্থিত | `.env`-এ `ADMIN_ALLOWED_IPS` ও `TRUSTED_PROXIES` পরীক্ষা করুন (স্বাস্থ্য পরীক্ষা করতে সাময়িকভাবে খালি করুন) |
+| অর্ডার/রিভিউ ইমেইলে পুরোনো `jinishpotro.store/admin/...` লিংক যাচ্ছে | ডাটাবেসের `email_templates` রো-তে হার্ডকোডেড `/admin/` পাথ আছে | `php bin/audit-email-templates.php` চালিয়ে পাওয়া টেমপ্লেটগুলো অ্যাডমিন প্যানেলে প্লেসহোল্ডার (`{{admin_order_url}}`) দিয়ে আপডেট করুন |
+| ক্রন জবে `ADMIN_HOST` বা `ADMIN_URL` পাচ্ছে না | `/etc/environment` পুরোনো ছিল | `docker compose restart app` করুন; `docker/entrypoint.sh` `ADMIN_` ও `VENDOR_` প্রিফিক্স ওভাররাইট করে দেয় |

@@ -49,7 +49,7 @@ docker compose up -d
 | Service | Host Port | Internal Port | Description | Default Credentials |
 |---|---|---|---|---|
 | **E-Commerce Storefront** | `http://localhost:80` | `80` | Customer shop, catalog, cart, checkout | Public |
-| **Admin Control Panel** | `http://localhost:80/admin/` | `80` | Backoffice management & settings | `admin@admin.com` / `admin123` |
+| **Admin Control Panel** | `https://admin.jinishpotro.store/admin/login.php` *(legacy: `http://localhost:80/admin/`)* | `80` / `443` | Backoffice management & settings | Provision via `php bin/create-admin.php` |
 | **Grafana Dashboards** | `http://localhost:3000` | `3000` | Real-time monitoring & KPIs | `admin` / `admin` (or Anonymous Viewer) |
 | **Prometheus Metrics** | `http://localhost:9090` | `9090` | Time-series query engine | Public |
 | **MySQL Database** | `localhost:3306` | `3306` | Relational database | `jinispotro` / `secret123` (root: `rootsecret123`) |
@@ -89,14 +89,19 @@ docker compose up -d --build
 ```
 
 ### Option A: Using Certbot on EC2 Host
-To generate Let's Encrypt certificates directly on your EC2 host:
+To generate or expand Let's Encrypt certificates for the storefront and panel subdomains:
 ```bash
 sudo apt update && sudo apt install -y certbot
-sudo certbot certonly --standalone -d jinishpotro.store -d www.jinishpotro.store
+# Print exact certbot --expand command and required DNS A records:
+SSL_EXTRA_DOMAINS=admin.jinishpotro.store,vendor.jinishpotro.store ./bin/setup-ssl.sh
+
+# Example issuance / expansion:
+sudo certbot certonly --standalone --expand -d jinishpotro.store -d www.jinishpotro.store -d admin.jinishpotro.store -d vendor.jinishpotro.store --email admin@jinishpotro.store --agree-tos --no-eff-email
 
 # Restart the app container to immediately load the new SSL certificates:
 docker compose restart app
 ```
+For full Level 1 subdomain deployment and rollback instructions, see [`docs/PANEL_SEPARATION_RUNBOOK.md`](PANEL_SEPARATION_RUNBOOK.md).
 
 ### Option B: Using Cloudflare or AWS ALB / CloudFront
 If using Cloudflare or AWS Application Load Balancer / CloudFront:
@@ -125,6 +130,12 @@ docker compose logs -f grafana prometheus
 
 ### Run Migrations & Background Tasks Inside Container
 ```bash
+# Provision or reset an admin account (replaces removed web installer)
+docker compose exec app php bin/create-admin.php
+
+# Audit email templates for hardcoded /admin/ URLs (read-only)
+docker compose exec app php bin/audit-email-templates.php
+
 # Check migration status
 docker compose exec app php bin/migrate.php status
 
