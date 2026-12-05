@@ -570,7 +570,7 @@ hook_register('order.placed', function (array $data) {
             'order_number' => (string)$order['order_number'],
             'phone'        => $trackContact,
         ]);
-        $adminOrderUrl = mail_absolute_url('admin/order_view.php?id=' . (int)$order['id']);
+        $adminOrderUrl = admin_absolute_url('order_view.php?id=' . (int)$order['id']);
 
         $accountOrderUrl = !empty($order['customer_id'])
             ? mail_route_url('account_order', ['o' => (string)$order['order_number']])
@@ -687,7 +687,7 @@ hook_register('stock.low', function (array $data) {
             return; // Throttled
         }
 
-        $adminProductUrl = rtrim(BASE_URL, '/') . '/admin/product_form.php?id=' . $pid;
+        $adminProductUrl = admin_absolute_url('product_form.php?id=' . $pid);
         $vars = [
             'product_name'      => $data['product_name'] ?? 'Product',
             'variant_label'     => $data['label'] ?? '',

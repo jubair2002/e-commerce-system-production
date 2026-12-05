@@ -115,10 +115,35 @@ if (!empty($envBaseUrl)) {
 
     define('BASE_URL', ($base === '' || $base === '/' || $base === '.') ? '/' : (rtrim($base, '/') . '/'));
 }
-define('ADMIN_URL', BASE_URL . 'admin/');
 
-// Absolute site URL (used in emails and background tasks)
+define('ADMIN_HOST', trim((string)env('ADMIN_HOST', '')));
+define('VENDOR_HOST', trim((string)env('VENDOR_HOST', '')));
+
 $isHttps = is_https();
+
+$envAdminUrl = trim((string)env('ADMIN_URL', ''));
+if ($envAdminUrl !== '') {
+    $adminUrl = rtrim($envAdminUrl, '/') . '/';
+    if ($isHttps && str_starts_with(strtolower($adminUrl), 'http://')) {
+        $adminUrl = 'https://' . substr($adminUrl, 7);
+    }
+    define('ADMIN_URL', $adminUrl);
+} else {
+    define('ADMIN_URL', BASE_URL . 'admin/');
+}
+
+$envVendorUrl = trim((string)env('VENDOR_URL', ''));
+if ($envVendorUrl !== '') {
+    $vendorUrl = rtrim($envVendorUrl, '/') . '/';
+    if ($isHttps && str_starts_with(strtolower($vendorUrl), 'http://')) {
+        $vendorUrl = 'https://' . substr($vendorUrl, 7);
+    }
+    define('VENDOR_URL', $vendorUrl);
+} else {
+    define('VENDOR_URL', BASE_URL . 'seller/');
+}
+
+// Absolute site URL (used in emails and background tasks; storefront-only)
 $envSiteUrl = env('SITE_URL');
 if (!empty($envSiteUrl)) {
     $siteUrl = rtrim((string)$envSiteUrl, '/') . '/';

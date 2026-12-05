@@ -29,6 +29,85 @@ function admin_url(string $path = ''): string
     return ADMIN_URL . ltrim($path, '/');
 }
 
+/**
+ * Build a full https URL for a given panel ('shop', 'admin', or 'vendor').
+ * In legacy mode (no ADMIN_HOST / VENDOR_HOST or absolute panel URL configured),
+ * falls back to SITE_URL plus the existing panel path.
+ */
+function panel_absolute_url(string $panel, string $path = ''): string
+{
+    $panel = strtolower(trim($panel));
+    $cleanPath = ltrim($path, '/');
+
+    $siteBase = (defined('SITE_URL') && SITE_URL) ? rtrim((string)SITE_URL, '/') : '';
+    if ($siteBase === '' || !preg_match('#^https?://#i', $siteBase)) {
+        $host = $_SERVER['HTTP_HOST'] ?? 'jinishpotro.store';
+        $siteBase = 'https://' . $host;
+    }
+
+    if ($panel === 'admin') {
+        if ($cleanPath === 'admin') {
+            $cleanPath = '';
+        } elseif (str_starts_with($cleanPath, 'admin/')) {
+            $cleanPath = substr($cleanPath, 6);
+        }
+
+        $adminUrl = defined('ADMIN_URL') ? (string)ADMIN_URL : '';
+        if ($adminUrl !== '' && preg_match('#^https?://#i', $adminUrl)) {
+            $origin = rtrim($adminUrl, '/');
+            if (str_starts_with(strtolower($origin), 'http://')) {
+                $origin = 'https://' . substr($origin, 7);
+            }
+            return $origin . '/' . $cleanPath;
+        }
+
+        $adminHost = defined('ADMIN_HOST') ? trim((string)ADMIN_HOST) : '';
+        if ($adminHost !== '') {
+            $adminHost = preg_replace('#^https?://#i', '', $adminHost);
+            $adminHost = rtrim((string)$adminHost, '/');
+            return 'https://' . $adminHost . '/admin/' . $cleanPath;
+        }
+
+        return $siteBase . '/admin/' . $cleanPath;
+    }
+
+    if ($panel === 'vendor') {
+        if ($cleanPath === 'seller') {
+            $cleanPath = '';
+        } elseif (str_starts_with($cleanPath, 'seller/')) {
+            $cleanPath = substr($cleanPath, 7);
+        }
+
+        $vendorUrl = defined('VENDOR_URL') ? (string)VENDOR_URL : '';
+        if ($vendorUrl !== '' && preg_match('#^https?://#i', $vendorUrl)) {
+            $origin = rtrim($vendorUrl, '/');
+            if (str_starts_with(strtolower($origin), 'http://')) {
+                $origin = 'https://' . substr($origin, 7);
+            }
+            return $origin . '/' . $cleanPath;
+        }
+
+        $vendorHost = defined('VENDOR_HOST') ? trim((string)VENDOR_HOST) : '';
+        if ($vendorHost !== '') {
+            $vendorHost = preg_replace('#^https?://#i', '', $vendorHost);
+            $vendorHost = rtrim((string)$vendorHost, '/');
+            return 'https://' . $vendorHost . '/seller/' . $cleanPath;
+        }
+
+        return $siteBase . '/seller/' . $cleanPath;
+    }
+
+    return $siteBase . '/' . $cleanPath;
+}
+
+/**
+ * Shortcut for building a full https URL on the admin panel's origin.
+ */
+function admin_absolute_url(string $path = ''): string
+{
+    return panel_absolute_url('admin', $path);
+}
+
 if (!function_exists('shop_url')) {
     /**
      * Build a URL relative to the storefront (project root).
@@ -240,7 +319,10 @@ function redirect(string $path, int $code = 302): void
 /** Redirect to a path relative to the admin panel (ADMIN_URL). */
 function admin_redirect(string $path): void
 {
-    header('Location: ' . admin_url($path));
+    $target = (str_starts_with($path, 'http://') || str_starts_with($path, 'https://'))
+        ? $path
+        : admin_url($path);
+    header('Location: ' . $target);
     exit;
 }
 

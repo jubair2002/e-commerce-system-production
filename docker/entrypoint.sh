@@ -6,7 +6,7 @@ echo "=== Starting Jinishpotro Container (APP_ROLE=${APP_ROLE}) ==="
 
 # 1. Export container environment variables to /etc/environment cleanly (properly quoted + exported for cron)
 php -r '
-$prefixes = ["DB_","AWS_","S3_","STORAGE_","APP_","BASE_","SITE_","METRICS_","MAIL_","FORCE_HTTPS","REDIS_","CACHE_","SESSION_","RATE_","TRAFFIC_","TRUSTED_","UPLOADS_","LOCAL_"];
+$prefixes = ["DB_","AWS_","S3_","STORAGE_","APP_","BASE_","SITE_","ADMIN_","VENDOR_","METRICS_","MAIL_","FORCE_HTTPS","REDIS_","CACHE_","SESSION_","RATE_","TRAFFIC_","TRUSTED_","UPLOADS_","LOCAL_"];
 $lines = [];
 foreach ($_ENV as $k => $v) {
     foreach ($prefixes as $p) {
@@ -26,8 +26,15 @@ foreach (getenv() as $k => $v) {
     }
 }
 ksort($lines);
-file_put_contents("/etc/environment", implode("\n", $lines) . "\n");
-@chmod("/etc/environment", 0644);
+$payload = implode("\n", $lines) . "\n";
+$tmpEnv = "/etc/environment.tmp";
+if (@file_put_contents($tmpEnv, $payload) !== false) {
+    @chmod($tmpEnv, 0644);
+    @rename($tmpEnv, "/etc/environment");
+} else {
+    file_put_contents("/etc/environment", $payload);
+    @chmod("/etc/environment", 0644);
+}
 ' 2>/dev/null || true
 
 # 2. Wait for MySQL database to be accessible
