@@ -27,16 +27,16 @@ final class RedisSessionHandler implements SessionHandlerInterface, SessionUpdat
         return ConnectionManager::prefix() . '{sess:' . $id . '}:lock';
     }
 
-    private function ttlForData(string $data): int
+    public function ttlForData(string $data): int
     {
         $ttlAdmin = (int)(function_exists('env') ? env('SESSION_TTL_ADMIN', '28800') : 28800);
         $ttlUser  = (int)(function_exists('env') ? env('SESSION_TTL', '86400') : 86400);
         $ttlAnon  = (int)(function_exists('env') ? env('SESSION_TTL_ANON', '1800') : 1800);
 
-        if (str_contains($data, 'admin_id|') || str_contains($data, 'admin_user|')) {
+        if (preg_match('/(?:^|[;}])user\|a:/', $data)) {
             return max(300, $ttlAdmin);
         }
-        if (str_contains($data, 'customer_id|')) {
+        if (preg_match('/(?:^|[;}])(?:customer\|a:|cart\||applied_coupon\||checkout_token\||last_placed_order\|)/', $data)) {
             return max(300, $ttlUser);
         }
         return max(60, $ttlAnon);

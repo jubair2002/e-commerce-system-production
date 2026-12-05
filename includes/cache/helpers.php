@@ -27,16 +27,24 @@ function cache_stats(): array
 }
 
 /**
+ * Build the Redis state key for temporary actor-scoped state (e.g. CSV import previews).
+ */
+function state_temp_key(string $key): string
+{
+    $actorId = (int)($_SESSION['user']['id'] ?? 0);
+    return ConnectionManager::prefix() . '{import}:' . $actorId . ':' . $key;
+}
+
+/**
  * Store temporary large state (e.g. CSV import previews) in Redis 'state' role (1h TTL)
  * with automatic fallback to $_SESSION when Redis is unavailable.
  */
 function state_temp_set(string $key, $value, int $ttl = 3600): void
 {
-    $adminId = (int)($_SESSION['admin_id'] ?? $_SESSION['user_id'] ?? 0);
     $client = ConnectionManager::get('state');
     if ($client !== null) {
         try {
-            $rKey = ConnectionManager::prefix() . '{import}:' . $adminId . ':' . $key;
+            $rKey = state_temp_key($key);
             $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if ($json !== false) {
                 if (method_exists($client, 'setex')) {
@@ -56,11 +64,10 @@ function state_temp_set(string $key, $value, int $ttl = 3600): void
 
 function state_temp_get(string $key, $default = null)
 {
-    $adminId = (int)($_SESSION['admin_id'] ?? $_SESSION['user_id'] ?? 0);
     $client = ConnectionManager::get('state');
     if ($client !== null) {
         try {
-            $rKey = ConnectionManager::prefix() . '{import}:' . $adminId . ':' . $key;
+            $rKey = state_temp_key($key);
             $raw = $client->get($rKey);
             if ($raw !== false && $raw !== null) {
                 $decoded = json_decode((string)$raw, true);
@@ -78,11 +85,9 @@ function state_temp_get(string $key, $default = null)
 function state_temp_delete(string $key): void
 {
     unset($_SESSION[$key]);
-    $adminId = (int)($_SESSION['admin_id'] ?? $_SESSION['user_id'] ?? 0);
     $client = ConnectionManager::get('state');
     if ($client !== null) {
-        $rKey = ConnectionManager::prefix() . '{import}:' . $adminId . ':' . $key;
-        ConnectionManager::unlinkKeys('state', [$rKey]);
+        ConnectionManager::unlinkKeys('state', [state_temp_key($key)]);
     }
 }
 
