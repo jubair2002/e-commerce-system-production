@@ -171,7 +171,7 @@ try {
             mail_queue(
                 $adminEmail,
                 'New Product Review Submitted: ' . $product['name'],
-                "A new product review ({$rating} stars) was submitted by {$authorName} for '{$product['name']}'.\n\nTitle: {$title}\nStatus: {$status}\n\nModerate in Admin: " . url('admin/reviews.php'),
+                "A new product review ({$rating} stars) was submitted by {$authorName} for '{$product['name']}'.\n\nTitle: {$title}\nStatus: {$status}\n\nModerate in Admin: " . admin_absolute_url('reviews.php'),
                 false
             );
         }

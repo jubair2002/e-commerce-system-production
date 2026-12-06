@@ -501,6 +501,9 @@ function customer_login(string $email, string $pass, bool $remember = false): ar
 function customer_session_start(array $data): void
 {
     if (session_status() !== PHP_SESSION_ACTIVE) {
+        if (function_exists('panel_configure_session')) {
+            panel_configure_session();
+        }
         @session_start();
     }
     session_regenerate_id(true);
@@ -537,6 +540,9 @@ function customer_session_start(array $data): void
 function customer_logout(): void
 {
     if (session_status() !== PHP_SESSION_ACTIVE) {
+        if (function_exists('panel_configure_session')) {
+            panel_configure_session();
+        }
         @session_start();
     }
 

@@ -16,15 +16,22 @@ final class RedisCache implements CacheInterface
     private const NEG_SENTINEL  = "\x00__JP_NEG__\x00";
 
     private ArrayCache $l1;
-    private FileCacheDriver $fallback;
+    private CacheInterface $fallback;
     private array $nsVersionCache = [];
     private array $nsStats = [];
     private int $schemaVersion;
 
-    public function __construct(?FileCacheDriver $fallback = null)
+    public function __construct(?CacheInterface $fallback = null)
     {
         $this->l1 = new ArrayCache();
-        $this->fallback = $fallback ?? new FileCacheDriver();
+        if ($fallback !== null) {
+            $this->fallback = $fallback;
+        } else {
+            $isShared = function_exists('shared_state_enabled')
+                ? shared_state_enabled()
+                : ((string)(function_exists('env') ? env('SHARED_STATE', '0') : (getenv('SHARED_STATE') ?: '0')) === '1');
+            $this->fallback = $isShared ? new NullCache() : new FileCacheDriver();
+        }
         $this->schemaVersion = (int)(function_exists('env') ? env('CACHE_SCHEMA_VERSION', '1') : 1);
         if ($this->schemaVersion < 1) {
             $this->schemaVersion = 1;

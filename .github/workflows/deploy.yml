@@ -40,6 +40,10 @@ jobs:
             php bin/redis-lint.php
           fi
 
+      - name: Layered architecture boundary check
+        run: |
+          php bin/check-architecture.php
+
   deploy:
     name: Deploy to EC2 via Docker Compose
     needs: lint

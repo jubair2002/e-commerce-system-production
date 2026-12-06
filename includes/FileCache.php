@@ -37,9 +37,10 @@ final class FileCache
         }
 
         $mode = strtolower((string)(function_exists('env') ? env('CACHE_DRIVER', 'file') : (getenv('CACHE_DRIVER') ?: 'file')));
+        $isShared = shared_state_enabled();
         if ($mode === 'redis') {
-            self::$driver = new RedisCache(self::fileDriver());
-        } elseif ($mode === 'none' || $mode === 'null') {
+            self::$driver = new RedisCache($isShared ? new NullCache() : self::fileDriver());
+        } elseif ($mode === 'none' || $mode === 'null' || $isShared) {
             self::$driver = new NullCache();
         } else {
             self::$driver = self::fileDriver();

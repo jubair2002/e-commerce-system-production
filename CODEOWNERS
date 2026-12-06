@@ -1,0 +1,41 @@
+# Code Owners (placeholder team handles; replace with real GitHub teams)
+
+# Storefront paths
+/index.php                         @team-storefront
+/router.php                        @team-storefront
+/storefront/                       @team-storefront
+/account/                          @team-storefront
+/assets/                           @team-storefront
+/includes/layout/                  @team-storefront
+/includes/partials/                @team-storefront
+/includes/shop_bootstrap.php       @team-storefront
+/includes/customer_auth.php        @team-storefront
+
+# Admin panel
+/admin/                            @team-admin
+/src/Admin/                        @team-admin
+
+# Vendor / Seller portal
+/seller/                           @team-seller
+/src/Seller/                       @team-seller
+
+# Shared Domain & Support layers
+/src/Domain/                       @team-architecture @team-domain
+/src/Support/                      @team-architecture
+/bin/check-architecture.php        @team-architecture
+
+# Docker, Reverse Proxy & Deployment
+/Dockerfile                        @team-infra
+/docker-compose.yml                @team-infra
+/docker-compose.split.yml          @team-infra
+/docker/                           @team-infra
+/bin/setup-ssl.sh                  @team-infra
+/bin/verify-panels.sh              @team-infra
+/bin/verify-split.sh               @team-infra
+/bin/check-shared-state.php        @team-infra
+/monitoring/                       @team-infra
+
+# SQL & Database Migrations
+/sql/                              @team-dba @team-backend
+/migrations/                       @team-dba @team-backend
+/bin/migrate.php                   @team-dba @team-backend

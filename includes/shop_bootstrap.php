@@ -3,6 +3,12 @@
  * Storefront bootstrap.
  * Reuses the admin panel's config/DB and adds a few shop-specific helpers.
  */
+require_once __DIR__ . '/../config/env.php';
+require_once __DIR__ . '/panel.php';
+if (!defined('JP_PANEL_GUARDED')) {
+    require_panel('shop');
+}
+
 require_once __DIR__ . '/traffic.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/crypto.php';
@@ -14,8 +20,8 @@ require_once __DIR__ . '/customer_auth.php';
 require_once __DIR__ . '/images.php';
 require_once __DIR__ . '/analytics.php';
 
-// Silently restore customer session from remember-me token if present
-if (PHP_SAPI !== 'cli' && function_exists('customer_remember_restore')) {
+// Silently restore customer session from remember-me token if present (never on admin panel)
+if (PHP_SAPI !== 'cli' && current_panel() !== 'admin' && function_exists('customer_remember_restore')) {
     customer_remember_restore();
 }
 
@@ -28,7 +34,7 @@ if (PHP_SAPI !== 'cli' && function_exists('customer_remember_restore')) {
  */
 function check_storefront_maintenance(): void
 {
-    if (PHP_SAPI === 'cli') {
+    if (PHP_SAPI === 'cli' || current_panel() === 'admin') {
         return;
     }
     $script = $_SERVER['SCRIPT_NAME'] ?? '';

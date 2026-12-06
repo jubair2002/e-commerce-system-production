@@ -650,14 +650,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             update_setting('theme_accent_color', $_POST['theme_accent_color']);
         }
 
-        // Pretty URLs lockfile toggle + DB/cache sync for multi-container deployments
+        // Pretty URLs toggle: DB settings table is authoritative; sync lockfile only when SHARED_STATE=0
         $prettyOn = !empty($_POST['pretty_urls']);
         update_setting('pretty_urls', $prettyOn ? '1' : '0');
-        $lockFile = __DIR__ . '/../storage/pretty_urls.on';
-        if ($prettyOn) {
-            @file_put_contents($lockFile, date('c'));
-        } else {
-            if (file_exists($lockFile)) {
+        if (!shared_state_enabled()) {
+            $lockFile = __DIR__ . '/../storage/pretty_urls.on';
+            if ($prettyOn) {
+                @file_put_contents($lockFile, date('c'));
+            } elseif (file_exists($lockFile)) {
                 @unlink($lockFile);
             }
         }

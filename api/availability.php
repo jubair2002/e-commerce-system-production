@@ -3,6 +3,12 @@
  * Real-time product availability and stock API.
  * High-performance, unblocked session, ETag 304 caching, rate limiting.
  */
+require_once __DIR__ . '/../config/env.php';
+require_once __DIR__ . '/../includes/panel.php';
+require_panel(['admin', 'shop']);
+if (!defined('JP_PANEL_GUARDED')) {
+    define('JP_PANEL_GUARDED', true);
+}
 require_once __DIR__ . '/../includes/shop_bootstrap.php';
 
 // Check admin role from session before closing session write lock

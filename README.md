@@ -67,9 +67,13 @@ The entire production stack (PHP 8.2 Apache App, MySQL 8.0, Prometheus, pre-conf
    docker compose up -d
    ```
 
-3. **Access Your Services**:
-   - **Storefront**: `http://localhost/`
-   - **Admin Control Panel**: `http://localhost/admin/` (`admin@admin.com` / `admin123`)
+3. **Create Admin User & Access Your Services**:
+   - **Create / Reset Admin Account (CLI)** *(the web installer was removed for security)*:
+     ```bash
+     docker compose exec app php bin/create-admin.php
+     ```
+   - **Storefront**: `http://localhost/` (production: `https://jinishpotro.store/`)
+   - **Admin Control Panel**: `https://admin.jinishpotro.store/admin/login.php` (or `http://localhost/admin/login.php` in legacy single-host mode when `ADMIN_HOST` is empty)
    - **Grafana Dashboards**: `http://localhost:3000` (`admin` / `admin` or Anonymous Viewer)
    - **Prometheus Metrics Engine**: `http://localhost:9090`
 
@@ -103,13 +107,16 @@ BASE_URL=/
 APP_KEY=generate_64_random_characters_here
 ```
 
-### 3. Default Administrative Access
-The schema creates the initial administrative account:
-- **URL**: `http://localhost/admin/login.php`
-- **Email**: `admin@admin.com`
-- **Password**: `admin123`
-
-*(Be sure to update this password immediately upon first login).*
+### 3. Administrative Access (CLI Provisioning)
+The legacy web installer has been removed for security. Create or reset an active administrator account via CLI:
+```bash
+php bin/create-admin.php
+# Or inside Docker:
+docker compose exec app php bin/create-admin.php
+```
+Then log in at:
+- **Subdomain mode (`ADMIN_HOST` set)**: `https://admin.jinishpotro.store/admin/login.php`
+- **Legacy single-host mode (`ADMIN_HOST` empty)**: `http://localhost/admin/login.php`
 
 ---
 
@@ -192,7 +199,7 @@ The application features a production-grade, enterprise storage abstraction laye
 ### Administrative Control Panel Configuration
 
 Storage can also be configured and monitored directly in the browser:
-1. Log in to the Admin Panel (`/admin/login.php`) as Super Admin.
+1. Log in to the Admin Panel (`https://admin.jinishpotro.store/admin/login.php`, or `/admin/login.php` in legacy mode) as Super Admin.
 2. Navigate to **Settings** &rarr; **Storage & AWS S3** tab.
 3. Select your desired Storage Mode (Local Disk Only, AWS S3 Only, or Dual Primary/Fallback).
 4. Enter your S3 bucket name, region, CloudFront URL, and optional credentials.

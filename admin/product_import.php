@@ -10,68 +10,11 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/../includes/product_import_pipeline.php';
 require_permission('products.create', 'products.edit');
 
 $pageTitle = 'Import Products via CSV';
 $pdo = db();
-
-// -------------------------------------------------------------------------
-// Helper: Normalize CSV Header
-// -------------------------------------------------------------------------
-function normalize_csv_header(string $header): string
-{
-    $header = trim(strtolower($header));
-    $header = preg_replace('/^\xEF\xBB\xBF/', '', $header); // Strip UTF-8 BOM
-    $header = str_replace([' ', '-', '_'], '', $header);
-
-    $aliasMap = [
-        'name'             => ['name', 'productname', 'title', 'itemname', 'producttitle', 'item'],
-        'sku'              => ['sku', 'productsku', 'itemsku', 'itemcode', 'code', 'barcode'],
-        'testing_code'     => ['testingcode', 'testingid', 'testid', 'internalid', 'internalcode'],
-        'testing_status'   => ['testingstatus', 'validationstatus', 'teststatus'],
-        'cost_rmb'         => ['costrmb', 'rmbcost', 'sourcingcostrmb', 'sourcingrmb', 'rmb'],
-        'rmb_exchange_rate'=> ['rmbexchangerate', 'exchangerate', 'rmbrate'],
-        'cost_bdt'         => ['costbdt', 'bdtcost', 'purchasecost', 'purchasecostbdt'],
-        'freight_customs_bdt' => ['freightcustomsbdt', 'freightcustoms', 'freight', 'customs', 'freightbdt'],
-        'product_type'     => ['producttype', 'type', 'itemtype', 'kind', 'productkind', 'productswithoption', 'productwithoptions', 'productswithoptions', 'productwithoption'],
-        'category'         => ['category', 'categories', 'categoryname', 'cat', 'cats', 'collection', 'collections', 'department', 'departments', 'productcategory', 'productcategories', 'taxonomies'],
-        'price'            => ['price', 'regularprice', 'retailprice', 'cost', 'mrp', 'standardprice'],
-        'sale_price'       => ['saleprice', 'discountprice', 'discountedprice', 'specialprice', 'offerprice'],
-        'stock'            => ['stock', 'quantity', 'qty', 'inventory', 'stockcount', 'amount'],
-        'short_description'=> ['shortdescription', 'summary', 'brief', 'tagline', 'shortdesc'],
-        'description'      => ['description', 'details', 'body', 'fulldescription', 'content', 'desc'],
-        'brand'            => ['brand', 'manufacturer', 'vendor', 'maker'],
-        'tags'             => ['tags', 'labels'],
-        'weight_g'         => ['weight', 'weightg', 'weightinms', 'weightgrams'],
-        'image'            => ['image', 'imageurl', 'img', 'photo', 'picture', 'thumbnail'],
-        'status'           => ['status', 'visibility', 'state'],
-        'featured'         => ['featured', 'isfeatured', 'highlight', 'promoted'],
-        'low_stock'        => ['lowstockthreshold', 'lowstock', 'alertstock'],
-        'meta_title'       => ['metatitle', 'seotitle', 'pagetitle', 'headertitle', 'seometatitle'],
-        'meta_description' => ['metadescription', 'seodescription', 'metadesc', 'seodesc', 'meta_desc', 'seometadescription'],
-        'meta_keywords'    => ['metakeywords', 'seokeywords', 'keywords', 'metatags', 'seometakeywords'],
-        'parent'           => ['parent', 'parentsku', 'parentname', 'parentid'],
-        'options'          => ['options', 'variants', 'attributes', 'variations', 'numberofvariants', 'variantcount', 'numvariants'],
-        'color'            => ['color', 'colour', 'colors', 'colours'],
-        'size'             => ['size', 'sizes'],
-        'model'            => ['model', 'models'],
-        'storage'          => ['storage', 'capacity'],
-        'option1_name'     => ['option1name', 'attribute1name'],
-        'option1_value'    => ['option1value', 'attribute1value'],
-        'option2_name'     => ['option2name', 'attribute2name'],
-        'option2_value'    => ['option2value', 'attribute2value'],
-        'option3_name'     => ['option3name', 'attribute3name'],
-        'option3_value'    => ['option3value', 'attribute3value'],
-    ];
-
-    foreach ($aliasMap as $canonical => $aliases) {
-        if (in_array($header, $aliases, true)) {
-            return $canonical;
-        }
-    }
-
-    return $header;
-}
 
 // -------------------------------------------------------------------------
 // Helper: Detect Delimiter
@@ -398,93 +341,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
                             $opt3Name         = $getVal('option3_name');
                             $opt3Val          = $getVal('option3_value');
 
-                            $parsedOptions = [];
-                            if ($optionsRaw !== '') {
-                                $parts = explode('|', $optionsRaw);
-                                foreach ($parts as $p) {
-                                    $p = trim($p);
-                                    if (str_contains($p, ':')) {
-                                        [$oName, $oVals] = explode(':', $p, 2);
-                                        $oName = trim($oName);
-                                        $vList = array_values(array_filter(array_map('trim', explode(',', $oVals)), fn($x) => $x !== ''));
-                                        if ($oName !== '' && !empty($vList)) {
-                                            $parsedOptions[$oName] = $vList;
-                                        }
-                                    } else {
-                                        $vList = array_values(array_filter(array_map('trim', explode(',', $p)), fn($x) => $x !== ''));
-                                        if (!empty($vList)) {
-                                            $parsedOptions['Model'] = $vList;
-                                        }
-                                    }
-                                }
-                            }
-                            if ($colorRaw !== '') {
-                                $cList = array_values(array_filter(array_map('trim', explode(',', $colorRaw)), fn($x) => $x !== ''));
-                                if (!empty($cList)) $parsedOptions['Color'] = $cList;
-                            }
-                            if ($sizeRaw !== '') {
-                                $sList = array_values(array_filter(array_map('trim', explode(',', $sizeRaw)), fn($x) => $x !== ''));
-                                if (!empty($sList)) $parsedOptions['Size'] = $sList;
-                            }
-                            if ($modelRaw !== '') {
-                                $mList = array_values(array_filter(array_map('trim', explode(',', $modelRaw)), fn($x) => $x !== ''));
-                                if (!empty($mList)) $parsedOptions['Model'] = $mList;
-                            }
-                            if ($storageRaw !== '') {
-                                $stList = array_values(array_filter(array_map('trim', explode(',', $storageRaw)), fn($x) => $x !== ''));
-                                if (!empty($stList)) $parsedOptions['Storage'] = $stList;
-                            }
-                            if ($opt1Name !== '' && $opt1Val !== '') {
-                                $vList = array_values(array_filter(array_map('trim', explode(',', $opt1Val)), fn($x) => $x !== ''));
-                                if (!empty($vList)) $parsedOptions[$opt1Name] = $vList;
-                            }
-                            if ($opt2Name !== '' && $opt2Val !== '') {
-                                $vList = array_values(array_filter(array_map('trim', explode(',', $opt2Val)), fn($x) => $x !== ''));
-                                if (!empty($vList)) $parsedOptions[$opt2Name] = $vList;
-                            }
-                            if ($opt3Name !== '' && $opt3Val !== '') {
-                                $vList = array_values(array_filter(array_map('trim', explode(',', $opt3Val)), fn($x) => $x !== ''));
-                                if (!empty($vList)) $parsedOptions[$opt3Name] = $vList;
-                            }
-
-                            // Calculate total combinations from options
-                            $comboCount = 0;
-                            if (!empty($parsedOptions)) {
-                                $comboCount = 1;
-                                foreach ($parsedOptions as $optVals) {
-                                    $cnt = count($optVals);
-                                    if ($cnt > 0) {
-                                        $comboCount *= $cnt;
-                                    }
-                                }
-                            }
-
-                            $isExplicitlyVariable = in_array(strtolower($productTypeRaw), [
-                                'variable', 'configurable', 'config', 'var',
-                                'products with option', 'product with options', 'products with options', 'product with option',
-                                'options', 'with options', 'with option', 'has options'
-                            ], true);
-
-                            $isExplicitlySimple = in_array(strtolower($productTypeRaw), [
-                                'simple', 'simple product', 'standalone', 'single', 'standard', 'no options'
-                            ], true);
-
-                            $isVariantRow = in_array(strtolower($productTypeRaw), ['variant', 'variation'], true) || $parentRef !== '';
-
-                            // Product type rule:
-                            // If a product has multiple variants (combinations > 1), it is "Products with option" (variable).
-                            // If a product has only 1 variant (or 0 options), it will be considered as simple.
-                            if ($isVariantRow) {
-                                $productType = 'variant';
-                            } elseif ($comboCount > 1) {
-                                $productType = 'variable';
-                            } elseif ($comboCount === 1) {
-                                $productType = 'simple';
-                            } elseif ($isExplicitlyVariable) {
-                                $productType = 'variable';
-                            } else {
-                                $productType = 'simple';
-                            }
+                            $parsedOptions = product_import_parse_options([
+                                'options'       => $optionsRaw,
+                                'color'         => $colorRaw,
+                                'size'          => $sizeRaw,
+                                'model'         => $modelRaw,
+                                'storage'       => $storageRaw,
+                                'option1_name'  => $opt1Name,
+                                'option1_value' => $opt1Val,
+                                'option2_name'  => $opt2Name,
+                                'option2_value' => $opt2Val,
+                                'option3_name'  => $opt3Name,
+                                'option3_value' => $opt3Val,
+                            ]);
+                            $comboCount = product_import_count_combinations($parsedOptions);
+                            $productType = product_import_detect_product_type($productTypeRaw, $comboCount, $parentRef);
 
                             // Row validation
                             $rowErrors = [];
@@ -925,119 +796,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
 
             // Generate options and variant combinations for configurable products
             if ($actualProductType === 'variable' && !empty($r['options']) && !empty($targetProdId)) {
-                $optPos = 0;
-                $valueMap = [];
-                $optIdMap = [];
-
-                foreach ($r['options'] as $optName => $optVals) {
-                    $optPos++;
-                    $isColor = (bool)preg_match('/colou?r/i', $optName);
-                    $dispType = $isColor ? 'swatch' : 'button';
-
-                    $stmtCheckOpt = $pdo->prepare("SELECT id FROM product_options WHERE product_id = :pid AND LOWER(name) = :n LIMIT 1");
-                    $stmtCheckOpt->execute([':pid' => $targetProdId, ':n' => strtolower($optName)]);
-                    $optId = $stmtCheckOpt->fetchColumn();
-
-                    if (!$optId) {
-                        $stmtInsOpt = $pdo->prepare("INSERT INTO product_options (product_id, name, display_type, position) VALUES (:pid, :n, :dt, :pos)");
-                        $stmtInsOpt->execute([':pid' => $targetProdId, ':n' => $optName, ':dt' => $dispType, ':pos' => $optPos]);
-                        $optId = (int)$pdo->lastInsertId();
-                    } else {
-                        $optId = (int)$optId;
-                    }
-                    $optIdMap[$optName] = $optId;
-
-                    $valPos = 0;
-                    foreach ($optVals as $valStr) {
-                        $valPos++;
-                        $hex = $isColor ? color_name_to_hex($valStr) : null;
-
-                        $stmtCheckVal = $pdo->prepare("SELECT id FROM product_option_values WHERE option_id = :oid AND LOWER(value) = :v LIMIT 1");
-                        $stmtCheckVal->execute([':oid' => $optId, ':v' => strtolower($valStr)]);
-                        $valId = $stmtCheckVal->fetchColumn();
-
-                        if (!$valId) {
-                            $stmtInsVal = $pdo->prepare("INSERT INTO product_option_values (option_id, value, swatch_hex, position) VALUES (:oid, :v, :hex, :pos)");
-                            $stmtInsVal->execute([':oid' => $optId, ':v' => $valStr, ':hex' => $hex, ':pos' => $valPos]);
-                            $valId = (int)$pdo->lastInsertId();
-                        } else {
-                            $valId = (int)$valId;
-                        }
-                        $valueMap[$optName][$valStr] = $valId;
-                    }
-                }
-
-                // Generate Cartesian combinations
-                $arrays = array_values($r['options']);
-                $keys = array_keys($r['options']);
-                $combos = [[]];
-                foreach ($arrays as $idx => $values) {
-                    $newCombos = [];
-                    foreach ($combos as $combo) {
-                        foreach ($values as $val) {
-                            $newCombos[] = array_merge($combo, [$keys[$idx] => $val]);
-                        }
-                    }
-                    $combos = $newCombos;
-                }
-
-                $comboCount = count($combos);
-                $initialStock = (int)$r['stock'];
-                $perVariantStock = $comboCount > 0 ? (int)floor($initialStock / $comboCount) : 0;
-                $stockRemainder = $comboCount > 0 ? ($initialStock % $comboCount) : 0;
-
-                $vPosition = 0;
-                foreach ($combos as $cIdx => $combo) {
-                    $vPosition++;
-                    $valIds = [];
-                    $comboSlugs = [];
-                    foreach ($combo as $optName => $valStr) {
-                        $vId = $valueMap[$optName][$valStr] ?? null;
-                        if ($vId) {
-                            $valIds[] = $vId;
-                            $comboSlugs[] = slugify($valStr);
-                        }
-                    }
-                    if (empty($valIds)) continue;
-
-                    $optionHash = variant_hash($valIds);
-                    $vSku = !empty($r['sku']) ? ($r['sku'] . '-' . implode('-', $comboSlugs)) : null;
-                    $vStock = $perVariantStock + ($cIdx === 0 ? $stockRemainder : 0);
-
-                    $stmtCheckVar = $pdo->prepare("SELECT id, stock FROM product_variants WHERE product_id = :pid AND option_hash = :hash LIMIT 1");
-                    $stmtCheckVar->execute([':pid' => $targetProdId, ':hash' => $optionHash]);
-                    $existingVar = $stmtCheckVar->fetch(PDO::FETCH_ASSOC);
-
-                    if (!$existingVar) {
-                        $stmtInsVar = $pdo->prepare("
-                            INSERT INTO product_variants
-                                (product_id, option_hash, sku, price, sale_price, stock, status, position)
-                            VALUES
-                                (:pid, :hash, :sku, :price, :sp, :stock, 'active', :pos)
-                        ");
-                        $stmtInsVar->execute([
-                            ':pid'   => $targetProdId,
-                            ':hash'  => $optionHash,
-                            ':sku'   => $vSku,
-                            ':price' => number_format((float)$r['price'], 2, '.', ''),
-                            ':sp'    => $r['sale_price'] !== null ? number_format((float)$r['sale_price'], 2, '.', '') : null,
-                            ':stock' => $vStock,
-                            ':pos'   => $vPosition,
-                        ]);
-                        $variantId = (int)$pdo->lastInsertId();
-
-                        $stmtLink = $pdo->prepare("INSERT IGNORE INTO product_variant_values (variant_id, option_id, option_value_id) VALUES (?, ?, ?)");
-                        foreach ($combo as $optName => $valStr) {
-                            $oId = $optIdMap[$optName];
-                            $vId = $valueMap[$optName][$valStr];
-                            $stmtLink->execute([$variantId, $oId, $vId]);
-                        }
-
-                        if ($vStock > 0 && function_exists('stock_adjust')) {
-                            stock_adjust($targetProdId, $variantId, $vStock, 'restock', null, 'Initial variant stock from CSV import');
-                        }
-                    }
-                }
+                product_import_sync_variants($pdo, (int)$targetProdId, $r['options'], [
+                    'parent_sku'        => (string)($r['sku'] ?? ''),
+                    'price'             => (float)$r['price'],
+                    'sale_price'        => $r['sale_price'],
+                    'initial_stock'     => (int)$r['stock'],
+                    'adjust_stock'      => true,
+                    'stock_reason_note' => 'Initial variant stock from CSV import',
+                ]);
             }
         }
 
