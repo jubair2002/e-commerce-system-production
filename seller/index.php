@@ -1,37 +1,23 @@
 <?php
 /**
- * Reserved Vendor Portal Entry Placeholder.
- * Returns 404 unless VENDOR_PORTAL_ENABLED=true.
+ * Seller Portal Dashboard (placeholder until V8).
  */
 
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/config/env.php';
-require_once dirname(__DIR__) . '/includes/panel.php';
-
-require_panel('vendor');
-
-$enabled = env('VENDOR_PORTAL_ENABLED', false);
-$isEnabled = ($enabled === true || $enabled === 'true' || $enabled === '1');
-
-if (!$isEnabled) {
-    http_response_code(404);
-    header('Content-Type: text/plain; charset=UTF-8');
-    echo "404 Not Found\n";
-    exit;
-}
-
-http_response_code(200);
-header('Content-Type: text/html; charset=UTF-8');
-?><!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vendor Portal — Not Ready</title>
-</head>
-<body>
-<h1>Vendor Portal</h1>
-<p>The vendor portal is reserved and not yet enabled.</p>
-</body>
-</html>
+require_once __DIR__ . '/includes/auth.php';
+$pageTitle = t('dashboard.title');
+require_once __DIR__ . '/includes/header.php';
+?>
+<div class="row g-3">
+  <div class="col-12">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-2"><?= e(t('dashboard.title')) ?></h1>
+        <p class="mb-1"><?= e(t('dashboard.welcome')) ?></p>
+        <p class="text-muted small mb-0"><?= e(t('dashboard.empty_hint')) ?></p>
+      </div>
+    </div>
+  </div>
+</div>
+<?php require_once __DIR__ . '/includes/footer.php'; ?>
