@@ -80,6 +80,15 @@ $canSeeConfig = has_permission(
                 </a>
               </li>
             <?php endif; ?>
+            <?php if (has_permission('vendors.approve') || has_role('admin')): ?>
+              <li class="nav-item">
+                <a href="<?= e(admin_url('product_approvals.php')) ?>"
+                   class="nav-link <?= active_if($current === 'product_approvals.php') ?>">
+                  <i class="nav-icon bi bi-check2-square"></i>
+                  <p>Product Approvals</p>
+                </a>
+              </li>
+            <?php endif; ?>
           <?php endif; ?>
 
           <?php if (has_permission('analytics.view') || has_role('admin', 'editor')): ?>
