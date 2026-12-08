@@ -1560,7 +1560,7 @@ include __DIR__ . '/includes/header.php';
           </button>
           <a href="<?= e(admin_url('products.php')) ?>" class="btn btn-light w-100 mb-2">Cancel</a>
           <?php if ($id && !empty($product['slug'])): ?>
-            <a href="<?= e(url('product.php?slug=' . urlencode($product['slug']))) ?>" target="_blank" class="btn btn-outline-secondary w-100">
+            <a href="<?= e(storefront_url('product.php?slug=' . urlencode($product['slug']))) ?>" target="_blank" class="btn btn-outline-secondary w-100">
               <i class="bi bi-box-arrow-up-right"></i> View on store
             </a>
           <?php endif; ?>

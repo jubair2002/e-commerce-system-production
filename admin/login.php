@@ -420,7 +420,7 @@ $bgUrl = url('assets/images/login-bg.jpg');
   </div>
 
   <div class="d-flex align-items-center gap-2 gap-sm-3 ms-auto">
-    <a href="<?= e(url()) ?>" class="now-nav-link d-inline-flex align-items-center gap-1" title="Return to storefront">
+    <a href="<?= e(storefront_url()) ?>" class="now-nav-link d-inline-flex align-items-center gap-1" title="Return to storefront">
       <i class="bi bi-shop"></i>
       <span>Storefront</span>
     </a>

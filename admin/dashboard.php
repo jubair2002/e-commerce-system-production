@@ -352,7 +352,7 @@ include __DIR__ . '/includes/header.php';
       <a href="<?= e(admin_url('orders.php')) ?>" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-receipt me-1"></i> Orders
       </a>
-      <a href="<?= e(url()) ?>" target="_blank" class="btn btn-outline-secondary btn-sm">
+      <a href="<?= e(storefront_url()) ?>" target="_blank" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-box-arrow-up-right me-1"></i> View Store
       </a>
     </div>

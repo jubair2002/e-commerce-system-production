@@ -700,7 +700,7 @@ include __DIR__ . '/includes/header.php';
                 </td>
                 <td class="small text-muted"><?= date('M j, Y', strtotime($w['added_at'])) ?></td>
                 <td class="text-end">
-                  <a href="<?= e(shop_url('product.php?slug=' . urlencode($w['slug']))) ?>" target="_blank" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 0.8rem;">
+                  <a href="<?= e(storefront_url('product.php?slug=' . urlencode($w['slug']))) ?>" target="_blank" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 0.8rem;">
                     View on Store <i class="bi bi-box-arrow-up-right ms-1"></i>
                   </a>
                 </td>

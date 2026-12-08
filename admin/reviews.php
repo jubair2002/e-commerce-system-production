@@ -216,7 +216,7 @@ require_once __DIR__ . '/includes/header.php';
                       <img src="<?= e(product_image_url($r['product_image'])) ?>" alt="" class="rounded" style="width: 40px; height: 40px; object-fit: cover;">
                     <?php endif; ?>
                     <div>
-                      <a href="<?= e(route('product', ['slug' => $r['product_slug']])) ?>" target="_blank" class="fw-semibold text-dark text-decoration-none small d-block text-truncate" style="max-width: 140px;">
+                      <a href="<?= e(storefront_route('product', ['slug' => $r['product_slug']])) ?>" target="_blank" class="fw-semibold text-dark text-decoration-none small d-block text-truncate" style="max-width: 140px;">
                         <?= e($r['product_name']) ?>
                       </a>
                       <span class="text-muted" style="font-size: 11px;">#<?= (int)$r['product_id'] ?></span>

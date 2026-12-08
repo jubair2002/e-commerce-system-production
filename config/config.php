@@ -178,8 +178,14 @@ if (!empty($envSiteUrl)) {
     }
     define('SITE_URL', $siteUrl);
 } else {
-    $scheme  = $isHttps ? 'https://' : 'http://';
-    $host    = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $scheme = $isHttps ? 'https://' : 'http://';
+    $host   = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $hostOnlyLower = strtolower(explode(':', (string)$host)[0]);
+    if (ADMIN_HOST !== '' && $hostOnlyLower === strtolower(ADMIN_HOST) && str_starts_with($hostOnlyLower, 'admin.')) {
+        $host = substr((string)$host, 6);
+    } elseif (VENDOR_HOST !== '' && $hostOnlyLower === strtolower(VENDOR_HOST) && str_starts_with($hostOnlyLower, 'vendor.')) {
+        $host = substr((string)$host, 7);
+    }
     define('SITE_URL', rtrim($scheme . $host . BASE_URL, '/') . '/');
 }
 

@@ -117,7 +117,7 @@ require_once __DIR__ . '/includes/header.php';
                 </form>
               </td>
               <td class="text-end">
-                <a href="<?= e(route('page', ['slug' => $p['slug']])) ?>" target="_blank" class="btn btn-sm btn-outline-secondary" title="View live page">
+                <a href="<?= e(storefront_route('page', ['slug' => $p['slug']])) ?>" target="_blank" class="btn btn-sm btn-outline-secondary" title="View live page">
                   <i class="bi bi-box-arrow-up-right"></i>
                 </a>
                 <a href="<?= e(admin_url('page_form.php?id=' . (int)$p['id'])) ?>" class="btn btn-sm btn-primary" title="Edit page">

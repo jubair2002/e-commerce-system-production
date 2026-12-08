@@ -108,6 +108,50 @@ function admin_absolute_url(string $path = ''): string
     return panel_absolute_url('admin', $path);
 }
 
+/**
+ * Build a storefront URL safe to use from any panel (admin, vendor, or shop).
+ * Resolves to SITE_URL when panel separation is active or running outside the shop panel,
+ * while preserving relative paths in legacy single-host mode.
+ */
+function storefront_url(string $path = ''): string
+{
+    if ($path !== '' && preg_match('#^https?://#i', $path)) {
+        return $path;
+    }
+
+    $basePath = defined('BASE_URL') ? (string)BASE_URL : '/';
+    if ($basePath !== '/' && $path !== '' && str_starts_with($path, $basePath)) {
+        $path = substr($path, strlen($basePath));
+    }
+
+    $cleanPath = ltrim($path, '/');
+    $resolved = ($cleanPath !== '' && preg_match('/^[a-z0-9_\/-]+\.php(?:\?|$)/i', $cleanPath))
+        ? shop_url($cleanPath)
+        : url($cleanPath);
+
+    $separated = (function_exists('panels_enforced') && panels_enforced())
+        || (defined('VENDOR_HOST') && trim((string)VENDOR_HOST) !== '')
+        || (function_exists('current_panel') && current_panel() !== 'shop');
+
+    if (!$separated || preg_match('#^https?://#i', $resolved)) {
+        return $resolved;
+    }
+
+    $rel = ($basePath !== '/' && str_starts_with($resolved, $basePath))
+        ? substr($resolved, strlen($basePath))
+        : ltrim($resolved, '/');
+
+    return panel_absolute_url('shop', $rel);
+}
+
+/**
+ * Build a storefront named route safe to call from admin/vendor panels.
+ */
+function storefront_route(string $name, array $params = []): string
+{
+    return storefront_url(route($name, $params));
+}
+
 if (!function_exists('shop_url')) {
     /**
      * Build a URL relative to the storefront (project root).

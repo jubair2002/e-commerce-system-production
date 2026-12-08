@@ -54,7 +54,7 @@ $canSeeConfig = has_permission(
         </li>
 
         <li class="nav-item">
-          <a href="<?= e(url('')) ?>" target="_blank" class="nav-link">
+          <a href="<?= e(storefront_url()) ?>" target="_blank" class="nav-link">
             <i class="nav-icon bi bi-shop"></i>
             <p>View store <i class="bi bi-box-arrow-up-right ms-auto small opacity-50"></i></p>
           </a>

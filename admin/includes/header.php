@@ -52,7 +52,7 @@ if (!in_array($themeCookie, ['light', 'dark'], true)) {
             <a href="<?= e(admin_url('dashboard.php')) ?>" class="nav-link px-3 <?= $pageTitle === 'Dashboard' ? 'active fw-semibold' : '' ?>">Home</a>
           </li>
           <li class="nav-item d-none d-md-block">
-            <a href="<?= e(url('')) ?>" target="_blank" class="nav-link px-2 text-body-secondary">
+            <a href="<?= e(storefront_url()) ?>" target="_blank" class="nav-link px-2 text-body-secondary">
               <i class="bi bi-box-arrow-up-right me-1 small"></i>View Store
             </a>
           </li>

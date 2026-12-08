@@ -122,7 +122,7 @@ require_once __DIR__ . '/includes/header.php';
     </nav>
   </div>
   <?php if ($isEdit): ?>
-    <a href="<?= e(route('page', ['slug' => $page['slug']])) ?>" target="_blank" class="btn btn-outline-secondary btn-sm">
+    <a href="<?= e(storefront_route('page', ['slug' => $page['slug']])) ?>" target="_blank" class="btn btn-outline-secondary btn-sm">
       <i class="bi bi-box-arrow-up-right me-1"></i> Preview Live
     </a>
   <?php endif; ?>

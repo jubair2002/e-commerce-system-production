@@ -146,6 +146,9 @@ echo json_encode([
     "admin_abs" => admin_absolute_url("order_view.php?id=88"),
     "vendor_abs" => panel_absolute_url("vendor", "payouts.php"),
     "shop_abs" => panel_absolute_url("shop", "checkout"),
+    "storefront_root" => storefront_url(),
+    "storefront_prod" => storefront_url("product.php?slug=shoe-001"),
+    "storefront_page" => storefront_route("page", ["slug" => "about-us"]),
     "mail_cust" => mail_absolute_url("track?o=1"),
     "site_url" => SITE_URL,
 ]);
@@ -158,6 +161,21 @@ s_assert('panel_absolute_url("shop") and customer mailer stay on storefront host
     && ($urlData['mail_cust'] ?? '') === 'https://jinishpotro.store/track?o=1'
     && ($urlData['site_url'] ?? '') === 'https://jinishpotro.store/'
 );
+s_assert('storefront_url() and storefront_route() point to storefront origin in separated mode',
+    ($urlData['storefront_root'] ?? '') === 'https://jinishpotro.store/'
+    && str_starts_with((string)($urlData['storefront_prod'] ?? ''), 'https://jinishpotro.store/')
+    && !str_contains((string)($urlData['storefront_prod'] ?? ''), 'admin.jinishpotro.store')
+    && str_starts_with((string)($urlData['storefront_page'] ?? ''), 'https://jinishpotro.store/')
+);
+
+$legacyStoreUrl = suite_run_php([
+    'ADMIN_HOST' => '',
+    'VENDOR_HOST' => '',
+], '
+require_once "includes/functions.php";
+echo storefront_url();
+');
+s_assert('storefront_url() preserves relative root / in legacy single-host mode', trim($legacyStoreUrl) === '/');
 
 $mailerCode = (string)file_get_contents($root . '/includes/mailer.php');
 $reviewCode = (string)file_get_contents($root . '/api/review.php');
@@ -188,6 +206,7 @@ s_assert('Apache shop vhost configures 302 redirect ^/admin(/.*)?$ -> https://AD
 
 // 7. Live HTTP verification in enforced mode (admin, shop, vendor, IP allowlist) and legacy mode
 $pidAdmin = suite_start_server($root, 18971, [
+    'SITE_URL' => 'https://jinishpotro.store',
     'ADMIN_HOST' => 'admin.jinishpotro.store',
     'APP_PANEL' => 'admin',
     'APP_ENV' => 'testing',
@@ -212,7 +231,10 @@ $pidIp = suite_start_server($root, 18974, [
 ]);
 
 try {
-    $aLogin = suite_http(18971, '/admin/login.php', ['X-Forwarded-Proto' => 'https']);
+    $aLogin = suite_http(18971, '/admin/login.php', [
+        'Host' => 'admin.jinishpotro.store',
+        'X-Forwarded-Proto' => 'https',
+    ]);
     $aHdr = implode(' | ', $aLogin['cookies']);
     s_assert('Enforced admin: /admin/login.php = 200 with jp_admin HttpOnly Secure SameSite=Lax host-only cookie',
         $aLogin['status'] === 200
@@ -221,6 +243,10 @@ try {
         && stripos($aHdr, 'Secure') !== false
         && stripos($aHdr, 'SameSite=Lax') !== false
         && stripos($aHdr, 'Domain=') === false
+    );
+    s_assert('Enforced admin: Storefront link on /admin/login.php points to https://jinishpotro.store/',
+        str_contains($aLogin['body'], 'href="https://jinishpotro.store/"')
+        && !str_contains($aLogin['body'], 'href="https://admin.jinishpotro.store/"')
     );
 
     s_assert('Enforced admin: storefront /index.php blocked (404)', suite_http(18971, '/index.php')['status'] === 404);

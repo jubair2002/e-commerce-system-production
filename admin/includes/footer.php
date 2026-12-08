@@ -5,7 +5,7 @@
     <footer class="app-footer border-top bg-body py-2 px-3">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
         <div>
-          <strong>Copyright &copy; <?= date('Y') ?> <a href="<?= e(url('')) ?>" target="_blank" class="text-decoration-none"><?= e(setting('site_name', APP_NAME)) ?></a>.</strong>
+          <strong>Copyright &copy; <?= date('Y') ?> <a href="<?= e(storefront_url()) ?>" target="_blank" class="text-decoration-none"><?= e(setting('site_name', APP_NAME)) ?></a>.</strong>
           All rights reserved.
         </div>
         <div class="d-flex align-items-center gap-3 text-muted">
