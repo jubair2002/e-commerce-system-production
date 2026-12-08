@@ -241,6 +241,32 @@ function admin_permissions_catalog(): array
                 ],
             ],
         ],
+        'vendors' => [
+            'label' => 'Marketplace & Vendors',
+            'icon'  => 'bi-shop-window',
+            'permissions' => [
+                'vendors.view' => [
+                    'label'       => 'View Vendors',
+                    'description' => 'View vendor list, profiles, and vendor sub-orders.',
+                ],
+                'vendors.manage' => [
+                    'label'       => 'Manage Vendors',
+                    'description' => 'Create, edit, suspend, and activate vendors and vendor users.',
+                ],
+                'vendors.commission' => [
+                    'label'       => 'Manage Vendor Commissions',
+                    'description' => 'Configure global, category, and per-vendor commission rates.',
+                ],
+                'vendors.payouts' => [
+                    'label'       => 'Manage Vendor Payouts & Ledger',
+                    'description' => 'Generate vendor payout batches, export bKash CSVs, and post ledger adjustments.',
+                ],
+                'vendors.approve' => [
+                    'label'       => 'Approve Vendor Products',
+                    'description' => 'Approve, reject, revert, or hold vendor product submissions and edits.',
+                ],
+            ],
+        ],
     ];
 }
 
@@ -296,6 +322,7 @@ function admin_roles_catalog(): array
                 'customers.view', 'customers.manage', 'reviews.view', 'reviews.manage',
                 'analytics.view', 'analytics.export', 'banners.manage', 'pages.manage',
                 'messages.manage', 'subscribers.manage', 'coupons.manage',
+                'vendors.view', 'vendors.manage', 'vendors.commission', 'vendors.payouts', 'vendors.approve',
                 'activity.view',
             ],
         ],
