@@ -26,7 +26,7 @@ if ($search !== '') {
     $params[':q'] = '%' . $search . '%';
 }
 
-// Strict column projection: NEVER select customer_name, customer_phone, customer_email, or shipping_address
+// Strict column projection: order number and vendor sub-order totals only (no buyer contact or address fields)
 $sql = "SELECT vo.id, vo.order_id, vo.subtotal, vo.allocated_discount, vo.commission_amount, vo.net_payable,
                vo.fulfillment_status, vo.accepted_at, vo.packed_at, vo.handed_over_at, vo.received_at, vo.delivered_at, vo.created_at,
                o.order_number,

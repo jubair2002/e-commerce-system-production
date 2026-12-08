@@ -158,6 +158,7 @@ ok6($wins === 1 && $remStock === 0, "Concurrency: 20 parallel checkouts on 1 sto
 // Restore setting & cleanup
 $pdo->prepare("UPDATE settings SET value = ? WHERE key_name = 'marketplace_enabled'")->execute([$origMp]);
 $pdo->prepare("DELETE FROM email_queue WHERE related_type = 'vendor_order' AND related_id IN (?, ?)")->execute([(int)$voA['id'], (int)$voB['id']]);
+$pdo->prepare("DELETE FROM vendor_ledger WHERE vendor_id IN (?, ?)")->execute([$vidA, $vidB]);
 $pdo->prepare("DELETE FROM orders WHERE id IN (?, ?)")->execute([$ordOff, $ordMix]);
 $pdo->prepare("DELETE FROM inventory_movements WHERE product_id IN (?, ?, ?)")->execute([$pStore, $pA, $pB]);
 $pdo->prepare("DELETE FROM products WHERE id IN (?, ?, ?)")->execute([$pStore, $pA, $pB]);

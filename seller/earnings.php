@@ -18,28 +18,8 @@ $balService = new BalanceService($pdo);
 $balances = $balService->getBalances($vid);
 
 $typeFilter = trim((string)($_GET['type'] ?? ''));
-$where = ['vl.vendor_id = :vid'];
-$params = [':vid' => $vid];
-if (in_array($typeFilter, ['order_credit', 'order_reversal', 'payout_debit', 'payout_reversal', 'adjustment'], true)) {
-    $where[] = 'vl.entry_type = :etype';
-    $params[':etype'] = $typeFilter;
-}
-
-$stLedger = $pdo->prepare(
-    "SELECT vl.*, o.order_number, vo.subtotal AS vo_subtotal, vo.commission_amount AS vo_comm, vo.net_payable AS vo_net
-     FROM vendor_ledger vl
-     LEFT JOIN vendor_orders vo ON vo.id = vl.vendor_order_id
-     LEFT JOIN orders o ON o.id = vo.order_id
-     WHERE " . implode(' AND ', $where) . "
-     ORDER BY vl.id DESC
-     LIMIT 200"
-);
-$stLedger->execute($params);
-$ledgerRows = $stLedger->fetchAll(PDO::FETCH_ASSOC);
-
-$stPayouts = $pdo->prepare('SELECT * FROM vendor_payouts WHERE vendor_id = :vid ORDER BY id DESC LIMIT 50');
-$stPayouts->execute([':vid' => $vid]);
-$payouts = $stPayouts->fetchAll(PDO::FETCH_ASSOC);
+$ledgerRows = $balService->getLedgerEntries($vid, $typeFilter, 200);
+$payouts = $balService->getPayouts($vid, 50);
 
 $pageTitle = t('earnings.title');
 require_once __DIR__ . '/includes/header.php';

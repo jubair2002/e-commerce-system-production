@@ -49,6 +49,42 @@ final class BalanceService
     }
 
     /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function getLedgerEntries(int $vendorId, string $typeFilter = '', int $limit = 200): array
+    {
+        $where = ['vl.vendor_id = :vid'];
+        $params = [':vid' => $vendorId];
+        if (in_array($typeFilter, ['order_credit', 'order_reversal', 'payout_debit', 'payout_reversal', 'adjustment'], true)) {
+            $where[] = 'vl.entry_type = :etype';
+            $params[':etype'] = $typeFilter;
+        }
+        $lim = max(1, min(500, $limit));
+        $stmt = $this->pdo->prepare(
+            "SELECT vl.*, o.order_number, vo.subtotal AS vo_subtotal, vo.commission_amount AS vo_comm, vo.net_payable AS vo_net
+             FROM vendor_ledger vl
+             LEFT JOIN vendor_orders vo ON vo.id = vl.vendor_order_id
+             LEFT JOIN orders o ON o.id = vo.order_id
+             WHERE " . implode(' AND ', $where) . "
+             ORDER BY vl.id DESC
+             LIMIT {$lim}"
+        );
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function getPayouts(int $vendorId, int $limit = 50): array
+    {
+        $lim = max(1, min(200, $limit));
+        $stmt = $this->pdo->prepare("SELECT * FROM vendor_payouts WHERE vendor_id = :vid ORDER BY id DESC LIMIT {$lim}");
+        $stmt->execute([':vid' => $vendorId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Reconcile ledger credits against delivered vendor_orders and verify ledger integrity.
      *
      * @return array{ok: bool, mismatches: array<int, array<string, mixed>>}
