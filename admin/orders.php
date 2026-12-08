@@ -102,6 +102,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     stock_restore_for_order($oid);
                 }
 
+                \App\Domain\Order\OrderSplitService::syncOrderStatus($pdo, $oid, $targetStatus);
+
                 // Update product_sales_summary in same transaction
                 if ($targetStatus === 'completed' && $oldStatus !== 'completed') {
                     product_sales_summary_record_order($oid, $pdo);

@@ -89,6 +89,13 @@ $canSeeConfig = has_permission(
                 </a>
               </li>
             <?php endif; ?>
+            <li class="nav-item">
+              <a href="<?= e(admin_url('vendor_orders.php')) ?>"
+                 class="nav-link <?= active_if($current === 'vendor_orders.php') ?>">
+                <i class="nav-icon bi bi-box-seam"></i>
+                <p>Vendor Orders</p>
+              </a>
+            </li>
           <?php endif; ?>
 
           <?php if (has_permission('analytics.view') || has_role('admin', 'editor')): ?>

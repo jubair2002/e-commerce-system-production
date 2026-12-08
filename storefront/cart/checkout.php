@@ -446,6 +446,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 )->execute([':cid' => $recomputedTotals['coupon']['id']]);
             }
 
+            // Split vendor sub-orders atomically inside order transaction (no-op if marketplace_enabled=0 or store-only)
+            $splitVendorOrders = \App\Domain\Order\OrderSplitService::splitOrder(
+                $pdo,
+                $orderId,
+                (float)($recomputedTotals['discount'] ?? 0)
+            );
+
             // Commit transaction
             $pdo->commit();
 
@@ -465,6 +472,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'customer_phone' => $old['customer_phone'],
                 'customer_email' => $old['customer_email'],
             ]);
+
+            if (!empty($splitVendorOrders)) {
+                hook_fire('vendor.order.placed', [
+                    'order_id'      => $orderId,
+                    'order_number'  => $orderNumber,
+                    'vendor_orders' => $splitVendorOrders,
+                ]);
+                \App\Domain\Order\OrderSplitService::notifyVendorsNewOrder($pdo, $orderNumber, $splitVendorOrders);
+            }
 
             // Signed HMAC token for confirmation page
             $appKey = defined('APP_KEY') ? APP_KEY : 'secret-key-fallback';

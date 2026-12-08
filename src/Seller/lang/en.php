@@ -75,4 +75,12 @@ return [
     'stock.title'                => 'Stock Management',
     'stock.updated'              => 'Stock updated.',
     'stock.insufficient'         => 'Insufficient stock for this reduction.',
+
+    'orders.title'               => 'Orders',
+    'orders.view_title'          => 'Order Details',
+    'orders.accept'              => 'Accept Order',
+    'orders.mark_packed'         => 'Mark Packed',
+    'orders.mark_handed_over'    => 'Mark Handed Over',
+    'orders.print_slip'          => 'Print Packing Slip',
+    'orders.status_updated'      => 'Order fulfillment status updated.',
 ];
