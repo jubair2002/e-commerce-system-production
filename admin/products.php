@@ -87,6 +87,7 @@ $status      = trim((string)($_GET['status'] ?? ''));
 $typeFilter  = trim((string)($_GET['type'] ?? ''));
 $stockFilter = trim((string)($_GET['stock_status'] ?? ''));
 $featured    = trim((string)($_GET['featured'] ?? ''));
+$vendorFilter = trim((string)($_GET['vendor'] ?? ''));
 $perPage     = max(5, min(100, (int)($_GET['per_page'] ?? setting('items_per_page', '15'))));
 $page        = max(1, (int) ($_GET['page'] ?? 1));
 $offset      = ($page - 1) * $perPage;
@@ -115,6 +116,12 @@ if (in_array($typeFilter, ['simple', 'variable'], true)) {
 if ($featured === '1') {
     $where[] = 'p.featured = 1';
 }
+if ($vendorFilter === 'store') {
+    $where[] = 'p.vendor_id IS NULL';
+} elseif (ctype_digit($vendorFilter) && (int)$vendorFilter > 0) {
+    $where[] = 'p.vendor_id = :vid';
+    $params[':vid'] = (int)$vendorFilter;
+}
 
 if ($stockFilter === 'out') {
     $where[] = 'COALESCE(vps.total_stock, p.stock) <= 0';
@@ -136,11 +143,14 @@ $pages = max(1, (int) ceil($total / $perPage));
 $selectSql = "
     SELECT p.id, p.name, p.slug, p.sku, p.price, p.sale_price, p.stock, p.image,
            p.status, p.featured, p.product_type, p.low_stock_threshold, p.is_preorder,
+           p.vendor_id, p.approval_status,
            c.name AS category_name,
+           v.name AS vendor_name,
            COALESCE(vps.total_stock, p.stock) AS calculated_stock,
            COALESCE(vps.variant_count, 1) AS variant_count
     FROM products p
     LEFT JOIN categories c ON c.id = p.category_id
+    LEFT JOIN vendors v ON v.id = p.vendor_id
     LEFT JOIN v_product_stock vps ON vps.product_id = p.id
     $whereSql
     ORDER BY p.created_at DESC
@@ -156,6 +166,7 @@ $stmt->execute();
 $rows = $stmt->fetchAll();
 
 $categories = db()->query('SELECT id, name FROM categories ORDER BY name ASC')->fetchAll();
+$vendorsList = db()->query('SELECT id, name FROM vendors ORDER BY name ASC')->fetchAll();
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -202,6 +213,16 @@ include __DIR__ . '/includes/header.php';
           <option value="">All</option>
           <?php foreach (['active', 'inactive', 'draft'] as $s): ?>
             <option value="<?= $s ?>" <?= $status === $s ? 'selected' : '' ?>><?= ucfirst($s) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-muted">Vendor</label>
+        <select name="vendor" class="form-select">
+          <option value="">All</option>
+          <option value="store" <?= $vendorFilter === 'store' ? 'selected' : '' ?>>Store Own</option>
+          <?php foreach ($vendorsList as $vl): ?>
+            <option value="<?= (int)$vl['id'] ?>" <?= $vendorFilter === (string)$vl['id'] ? 'selected' : '' ?>><?= e($vl['name']) ?></option>
           <?php endforeach; ?>
         </select>
       </div>
@@ -303,6 +324,9 @@ include __DIR__ . '/includes/header.php';
                     <?php endif; ?>
                   </div>
                   <small class="text-muted"><code><?= e($p['slug']) ?></code></small>
+                  <?php if (!empty($p['vendor_id'])): ?>
+                    <span class="badge text-bg-light border text-dark ms-1"><?= e($p['vendor_name'] ?: ('Vendor #' . (int)$p['vendor_id'])) ?></span>
+                  <?php endif; ?>
                 </td>
                 <td>
                   <?php if ($isVariable): ?>

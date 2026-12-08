@@ -11,6 +11,18 @@ if (file_exists(dirname(__DIR__) . '/vendor/autoload.php')) {
     require_once dirname(__DIR__) . '/vendor/autoload.php';
 }
 
+// PSR-4 fallback for App\* classes so newly added src/ files work without re-running composer dump-autoload
+spl_autoload_register(static function (string $class): void {
+    if (strncmp($class, 'App\\', 4) !== 0) {
+        return;
+    }
+    $rel = str_replace('\\', '/', substr($class, 4)) . '.php';
+    $file = dirname(__DIR__) . '/src/' . $rel;
+    if (is_file($file)) {
+        require_once $file;
+    }
+});
+
 // ----- Database -----
 define('DB_HOST',    (string)env('DB_HOST', '127.0.0.1'));
 define('DB_PORT',    (string)env('DB_PORT', '3306'));

@@ -475,7 +475,7 @@ function cart_load(bool $forceReload = false): array
     $productsById = [];
     if ($pids) {
         $inP = implode(',', array_fill(0, count($pids), '?'));
-        $stP = db()->prepare("SELECT * FROM products WHERE id IN ($inP)");
+        $stP = db()->prepare("SELECT p.*, v.status AS vendor_status FROM products p LEFT JOIN vendors v ON v.id = p.vendor_id WHERE p.id IN ($inP)");
         $stP->execute($pids);
         foreach ($stP->fetchAll() as $p) {
             $productsById[(int)$p['id']] = $p;
@@ -537,7 +537,7 @@ function cart_load(bool $forceReload = false): array
         $qty     = $itemMeta['qty'];
 
         $product = $productsById[$pid] ?? null;
-        if (!$product || $product['status'] !== 'active' || !empty($product['deleted_at'])) {
+        if (!product_is_publicly_visible($product)) {
             unset($_SESSION['cart'][$cartKey]);
             $alerts[] = 'An item in your cart is no longer available and was removed.';
             continue;

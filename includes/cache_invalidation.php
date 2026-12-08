@@ -135,6 +135,11 @@ function cache_invalidate_reviews(?int $productId = null): void
     CacheInvalidator::invalidate(['reviews', 'products'], $keys);
 }
 
+function cache_invalidate_vendor(?int $vendorId = null): void
+{
+    CacheInvalidator::invalidate(['products', 'home', 'shop', 'search', 'availability', 'sitemap', 'categories']);
+}
+
 if (function_exists('hook_on')) {
     hook_on('stock.changed', static function (array $payload = []): void {
         $pid = isset($payload['product_id']) ? (int)$payload['product_id'] : null;
@@ -145,4 +150,11 @@ if (function_exists('hook_on')) {
         }
         CacheInvalidator::invalidate(['products', 'shop', 'home', 'availability'], $keys);
     });
+
+    foreach (['vendor.suspended', 'vendor.activated', 'vendor.product.approved', 'vendor.product.rejected', 'vendor.product.held'] as $vEvent) {
+        hook_on($vEvent, static function (array $payload = []): void {
+            $vid = isset($payload['vendor_id']) ? (int)$payload['vendor_id'] : null;
+            cache_invalidate_vendor($vid);
+        });
+    }
 }

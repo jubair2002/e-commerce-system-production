@@ -23,7 +23,8 @@ function stock_adjust(
     int $delta,
     string $reason,
     ?int $orderId = null,
-    ?string $note = null
+    ?string $note = null,
+    array $actorContext = []
 ): bool {
     if ($delta === 0) {
         return true;
@@ -144,10 +145,16 @@ function stock_adjust(
         }
 
         // Write inventory ledger movement
-        $userId = $_SESSION['user']['id'] ?? null;
+        $actorType = in_array($actorContext['actor_type'] ?? '', ['admin', 'vendor', 'system'], true)
+            ? (string)$actorContext['actor_type']
+            : (($reason === 'order' || $reason === 'cancel_restock') ? 'system' : 'admin');
+        $vendorUserId = isset($actorContext['vendor_user_id']) && $actorContext['vendor_user_id'] !== null
+            ? (int)$actorContext['vendor_user_id']
+            : null;
+        $userId = ($actorType === 'vendor') ? null : ($_SESSION['user']['id'] ?? null);
         $stmtMov = $pdo->prepare(
-            "INSERT INTO inventory_movements (product_id, variant_id, change_qty, stock_after, reason, order_id, user_id, note)
-             VALUES (:pid, :vid, :qty, :after, :reason, :oid, :uid, :note)"
+            "INSERT INTO inventory_movements (product_id, variant_id, change_qty, stock_after, reason, order_id, user_id, actor_type, vendor_user_id, note)
+             VALUES (:pid, :vid, :qty, :after, :reason, :oid, :uid, :atype, :vuid, :note)"
         );
         $stmtMov->execute([
             ':pid'    => $productId,
@@ -157,6 +164,8 @@ function stock_adjust(
             ':reason' => $reason,
             ':oid'    => $orderId,
             ':uid'    => $userId,
+            ':atype'  => $actorType,
+            ':vuid'   => $vendorUserId,
             ':note'   => $note,
         ]);
 
@@ -185,7 +194,7 @@ function stock_check_low(int $productId, ?int $variantId): void
 {
     try {
         $product = product_get($productId);
-        if (!$product || !empty($product['deleted_at']) || ($product['status'] ?? '') !== 'active' || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0)) {
+        if (!\App\Domain\Catalog\Visibility::isPubliclyVisible($product, db()) || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0)) {
             return;
         }
 
@@ -215,22 +224,48 @@ function stock_check_low(int $productId, ?int $variantId): void
             ]);
 
             if (function_exists('mail_queue_template')) {
-                $adminEmail = function_exists('setting') ? setting('site_email') : 'admin@example.com';
-                if (!empty($adminEmail)) {
-                    mail_queue_template(
-                        'low_stock_admin',
-                        $adminEmail,
-                        'Admin',
-                        [
-                            'product_name'  => $label,
-                            'current_stock' => (string)$currentStock,
-                            'threshold'     => (string)$threshold,
-                        ],
-                        [
-                            'related_type' => 'product',
-                            'related_id'   => $productId,
-                        ]
+                $vendorId = isset($product['vendor_id']) && $product['vendor_id'] !== null ? (int)$product['vendor_id'] : 0;
+                if ($vendorId > 0) {
+                    $stOwners = db()->prepare(
+                        "SELECT vu.email, vu.name, v.name AS vendor_name
+                         FROM vendor_users vu
+                         INNER JOIN vendors v ON v.id = vu.vendor_id
+                         WHERE vu.vendor_id = :vid AND vu.role = 'owner' AND vu.status = 'active' AND v.status = 'active'"
                     );
+                    $stOwners->execute([':vid' => $vendorId]);
+                    foreach ($stOwners->fetchAll(PDO::FETCH_ASSOC) as $vo) {
+                        mail_queue_template(
+                            'vendor_low_stock',
+                            (string)$vo['email'],
+                            (string)$vo['name'],
+                            [
+                                'site_name'    => function_exists('setting') ? setting('site_name', APP_NAME) : APP_NAME,
+                                'vendor_name'  => (string)$vo['vendor_name'],
+                                'product_name' => $label,
+                                'sku'          => (string)($product['sku'] ?? ''),
+                                'stock'        => (string)$currentStock,
+                            ],
+                            ['related_type' => 'product', 'related_id' => $productId]
+                        );
+                    }
+                } else {
+                    $adminEmail = function_exists('setting') ? setting('site_email') : 'admin@example.com';
+                    if (!empty($adminEmail)) {
+                        mail_queue_template(
+                            'low_stock_admin',
+                            $adminEmail,
+                            'Admin',
+                            [
+                                'product_name'  => $label,
+                                'current_stock' => (string)$currentStock,
+                                'threshold'     => (string)$threshold,
+                            ],
+                            [
+                                'related_type' => 'product',
+                                'related_id'   => $productId,
+                            ]
+                        );
+                    }
                 }
             }
         }

@@ -25,7 +25,7 @@ $xml = FileCache::driver()->rememberSwr('sitemap:xml', 1800, 3600, static functi
     $products = [];
     try {
         $products = db()->query(
-            "SELECT slug, updated_at FROM products WHERE status = 'active' AND deleted_at IS NULL ORDER BY id DESC"
+            "SELECT p.slug, p.updated_at FROM products p WHERE " . \App\Domain\Catalog\Visibility::publicSql('p') . " ORDER BY p.id DESC"
         )->fetchAll();
     } catch (Throwable $e) {
         $products = [];

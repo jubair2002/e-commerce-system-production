@@ -68,7 +68,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
 
         $product = product_get($pid);
-        if (!$product || $product['status'] !== 'active') {
+        if (!product_is_publicly_visible($product)) {
             if ($isAjax) $respondJson(false, 'Product not found or inactive.');
             flash('danger', 'This product is no longer available.');
             redirect(route('cart'));

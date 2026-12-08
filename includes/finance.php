@@ -54,7 +54,7 @@ function finance_profitability_report(string $fromDate, string $toDate): array
     finance_ensure_tables();
     $pdo = db();
 
-    // 1. Order revenue & refunds/cancellations in period
+    // 1. Order revenue & refunds/cancellations in period (exclude vendor net_payable so only store revenue + commission count)
     $stRev = $pdo->prepare(
         "SELECT
             COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded') THEN total ELSE 0 END), 0) AS net_sales,
@@ -66,6 +66,18 @@ function finance_profitability_report(string $fromDate, string $toDate): array
     );
     $stRev->execute([$fromDate, $toDate]);
     $rev = $stRev->fetch(PDO::FETCH_ASSOC) ?: ['net_sales' => 0, 'cancelled_refunded' => 0, 'active_orders' => 0, 'bad_orders' => 0];
+
+    $vendorPayableInPeriod = 0.0;
+    try {
+        $stVp = $pdo->prepare(
+            "SELECT COALESCE(SUM(vo.net_payable), 0)
+             FROM vendor_orders vo
+             INNER JOIN orders o ON o.id = vo.order_id
+             WHERE o.status NOT IN ('cancelled','refunded') AND DATE(o.created_at) BETWEEN ? AND ?"
+        );
+        $stVp->execute([$fromDate, $toDate]);
+        $vendorPayableInPeriod = (float)$stVp->fetchColumn();
+    } catch (Throwable $e) {}
 
     // 2. Latest actual landed unit cost per product from shipment_items (with fallback to products.cost_price if column exists)
     $landedMap = [];
@@ -98,12 +110,14 @@ function finance_profitability_report(string $fromDate, string $toDate): array
     }
 
     $stProd = $pdo->prepare(
-        "SELECT p.id, p.name, p.sku, p.price, p.sale_price, p.stock,
+        "SELECT p.id, p.name, p.sku, p.price, p.sale_price, p.stock, p.vendor_id,
                 COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN oi.quantity ELSE 0 END), 0) AS units_sold,
-                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN oi.line_total ELSE 0 END), 0) AS gross_revenue
+                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN oi.line_total ELSE 0 END), 0) AS gross_revenue,
+                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN voi.commission_amount ELSE 0 END), 0) AS vendor_commission
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id
          JOIN products p ON p.id = oi.product_id
+         LEFT JOIN vendor_order_items voi ON voi.order_item_id = oi.id
          WHERE DATE(o.created_at) BETWEEN ? AND ?
          GROUP BY p.id
          ORDER BY gross_revenue DESC
@@ -115,10 +129,11 @@ function finance_profitability_report(string $fromDate, string $toDate): array
     foreach ($stProd->fetchAll(PDO::FETCH_ASSOC) ?: [] as $pr) {
         $pid = (int)$pr['id'];
         $units = (int)$pr['units_sold'];
-        $gRev  = (float)$pr['gross_revenue'];
-        $unitCost = $landedMap[$pid]['cost'] ?? 0.0;
-        $costSrc  = $landedMap[$pid]['source'] ?? 'none';
-        $cogs     = round($units * $unitCost, 2);
+        $isVendorItem = !empty($pr['vendor_id']);
+        $gRev  = $isVendorItem ? (float)$pr['vendor_commission'] : (float)$pr['gross_revenue'];
+        $unitCost = $isVendorItem ? 0.0 : ($landedMap[$pid]['cost'] ?? 0.0);
+        $costSrc  = $isVendorItem ? 'vendor_commission' : ($landedMap[$pid]['source'] ?? 'none');
+        $cogs     = $isVendorItem ? 0.0 : round($units * $unitCost, 2);
         $directEx = $expByProduct[$pid] ?? 0.0;
         $gProfit  = round($gRev - $cogs, 2);
         $contrib  = round($gProfit - $directEx, 2);
@@ -159,7 +174,7 @@ function finance_profitability_report(string $fromDate, string $toDate): array
         $totalShpBdt = (float)$stShp->fetchColumn();
     } catch (Throwable $e) {}
 
-    $netSales  = (float)$rev['net_sales'];
+    $netSales  = max(0.0, round((float)$rev['net_sales'] - $vendorPayableInPeriod, 2));
     $grossProf = round($netSales - $totalCogs, 2);
     $netProfit = round($grossProf - $totalOpEx, 2);
 

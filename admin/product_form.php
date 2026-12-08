@@ -194,32 +194,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Slug conflict check against trashed products when explicitly provided
     if ($slug !== '') {
-        $chkSlug = db()->prepare("SELECT id, deleted_at FROM products WHERE slug = ? AND id <> ? LIMIT 1");
-        $chkSlug->execute([$slug, $id]);
-        $slugRow = $chkSlug->fetch(PDO::FETCH_ASSOC);
-        if ($slugRow) {
-            if (!empty($slugRow['deleted_at'])) {
-                $errors[] = "The slug \"{$slug}\" is used by a product in the Recycle Bin: restore it or delete it permanently.";
-            } else {
-                $errors[] = "The slug \"{$slug}\" is already in use by another product.";
-            }
+        if ($slugErr = \App\Domain\Catalog\SkuValidator::validateProductSlug(db(), $slug, $id)) {
+            $errors[] = $slugErr;
         }
     }
 
     // SKU uniqueness across products and variants
     if ($sku !== '') {
-        $stmt = db()->prepare(
-            'SELECT id, deleted_at FROM products WHERE sku = ? AND id <> ?
-             UNION
-             SELECT p.id, p.deleted_at FROM product_variants pv JOIN products p ON p.id = pv.product_id WHERE pv.sku = ? AND pv.product_id <> ?'
-        );
-        $stmt->execute([$sku, $id, $sku, $id]);
-        if ($skuHit = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            if (!empty($skuHit['deleted_at'])) {
-                $errors[] = "The SKU \"{$sku}\" is used by a product in the Recycle Bin: restore it or delete it permanently.";
-            } else {
-                $errors[] = 'The product SKU is already in use by another product or variant.';
-            }
+        if ($skuErr = \App\Domain\Catalog\SkuValidator::validateSku(db(), $sku, $id)) {
+            $errors[] = $skuErr;
         }
     }
 

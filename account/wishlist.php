@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $wishlistEnabled) {
     // 2. Move to cart
     elseif ($action === 'move_to_cart' && $productId > 0) {
         $product = product_get($productId);
-        if (!$product || $product['status'] !== 'active') {
+        if (!product_is_publicly_visible($product)) {
             flash('warning', 'This product is no longer available.');
         } elseif (($product['product_type'] ?? '') === 'variable') {
             // For variable products, direct customer to product page to choose options
@@ -70,7 +70,7 @@ if ($wishlistEnabled) {
                     w.created_at AS added_to_wishlist_at
              FROM wishlists w
              JOIN products p ON p.id = w.product_id
-             WHERE w.customer_id = :cid AND p.deleted_at IS NULL
+             WHERE w.customer_id = :cid AND " . \App\Domain\Catalog\Visibility::publicSql('p') . "
              ORDER BY w.created_at DESC"
         );
         $stmtW->execute([':cid' => $cid]);

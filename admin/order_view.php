@@ -30,12 +30,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $action = $_POST['action'] ?? '';
 
+    if ($action === 'confirm_vendor_received') {
+        $voId = (int)($_POST['vendor_order_id'] ?? 0);
+        $uid = (int)(current_user()['id'] ?? 0);
+        db()->prepare("UPDATE vendor_orders SET received_at = COALESCE(received_at, NOW()), received_by = COALESCE(received_by, :uid) WHERE id = :void AND order_id = :oid")
+            ->execute([':uid' => $uid, ':void' => $voId, ':oid' => $id]);
+        log_activity('vendor_order.received', "Confirmed handover receipt for vendor_order #{$voId} on order #{$id}");
+        flash('success', "Vendor handover #{$voId} confirmed received.");
+        admin_redirect('order_view.php?id=' . $id);
+    }
+
     if ($action === 'update_status') {
         $newStatus = trim((string)($_POST['status'] ?? ''));
         $note = trim((string)($_POST['note'] ?? ''));
         $allowedTargetStatuses = $validTransitions[$order['status']] ?? [];
 
-        if ($newStatus === $order['status']) {
+        $blockedByVendorReceipt = false;
+        if ($newStatus === 'shipped') {
+            $unrecCount = (int)db()->query("SELECT COUNT(*) FROM vendor_orders WHERE order_id = {$id} AND fulfillment_status <> 'cancelled' AND received_at IS NULL")->fetchColumn();
+            if ($unrecCount > 0) {
+                if (setting('vendor_block_ship_until_received', '0') === '1') {
+                    flash('danger', "Cannot mark shipped: {$unrecCount} vendor sub-order(s) have not been confirmed received.");
+                    $blockedByVendorReceipt = true;
+                } else {
+                    flash('warning', "Note: {$unrecCount} vendor sub-order(s) have not yet been confirmed received.");
+                }
+            }
+        }
+
+        if ($blockedByVendorReceipt) {
+            // Do not transition
+        } elseif ($newStatus === $order['status']) {
             flash('info', 'Status remains unchanged.');
         } elseif (!in_array($newStatus, $allowedTargetStatuses, true)) {
             flash('danger', 'Invalid status transition from ' . ucfirst($order['status']) . ' to ' . ucfirst($newStatus) . '.');
@@ -60,6 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($newStatus === 'cancelled') {
                     stock_restore_for_order($id);
                 }
+
+                \App\Domain\Order\OrderSplitService::syncOrderStatus($pdo, $id, $newStatus);
 
                 // Update product_sales_summary in same transaction
                 if ($newStatus === 'completed' && $oldStatus !== 'completed') {
@@ -284,6 +311,62 @@ include __DIR__ . '/includes/header.php';
   </div>
 </div>
 
+<?php
+$vendorSubOrders = db()->query(
+    "SELECT vo.*, v.name AS vendor_name,
+            TIMESTAMPDIFF(HOUR, vo.created_at, NOW()) AS age_hours
+     FROM vendor_orders vo
+     INNER JOIN vendors v ON v.id = vo.vendor_id
+     WHERE vo.order_id = {$id}
+     ORDER BY vo.id ASC"
+)->fetchAll(PDO::FETCH_ASSOC);
+if (!empty($vendorSubOrders)):
+    $packSlaHours = max(1, (int)setting('vendor_pack_sla_hours', '24'));
+?>
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+    <h6 class="mb-0 fw-semibold"><i class="bi bi-shop-window text-primary me-2"></i> Vendor Sub-Orders</h6>
+    <span class="small text-muted">Pack SLA: <?= $packSlaHours ?>h</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr><th>Vendor</th><th>Status</th><th class="text-end">Subtotal</th><th class="text-end">Commission</th><th class="text-end">Net</th><th>Handover / Receipt</th></tr>
+      </thead>
+      <tbody>
+        <?php foreach ($vendorSubOrders as $vo): ?>
+          <?php $slaLate = in_array($vo['fulfillment_status'], ['pending', 'accepted'], true) && (int)$vo['age_hours'] >= $packSlaHours; ?>
+          <tr class="<?= $slaLate ? 'table-warning' : '' ?>">
+            <td>
+              <strong><?= e($vo['vendor_name']) ?></strong>
+              <?php if ($slaLate): ?><span class="badge text-bg-danger ms-1">SLA &gt; <?= $packSlaHours ?>h</span><?php endif; ?>
+            </td>
+            <td><span class="badge text-bg-secondary"><?= e($vo['fulfillment_status']) ?></span></td>
+            <td class="text-end"><?= number_format((float)$vo['subtotal'], 2) ?></td>
+            <td class="text-end"><?= number_format((float)$vo['commission_amount'], 2) ?></td>
+            <td class="text-end fw-semibold"><?= number_format((float)$vo['net_payable'], 2) ?></td>
+            <td>
+              <?php if ($vo['received_at']): ?>
+                <span class="badge text-bg-success">Received <?= e($vo['received_at']) ?></span>
+              <?php elseif ($vo['fulfillment_status'] === 'cancelled'): ?>
+                <span class="text-muted small">Cancelled</span>
+              <?php else: ?>
+                <form method="post" class="d-inline">
+                  <?= csrf_field() ?>
+                  <input type="hidden" name="action" value="confirm_vendor_received">
+                  <input type="hidden" name="vendor_order_id" value="<?= (int)$vo['id'] ?>">
+                  <button type="submit" class="btn btn-sm btn-outline-success">Confirm Received</button>
+                </form>
+              <?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
+<?php endif; ?>
+
 <div class="row g-4 mb-4">
   <!-- Left: Ordered Items Table -->
   <div class="col-lg-8">
@@ -472,5 +555,61 @@ include __DIR__ . '/includes/header.php';
     </div>
   </div>
 </div>
+
+<?php
+$vendorSubOrders = db()->query(
+    "SELECT vo.*, v.name AS vendor_name,
+            TIMESTAMPDIFF(HOUR, vo.created_at, NOW()) AS age_hours
+     FROM vendor_orders vo
+     INNER JOIN vendors v ON v.id = vo.vendor_id
+     WHERE vo.order_id = {$id}
+     ORDER BY vo.id ASC"
+)->fetchAll(PDO::FETCH_ASSOC);
+if (!empty($vendorSubOrders)):
+    $packSlaHours = max(1, (int)setting('vendor_pack_sla_hours', '24'));
+?>
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+    <h6 class="mb-0 fw-semibold"><i class="bi bi-shop-window text-primary me-2"></i> Vendor Sub-Orders</h6>
+    <span class="small text-muted">Pack SLA: <?= $packSlaHours ?>h</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr><th>Vendor</th><th>Status</th><th class="text-end">Subtotal</th><th class="text-end">Commission</th><th class="text-end">Net</th><th>Handover / Receipt</th></tr>
+      </thead>
+      <tbody>
+        <?php foreach ($vendorSubOrders as $vo): ?>
+          <?php $slaLate = in_array($vo['fulfillment_status'], ['pending', 'accepted'], true) && (int)$vo['age_hours'] >= $packSlaHours; ?>
+          <tr class="<?= $slaLate ? 'table-warning' : '' ?>">
+            <td>
+              <strong><?= e($vo['vendor_name']) ?></strong>
+              <?php if ($slaLate): ?><span class="badge text-bg-danger ms-1">SLA &gt; <?= $packSlaHours ?>h</span><?php endif; ?>
+            </td>
+            <td><span class="badge text-bg-secondary"><?= e($vo['fulfillment_status']) ?></span></td>
+            <td class="text-end"><?= number_format((float)$vo['subtotal'], 2) ?></td>
+            <td class="text-end"><?= number_format((float)$vo['commission_amount'], 2) ?></td>
+            <td class="text-end fw-semibold"><?= number_format((float)$vo['net_payable'], 2) ?></td>
+            <td>
+              <?php if ($vo['received_at']): ?>
+                <span class="badge text-bg-success">Received <?= e($vo['received_at']) ?></span>
+              <?php elseif ($vo['fulfillment_status'] === 'cancelled'): ?>
+                <span class="text-muted small">Cancelled</span>
+              <?php else: ?>
+                <form method="post" class="d-inline">
+                  <?= csrf_field() ?>
+                  <input type="hidden" name="action" value="confirm_vendor_received">
+                  <input type="hidden" name="vendor_order_id" value="<?= (int)$vo['id'] ?>">
+                  <button type="submit" class="btn btn-sm btn-outline-success">Confirm Received</button>
+                </form>
+              <?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
+<?php endif; ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

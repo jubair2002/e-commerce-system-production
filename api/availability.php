@@ -49,7 +49,7 @@ if (isset($_GET['ids'])) {
     $results = [];
     if (!empty($ids)) {
         $inClause = implode(',', $ids);
-        $statusFilter = $isAdmin ? "AND p.deleted_at IS NULL" : "AND p.status = 'active' AND p.deleted_at IS NULL";
+        $statusFilter = $isAdmin ? "AND p.deleted_at IS NULL" : ("AND " . \App\Domain\Catalog\Visibility::publicSql('p'));
         $stmt = db()->query(
             "SELECT p.id, p.product_type, p.track_inventory, p.allow_backorder, p.low_stock_threshold,
                     COALESCE(vps.total_stock, p.stock) AS total_stock,
@@ -120,7 +120,7 @@ if ($productId <= 0) {
 }
 
 $product = product_get($productId);
-if (!$product || $product['status'] !== 'active') {
+if (!product_is_publicly_visible($product)) {
     http_response_code(404);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['error' => 'Product not found or no longer available.']);

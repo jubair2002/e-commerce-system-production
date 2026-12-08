@@ -21,7 +21,7 @@ if ($q === '' || mb_strlen($q) < 2) {
         return db()->query(
             "SELECT c.id, c.name, c.slug, COUNT(p.id) as p_count
              FROM categories c
-             JOIN products p ON p.category_id = c.id AND p.status = 'active'
+             JOIN products p ON p.category_id = c.id AND " . \App\Domain\Catalog\Visibility::publicSql('p') . "
              WHERE c.status = 'active'
              GROUP BY c.id
              ORDER BY p_count DESC, c.name ASC
@@ -61,7 +61,7 @@ $stmtP = $pdo->prepare(
             c.name AS category_name, c.slug AS category_slug
      FROM products p
      LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.status = 'active' AND p.deleted_at IS NULL
+     WHERE " . \App\Domain\Catalog\Visibility::publicSql('p') . "
        AND (p.name LIKE :q1 OR p.sku LIKE :q2 OR p.short_description LIKE :q3)
      ORDER BY
        CASE WHEN p.name LIKE :exact THEN 1

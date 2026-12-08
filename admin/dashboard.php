@@ -486,6 +486,30 @@ include __DIR__ . '/includes/header.php';
   </div>
 </div>
 
+<?php
+try {
+    $mpKpi = db()->query(
+        "SELECT
+            COALESCE(SUM(CASE WHEN fulfillment_status <> 'cancelled' THEN subtotal ELSE 0 END), 0) AS mp_gmv,
+            COALESCE(SUM(CASE WHEN fulfillment_status <> 'cancelled' THEN commission_amount ELSE 0 END), 0) AS mp_comm,
+            COUNT(CASE WHEN fulfillment_status IN ('pending','accepted','packed') THEN 1 END) AS mp_waiting
+         FROM vendor_orders"
+    )->fetch(PDO::FETCH_ASSOC) ?: ['mp_gmv' => 0, 'mp_comm' => 0, 'mp_waiting' => 0];
+    $mpLiab = (float)db()->query("SELECT COALESCE(SUM(amount_bdt), 0) FROM vendor_ledger")->fetchColumn();
+} catch (Throwable $e) {
+    $mpKpi = ['mp_gmv' => 0, 'mp_comm' => 0, 'mp_waiting' => 0];
+    $mpLiab = 0.0;
+}
+if ((float)$mpKpi['mp_gmv'] > 0 || (int)$mpKpi['mp_waiting'] > 0 || $mpLiab != 0.0 || setting('marketplace_enabled', '0') === '1'):
+?>
+<div class="row g-3 row-cols-1 row-cols-sm-2 row-cols-xl-4 mb-3">
+  <div class="col"><div class="info-box"><span class="info-box-icon bg-info shadow-sm"><i class="bi bi-shop-window"></i></span><div class="info-box-content"><span class="info-box-text">Marketplace GMV</span><span class="info-box-number"><?= number_format((float)$mpKpi['mp_gmv'], 2) ?></span></div></div></div>
+  <div class="col"><div class="info-box"><span class="info-box-icon bg-success shadow-sm"><i class="bi bi-percent"></i></span><div class="info-box-content"><span class="info-box-text">Commission Earned</span><span class="info-box-number"><?= number_format((float)$mpKpi['mp_comm'], 2) ?></span></div></div></div>
+  <div class="col"><div class="info-box"><span class="info-box-icon bg-warning shadow-sm"><i class="bi bi-wallet2"></i></span><div class="info-box-content"><span class="info-box-text">Vendor Liability</span><span class="info-box-number"><?= number_format($mpLiab, 2) ?></span></div></div></div>
+  <div class="col"><a href="<?= e(admin_url('vendor_orders.php')) ?>" class="text-decoration-none text-body"><div class="info-box"><span class="info-box-icon bg-danger shadow-sm"><i class="bi bi-hourglass-split"></i></span><div class="info-box-content"><span class="info-box-text">Waiting for Vendors</span><span class="info-box-number"><?= (int)$mpKpi['mp_waiting'] ?></span></div></div></a></div>
+</div>
+<?php endif; ?>
+
 <!-- 4. Row 3: Performance Chart & Stock Watchlist -->
 <div class="row g-3 mb-3">
   <!-- Left: Performance Analytics Chart -->

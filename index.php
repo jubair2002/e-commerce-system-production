@@ -61,7 +61,7 @@ try {
             "SELECT c.id, c.name, c.slug, c.description, NULL AS image,
                     COUNT(p.id) AS product_count
              FROM categories c
-             LEFT JOIN products p ON p.category_id = c.id AND p.status = 'active'
+             LEFT JOIN products p ON p.category_id = c.id AND " . \App\Domain\Catalog\Visibility::publicSql('p') . "
              WHERE c.status = 'active'
              GROUP BY c.id, c.name, c.slug, c.description
              ORDER BY product_count DESC, c.name ASC"
@@ -83,7 +83,7 @@ if ($showNewArrivals) {
                 "SELECT {$productCols}, c.name AS category_name, c.slug AS category_slug
                  FROM products p
                  LEFT JOIN categories c ON c.id = p.category_id
-                 WHERE p.status = 'active' AND p.is_new_arrival = 1
+                 WHERE " . \App\Domain\Catalog\Visibility::publicSql('p') . " AND p.is_new_arrival = 1
                  ORDER BY p.created_at DESC, p.id DESC
                  LIMIT :lim"
             );
@@ -107,7 +107,7 @@ if ($showBestSellers) {
                  FROM products p
                  LEFT JOIN product_sales_summary pss ON pss.product_id = p.id
                  LEFT JOIN categories c ON c.id = p.category_id
-                 WHERE p.status = 'active' AND (p.is_best_seller = 1 OR pss.units > 0)
+                 WHERE " . \App\Domain\Catalog\Visibility::publicSql('p') . " AND (p.is_best_seller = 1 OR pss.units > 0)
                  GROUP BY p.id
                  ORDER BY p.is_best_seller DESC, total_units_sold DESC, p.created_at DESC
                  LIMIT 8"
@@ -127,7 +127,7 @@ if ($showFeatured) {
                 "SELECT {$productCols}, c.name AS category_name, c.slug AS category_slug
                  FROM products p
                  LEFT JOIN categories c ON c.id = p.category_id
-                 WHERE p.status = 'active' AND p.featured = 1
+                 WHERE " . \App\Domain\Catalog\Visibility::publicSql('p') . " AND p.featured = 1
                  ORDER BY p.created_at DESC
                  LIMIT 8"
             )->fetchAll() ?: [];
@@ -152,7 +152,7 @@ try {
                  FROM homepage_section_products hsp
                  JOIN products p ON p.id = hsp.product_id
                  LEFT JOIN categories c ON c.id = p.category_id
-                 WHERE hsp.section_id = :sid AND p.status = 'active'
+                 WHERE hsp.section_id = :sid AND " . \App\Domain\Catalog\Visibility::publicSql('p') . "
                  ORDER BY hsp.sort_order ASC, p.created_at DESC, p.id DESC
                  LIMIT :lim"
             );
@@ -390,7 +390,7 @@ include __DIR__ . '/includes/partials/header.php';
 					if ($matchedCount === null) {
 						try {
 							$term = '%' . strtolower(trim($bTitle)) . '%';
-							$stmtCnt = $pdo->prepare("SELECT COUNT(*) FROM products WHERE (category_id IN (SELECT id FROM categories WHERE LOWER(name) LIKE :term1 OR LOWER(slug) LIKE :term2) OR LOWER(tags) LIKE :term3) AND status = 'active'");
+							$stmtCnt = $pdo->prepare("SELECT COUNT(*) FROM products p WHERE (p.category_id IN (SELECT id FROM categories WHERE LOWER(name) LIKE :term1 OR LOWER(slug) LIKE :term2) OR LOWER(p.tags) LIKE :term3) AND " . \App\Domain\Catalog\Visibility::publicSql('p'));
 							$stmtCnt->execute([':term1' => $term, ':term2' => $term, ':term3' => $term]);
 							$matchedCount = (int)$stmtCnt->fetchColumn();
 						} catch (Throwable $e) {}
