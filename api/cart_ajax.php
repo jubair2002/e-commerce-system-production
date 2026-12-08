@@ -28,7 +28,7 @@ if ($action === 'add' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $product = product_get($productId);
-    if (!$product || $product['status'] !== 'active') {
+    if (!product_is_publicly_visible($product)) {
         http_response_code(404);
         echo json_encode(['ok' => false, 'error' => 'Product is no longer available.']);
         exit;

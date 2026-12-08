@@ -59,7 +59,7 @@ while (time() - $startTime < $maxDuration) {
 
             // Fetch current availability payload
             $product = product_get($productId);
-            if ($product && $product['status'] === 'active') {
+            if (product_is_publicly_visible($product)) {
                 $variants = variants_get($productId, true);
                 $options  = product_options_get($productId);
 

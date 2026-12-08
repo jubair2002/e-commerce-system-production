@@ -21,8 +21,13 @@ function product_get(int $id, bool $forceReload = false): ?array
     return $runtimeCache[$id];
 }
 
+function product_is_publicly_visible(?array $product): bool
+{
+    return \App\Domain\Catalog\Visibility::isPubliclyVisible($product, db());
+}
+
 /**
- * Fetch a product by slug for storefront (active only).
+ * Fetch a product by slug for storefront (active, approved, non-deleted, active vendor).
  */
 function product_get_by_slug(string $slug, bool $forceReload = false): ?array
 {
@@ -31,7 +36,8 @@ function product_get_by_slug(string $slug, bool $forceReload = false): ?array
         return $runtimeCache[$slug];
     }
     $fetcher = static function () use ($slug): ?array {
-        $stmt = db()->prepare("SELECT * FROM products WHERE slug = :slug AND status = 'active' AND deleted_at IS NULL LIMIT 1");
+        $vis = \App\Domain\Catalog\Visibility::publicSql('p');
+        $stmt = db()->prepare("SELECT p.* FROM products p WHERE p.slug = :slug AND {$vis} LIMIT 1");
         $stmt->execute([':slug' => $slug]);
         $row = $stmt->fetch();
         return $row ?: null;
@@ -469,7 +475,7 @@ function storefront_filter_options(): array
                  FROM product_option_values pov
                  JOIN product_options po ON po.id = pov.option_id
                  JOIN products p ON p.id = po.product_id
-                 WHERE p.status = 'active'
+                 WHERE " . \App\Domain\Catalog\Visibility::publicSql('p') . "
                  GROUP BY po.name, pov.value
                  ORDER BY po.name ASC, pov.position ASC, pov.value ASC"
             );

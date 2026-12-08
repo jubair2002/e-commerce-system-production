@@ -392,8 +392,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                    :price, :qty, :total)"
             );
 
+            $visCheckStmt = $pdo->prepare(
+                "SELECT p.id FROM products p WHERE p.id = :pid AND " . \App\Domain\Catalog\Visibility::publicSql('p') . " LIMIT 1"
+            );
             foreach ($orderLines as $line) {
                 $pid = (int)$line['product_id'];
+                $visCheckStmt->execute([':pid' => $pid]);
+                if (!$visCheckStmt->fetchColumn()) {
+                    throw new Exception('"' . ($line['product_name'] ?? 'Product') . '" is no longer available.');
+                }
                 $vid = $line['variant_id'] ? (int)$line['variant_id'] : null;
                 $qty = (int)$line['qty'];
 

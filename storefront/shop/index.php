@@ -33,7 +33,7 @@ $perPage = max(6, (int)setting('shop_products_per_page', '12'));
 $page    = max(1, (int)($_GET['page'] ?? 1));
 $offset  = ($page - 1) * $perPage;
 
-$where  = ["p.status = 'active'"];
+$where  = [\App\Domain\Catalog\Visibility::publicSql('p')];
 $params = [];
 
 if ($search !== '') {

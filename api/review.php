@@ -69,8 +69,8 @@ if ($productId <= 0) {
     exit;
 }
 
-// Check product exists
-$stProd = db()->prepare("SELECT id, name FROM products WHERE id = ? AND status = 'active' LIMIT 1");
+// Check product exists and is publicly visible
+$stProd = db()->prepare("SELECT p.id, p.name FROM products p WHERE p.id = ? AND " . \App\Domain\Catalog\Visibility::publicSql('p') . " LIMIT 1");
 $stProd->execute([$productId]);
 $product = $stProd->fetch();
 if (!$product) {

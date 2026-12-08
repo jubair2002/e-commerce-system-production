@@ -185,7 +185,7 @@ function stock_check_low(int $productId, ?int $variantId): void
 {
     try {
         $product = product_get($productId);
-        if (!$product || !empty($product['deleted_at']) || ($product['status'] ?? '') !== 'active' || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0)) {
+        if (!\App\Domain\Catalog\Visibility::isPubliclyVisible($product, db()) || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0)) {
             return;
         }
 
@@ -215,22 +215,48 @@ function stock_check_low(int $productId, ?int $variantId): void
             ]);
 
             if (function_exists('mail_queue_template')) {
-                $adminEmail = function_exists('setting') ? setting('site_email') : 'admin@example.com';
-                if (!empty($adminEmail)) {
-                    mail_queue_template(
-                        'low_stock_admin',
-                        $adminEmail,
-                        'Admin',
-                        [
-                            'product_name'  => $label,
-                            'current_stock' => (string)$currentStock,
-                            'threshold'     => (string)$threshold,
-                        ],
-                        [
-                            'related_type' => 'product',
-                            'related_id'   => $productId,
-                        ]
+                $vendorId = isset($product['vendor_id']) && $product['vendor_id'] !== null ? (int)$product['vendor_id'] : 0;
+                if ($vendorId > 0) {
+                    $stOwners = db()->prepare(
+                        "SELECT vu.email, vu.name, v.name AS vendor_name
+                         FROM vendor_users vu
+                         INNER JOIN vendors v ON v.id = vu.vendor_id
+                         WHERE vu.vendor_id = :vid AND vu.role = 'owner' AND vu.status = 'active' AND v.status = 'active'"
                     );
+                    $stOwners->execute([':vid' => $vendorId]);
+                    foreach ($stOwners->fetchAll(PDO::FETCH_ASSOC) as $vo) {
+                        mail_queue_template(
+                            'vendor_low_stock',
+                            (string)$vo['email'],
+                            (string)$vo['name'],
+                            [
+                                'site_name'    => function_exists('setting') ? setting('site_name', APP_NAME) : APP_NAME,
+                                'vendor_name'  => (string)$vo['vendor_name'],
+                                'product_name' => $label,
+                                'sku'          => (string)($product['sku'] ?? ''),
+                                'stock'        => (string)$currentStock,
+                            ],
+                            ['related_type' => 'product', 'related_id' => $productId]
+                        );
+                    }
+                } else {
+                    $adminEmail = function_exists('setting') ? setting('site_email') : 'admin@example.com';
+                    if (!empty($adminEmail)) {
+                        mail_queue_template(
+                            'low_stock_admin',
+                            $adminEmail,
+                            'Admin',
+                            [
+                                'product_name'  => $label,
+                                'current_stock' => (string)$currentStock,
+                                'threshold'     => (string)$threshold,
+                            ],
+                            [
+                                'related_type' => 'product',
+                                'related_id'   => $productId,
+                            ]
+                        );
+                    }
                 }
             }
         }

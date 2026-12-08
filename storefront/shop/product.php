@@ -19,7 +19,7 @@ try {
         "SELECT p.*, c.name AS category_name, c.slug AS category_slug
          FROM products p
          LEFT JOIN categories c ON c.id = p.category_id
-         WHERE p.slug = :slug AND p.status = 'active' AND p.deleted_at IS NULL
+         WHERE p.slug = :slug AND " . \App\Domain\Catalog\Visibility::publicSql('p') . "
          LIMIT 1"
     );
     $stmt->execute([':slug' => $slug]);
@@ -173,7 +173,7 @@ if (!empty($product['category_id'])) {
              LEFT JOIN categories c ON c.id = p.category_id
              WHERE p.category_id = :cid
                AND p.id <> :pid
-               AND p.status = 'active'
+               AND " . \App\Domain\Catalog\Visibility::publicSql('p') . "
              ORDER BY p.created_at DESC
              LIMIT 4"
         );

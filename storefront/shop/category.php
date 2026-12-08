@@ -86,7 +86,7 @@ foreach ($categoryIds as $idx => $cidVal) {
     $params[$ph] = $cidVal;
 }
 
-$where  = ["p.status = 'active'", 'p.category_id IN (' . implode(', ', $catPlaceholders) . ')'];
+$where  = [\App\Domain\Catalog\Visibility::publicSql('p'), 'p.category_id IN (' . implode(', ', $catPlaceholders) . ')'];
 
 if ($inStockOnly === '1') {
     $where[] = '(p.track_inventory = 0 OR p.allow_backorder = 1 OR COALESCE(vps.total_stock, p.stock) > 0)';
