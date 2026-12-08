@@ -23,7 +23,8 @@ function stock_adjust(
     int $delta,
     string $reason,
     ?int $orderId = null,
-    ?string $note = null
+    ?string $note = null,
+    array $actorContext = []
 ): bool {
     if ($delta === 0) {
         return true;
@@ -144,10 +145,16 @@ function stock_adjust(
         }
 
         // Write inventory ledger movement
-        $userId = $_SESSION['user']['id'] ?? null;
+        $actorType = in_array($actorContext['actor_type'] ?? '', ['admin', 'vendor', 'system'], true)
+            ? (string)$actorContext['actor_type']
+            : (($reason === 'order' || $reason === 'cancel_restock') ? 'system' : 'admin');
+        $vendorUserId = isset($actorContext['vendor_user_id']) && $actorContext['vendor_user_id'] !== null
+            ? (int)$actorContext['vendor_user_id']
+            : null;
+        $userId = ($actorType === 'vendor') ? null : ($_SESSION['user']['id'] ?? null);
         $stmtMov = $pdo->prepare(
-            "INSERT INTO inventory_movements (product_id, variant_id, change_qty, stock_after, reason, order_id, user_id, note)
-             VALUES (:pid, :vid, :qty, :after, :reason, :oid, :uid, :note)"
+            "INSERT INTO inventory_movements (product_id, variant_id, change_qty, stock_after, reason, order_id, user_id, actor_type, vendor_user_id, note)
+             VALUES (:pid, :vid, :qty, :after, :reason, :oid, :uid, :atype, :vuid, :note)"
         );
         $stmtMov->execute([
             ':pid'    => $productId,
@@ -157,6 +164,8 @@ function stock_adjust(
             ':reason' => $reason,
             ':oid'    => $orderId,
             ':uid'    => $userId,
+            ':atype'  => $actorType,
+            ':vuid'   => $vendorUserId,
             ':note'   => $note,
         ]);
 

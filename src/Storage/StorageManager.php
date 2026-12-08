@@ -139,14 +139,20 @@ class StorageManager
 
     /**
      * Generate secure storage key: {purpose}/{yyyy}/{mm}/{slug}-{short-hex}.{ext}
-     * (or {purpose}/{yyyy}/{mm}/{random-32-hex}.{ext} when no original name is supplied).
+     * When $vendorId > 0, prefixes with vendors/{vendorId}/products/ (or vendors/{vendorId}/{purpose}/).
      */
-    public function generateStorageKey(string $purpose, string $ext, ?string $originalName = null): string
+    public function generateStorageKey(string $purpose, string $ext, ?string $originalName = null, ?int $vendorId = null): string
     {
         $purpose = preg_replace('/[^a-z0-9_-]/i', '', strtolower($purpose)) ?: 'misc';
         $year    = date('Y');
         $month   = date('m');
         $ext     = ltrim(strtolower($ext), '.');
+
+        $prefix = $purpose;
+        if ($vendorId !== null && $vendorId > 0) {
+            $sub = ($purpose === 'product') ? 'products' : $purpose;
+            $prefix = "vendors/{$vendorId}/{$sub}";
+        }
 
         if ($originalName !== null && $originalName !== '') {
             $base = pathinfo($originalName, PATHINFO_FILENAME);
@@ -155,12 +161,12 @@ class StorageManager
                 $slug = substr($slug, 0, 48);
                 $slug = rtrim($slug, '-');
                 $shortHex = bin2hex(random_bytes(4));
-                return "{$purpose}/{$year}/{$month}/{$slug}-{$shortHex}.{$ext}";
+                return "{$prefix}/{$year}/{$month}/{$slug}-{$shortHex}.{$ext}";
             }
         }
 
         $random = bin2hex(random_bytes(16));
-        return "{$purpose}/{$year}/{$month}/{$random}.{$ext}";
+        return "{$prefix}/{$year}/{$month}/{$random}.{$ext}";
     }
 
     /**
@@ -198,6 +204,24 @@ class StorageManager
         if ($fileSize > $maxAllowed) {
             $mb = round($maxAllowed / (1024 * 1024), 1);
             throw new RuntimeException("File exceeds maximum allowed size of {$mb} MB.");
+        }
+
+        $vendorId = !empty($options['vendor_id']) ? (int)$options['vendor_id'] : null;
+        if ($vendorId !== null && $vendorId > 0) {
+            $pdoQ = $this->getPdo();
+            $stQ = $pdoQ->prepare('SELECT storage_quota_bytes FROM vendors WHERE id = :vid LIMIT 1');
+            $stQ->execute([':vid' => $vendorId]);
+            $quota = (int)($stQ->fetchColumn() ?: 0);
+            if ($quota > 0) {
+                $stUsed = $pdoQ->prepare("SELECT COALESCE(SUM(size), 0) FROM files WHERE vendor_id = :vid AND status <> 'deleted'");
+                $stUsed->execute([':vid' => $vendorId]);
+                $used = (int)$stUsed->fetchColumn();
+                if (($used + $fileSize) > $quota) {
+                    $usedMb  = round($used / (1024 * 1024), 2);
+                    $quotaMb = round($quota / (1024 * 1024), 2);
+                    throw new RuntimeException("Storage quota exceeded ({$usedMb} MB used of {$quotaMb} MB allowed).");
+                }
+            }
         }
 
         // 2. Strict MIME Type Detection via fileinfo
@@ -260,7 +284,7 @@ class StorageManager
 
         // 6. Determine final safe extension
         $safeExt = self::MIME_EXTENSIONS[$finalMime] ?? 'bin';
-        $storageKey = $this->generateStorageKey($purpose, $safeExt, $originalName);
+        $storageKey = $this->generateStorageKey($purpose, $safeExt, $originalName, $vendorId);
         $checksum = hash_file('sha256', $sourceToStore);
         $visibility = $options['visibility'] ?? 'public';
 
@@ -322,17 +346,18 @@ class StorageManager
 
         $stmt = $pdo->prepare(
             "INSERT INTO files (
-                storage_key, provider, bucket, original_name, mime_type, size,
+                vendor_id, storage_key, provider, bucket, original_name, mime_type, size,
                 checksum_sha256, width, height, visibility, purpose, owner_type, owner_id,
                 status, sync_status, created_at, updated_at
             ) VALUES (
-                :key, :provider, :bucket, :orig, :mime, :size,
+                :vid, :key, :provider, :bucket, :orig, :mime, :size,
                 :sha, :w, :h, :vis, :purpose, :otype, :oid,
                 'ready', :sync, NOW(), NOW()
             )"
         );
 
         $stmt->execute([
+            ':vid'      => $vendorId,
             ':key'      => $storageKey,
             ':provider' => $activeProvider,
             ':bucket'   => $bucket,
