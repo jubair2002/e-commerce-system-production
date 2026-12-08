@@ -267,19 +267,30 @@ final class OrderSplitService
     }
 
     /**
-     * Sync parent order status transitions to vendor_orders.
+     * Sync parent order status transitions to vendor_orders and vendor_ledger.
      */
     public static function syncOrderStatus(PDO $pdo, int $orderId, string $newStatus): void
     {
+        $ledger = new \App\Domain\Vendor\LedgerWriter($pdo);
         if ($newStatus === 'cancelled') {
             $pdo->prepare("UPDATE vendor_orders SET fulfillment_status = 'cancelled' WHERE order_id = :oid")
                 ->execute([':oid' => $orderId]);
+            $stVos = $pdo->prepare('SELECT id FROM vendor_orders WHERE order_id = :oid');
+            $stVos->execute([':oid' => $orderId]);
+            foreach ($stVos->fetchAll(PDO::FETCH_COLUMN) as $voId) {
+                $ledger->reverseOrder((int)$voId);
+            }
         } elseif ($newStatus === 'completed') {
             $pdo->prepare(
                 "UPDATE vendor_orders
                  SET fulfillment_status = 'delivered', delivered_at = COALESCE(delivered_at, NOW())
                  WHERE order_id = :oid AND fulfillment_status <> 'cancelled'"
             )->execute([':oid' => $orderId]);
+            $stVos = $pdo->prepare("SELECT id, delivered_at FROM vendor_orders WHERE order_id = :oid AND fulfillment_status <> 'cancelled'");
+            $stVos->execute([':oid' => $orderId]);
+            foreach ($stVos->fetchAll(PDO::FETCH_ASSOC) as $vo) {
+                $ledger->creditOrder((int)$vo['id'], (string)$vo['delivered_at']);
+            }
         }
     }
 }

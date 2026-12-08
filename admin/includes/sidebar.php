@@ -96,6 +96,15 @@ $canSeeConfig = has_permission(
                 <p>Vendor Orders</p>
               </a>
             </li>
+            <?php if (has_permission('vendors.payouts') || has_role('admin')): ?>
+              <li class="nav-item">
+                <a href="<?= e(admin_url('vendor_payouts.php')) ?>"
+                   class="nav-link <?= active_if($current === 'vendor_payouts.php') ?>">
+                  <i class="nav-icon bi bi-cash-coin"></i>
+                  <p>Vendor Payouts</p>
+                </a>
+              </li>
+            <?php endif; ?>
           <?php endif; ?>
 
           <?php if (has_permission('analytics.view') || has_role('admin', 'editor')): ?>

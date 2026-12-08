@@ -83,4 +83,11 @@ return [
     'orders.mark_handed_over'    => 'Mark Handed Over',
     'orders.print_slip'          => 'Print Packing Slip',
     'orders.status_updated'      => 'Order fulfillment status updated.',
+
+    'earnings.title'             => 'Earnings & Payouts',
+    'earnings.available'         => 'Available Balance',
+    'earnings.pending'           => 'Pending (Hold)',
+    'earnings.total'             => 'Total Balance',
+    'earnings.ledger'            => 'Ledger History',
+    'earnings.payouts'           => 'Payout History',
 ];
