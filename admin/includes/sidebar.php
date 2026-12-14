@@ -63,57 +63,87 @@ $canSeeConfig = has_permission(
         <?php if ($canSeeEcommerce): ?>
           <li class="nav-header">E-COMMERCE</li>
 
-          <?php if (has_permission('vendors.view', 'vendors.manage', 'vendors.commission', 'vendors.payouts', 'vendors.approve') || has_role('admin')): ?>
+          <?php
+            $canSeeVendors = has_permission('vendors.view', 'vendors.manage', 'vendors.commission', 'vendors.payouts', 'vendors.approve') || has_role('admin');
+            $isVendorsTreeOpen = in_array($current, [
+                'vendors.php', 'vendor_form.php', 'vendor_commissions.php',
+                'product_approvals.php', 'vendor_orders.php', 'vendor_payouts.php', 'vendor_reports.php',
+            ], true);
+          ?>
+          <?php if ($canSeeVendors): ?>
             <li class="nav-item">
-              <a href="<?= e(admin_url('vendors.php')) ?>"
-                 class="nav-link <?= active_if($current === 'vendors.php' || $current === 'vendor_form.php') ?>">
+              <a href="#vendorsSubmenu"
+                 data-bs-toggle="collapse"
+                 role="button"
+                 aria-expanded="<?= $isVendorsTreeOpen ? 'true' : 'false' ?>"
+                 aria-controls="vendorsSubmenu"
+                 class="nav-link <?= $isVendorsTreeOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%; <?= $isVendorsTreeOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
                 <i class="nav-icon bi bi-shop-window"></i>
-                <p>Vendors</p>
+                <p>
+                  <span>Vendors</span>
+                  <i class="bi bi-chevron-down ms-auto small tree-chevron"></i>
+                </p>
               </a>
+              <ul class="collapse <?= $isVendorsTreeOpen ? 'show' : '' ?> list-unstyled w-100 m-0 p-0" id="vendorsSubmenu">
+                <li class="nav-item">
+                  <a href="<?= e(admin_url('vendors.php')) ?>"
+                     class="nav-link w-100 <?= active_if($current === 'vendors.php' || $current === 'vendor_form.php') ?>"
+                     style="padding-left: 1.85rem;">
+                    <i class="nav-icon bi bi-people"></i>
+                    <p>All Vendors</p>
+                  </a>
+                </li>
+                <?php if (has_permission('vendors.commission') || has_role('admin')): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('vendor_commissions.php')) ?>"
+                       class="nav-link w-100 <?= active_if($current === 'vendor_commissions.php') ?>"
+                       style="padding-left: 1.85rem;">
+                      <i class="nav-icon bi bi-percent"></i>
+                      <p>Commissions</p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+                <?php if (has_permission('vendors.approve') || has_role('admin')): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('product_approvals.php')) ?>"
+                       class="nav-link w-100 <?= active_if($current === 'product_approvals.php') ?>"
+                       style="padding-left: 1.85rem;">
+                      <i class="nav-icon bi bi-check2-square"></i>
+                      <p>Product Approvals</p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+                <li class="nav-item">
+                  <a href="<?= e(admin_url('vendor_orders.php')) ?>"
+                     class="nav-link w-100 <?= active_if($current === 'vendor_orders.php') ?>"
+                     style="padding-left: 1.85rem;">
+                    <i class="nav-icon bi bi-box-seam"></i>
+                    <p>Vendor Orders</p>
+                  </a>
+                </li>
+                <?php if (has_permission('vendors.payouts') || has_role('admin')): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('vendor_payouts.php')) ?>"
+                       class="nav-link w-100 <?= active_if($current === 'vendor_payouts.php') ?>"
+                       style="padding-left: 1.85rem;">
+                      <i class="nav-icon bi bi-cash-coin"></i>
+                      <p>Payouts</p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+                <?php if (has_permission('vendors.view', 'analytics.view') || has_role('admin')): ?>
+                  <li class="nav-item">
+                    <a href="<?= e(admin_url('vendor_reports.php')) ?>"
+                       class="nav-link w-100 <?= active_if($current === 'vendor_reports.php') ?>"
+                       style="padding-left: 1.85rem;">
+                      <i class="nav-icon bi bi-bar-chart-line"></i>
+                      <p>Reports</p>
+                    </a>
+                  </li>
+                <?php endif; ?>
+              </ul>
             </li>
-            <?php if (has_permission('vendors.commission') || has_role('admin')): ?>
-              <li class="nav-item">
-                <a href="<?= e(admin_url('vendor_commissions.php')) ?>"
-                   class="nav-link <?= active_if($current === 'vendor_commissions.php') ?>">
-                  <i class="nav-icon bi bi-percent"></i>
-                  <p>Vendor Commissions</p>
-                </a>
-              </li>
-            <?php endif; ?>
-            <?php if (has_permission('vendors.approve') || has_role('admin')): ?>
-              <li class="nav-item">
-                <a href="<?= e(admin_url('product_approvals.php')) ?>"
-                   class="nav-link <?= active_if($current === 'product_approvals.php') ?>">
-                  <i class="nav-icon bi bi-check2-square"></i>
-                  <p>Product Approvals</p>
-                </a>
-              </li>
-            <?php endif; ?>
-            <li class="nav-item">
-              <a href="<?= e(admin_url('vendor_orders.php')) ?>"
-                 class="nav-link <?= active_if($current === 'vendor_orders.php') ?>">
-                <i class="nav-icon bi bi-box-seam"></i>
-                <p>Vendor Orders</p>
-              </a>
-            </li>
-            <?php if (has_permission('vendors.payouts') || has_role('admin')): ?>
-              <li class="nav-item">
-                <a href="<?= e(admin_url('vendor_payouts.php')) ?>"
-                   class="nav-link <?= active_if($current === 'vendor_payouts.php') ?>">
-                  <i class="nav-icon bi bi-cash-coin"></i>
-                  <p>Vendor Payouts</p>
-                </a>
-              </li>
-            <?php endif; ?>
-            <?php if (has_permission('vendors.view', 'analytics.view') || has_role('admin')): ?>
-              <li class="nav-item">
-                <a href="<?= e(admin_url('vendor_reports.php')) ?>"
-                   class="nav-link <?= active_if($current === 'vendor_reports.php') ?>">
-                  <i class="nav-icon bi bi-bar-chart-line"></i>
-                  <p>Vendor Reports</p>
-                </a>
-              </li>
-            <?php endif; ?>
           <?php endif; ?>
 
           <?php if (has_permission('analytics.view') || has_role('admin', 'editor')): ?>
