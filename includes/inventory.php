@@ -176,6 +176,39 @@ function stock_adjust(
         // Post-adjustment: verify low stock and trigger hooks/notifications
         stock_check_low($productId, $variantId);
 
+        // Back-in-stock notifications when stock rises above 0
+        if ($delta > 0 && $stockAfter > 0 && function_exists('mail_queue')) {
+            try {
+                $stBis = $pdo->prepare(
+                    "SELECT id, email FROM back_in_stock_requests
+                     WHERE product_id = :pid AND notified_at IS NULL
+                       AND (:vid IS NULL OR variant_id IS NULL OR variant_id = :vid2)
+                     LIMIT 100"
+                );
+                $stBis->execute([':pid' => $productId, ':vid' => $variantId, ':vid2' => $variantId]);
+                $reqs = $stBis->fetchAll(PDO::FETCH_ASSOC);
+                if (!empty($reqs)) {
+                    $prodRow = function_exists('product_get') ? product_get($productId) : null;
+                    $pName = $prodRow ? (string)$prodRow['name'] : ('Product #' . $productId);
+                    $pUrl = ($prodRow && function_exists('panel_absolute_url'))
+                        ? panel_absolute_url('shop', 'product/' . $prodRow['slug'])
+                        : '';
+                    $updBis = $pdo->prepare('UPDATE back_in_stock_requests SET notified_at = NOW() WHERE id = :id');
+                    foreach ($reqs as $r) {
+                        mail_queue(
+                            (string)$r['email'],
+                            (string)$r['email'],
+                            'Back in Stock: ' . $pName,
+                            '<p>Good news! <strong>' . htmlspecialchars($pName, ENT_QUOTES, 'UTF-8') . '</strong> is back in stock.</p>'
+                            . ($pUrl !== '' ? '<p><a href="' . htmlspecialchars($pUrl, ENT_QUOTES, 'UTF-8') . '">View Product</a></p>' : '')
+                        );
+                        $updBis->execute([':id' => (int)$r['id']]);
+                    }
+                }
+            } catch (Throwable $be) {
+            }
+        }
+
         return true;
     } catch (Throwable $e) {
         if (!$inTx) {

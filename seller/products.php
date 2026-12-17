@@ -64,13 +64,22 @@ if (in_array($appFilter, ['draft', 'pending_review', 'approved', 'rejected'], tr
     $params[':app'] = $appFilter;
 }
 
+$page = max(1, (int)($_GET['page'] ?? 1));
+$perPage = 25;
+$offset = ($page - 1) * $perPage;
+$cntStmt = $pdo->prepare('SELECT COUNT(*) FROM products p WHERE ' . implode(' AND ', $where));
+$cntStmt->execute($params);
+$totalProducts = (int)$cntStmt->fetchColumn();
+$totalPages = max(1, (int)ceil($totalProducts / $perPage));
+
 $sql = "SELECT p.*, c.name AS category_name,
                COALESCE(vps.total_stock, p.stock) AS calc_stock
         FROM products p
         LEFT JOIN categories c ON c.id = p.category_id
         LEFT JOIN v_product_stock vps ON vps.product_id = p.id
         WHERE " . implode(' AND ', $where) . "
-        ORDER BY p.id DESC";
+        ORDER BY p.id DESC
+        LIMIT {$perPage} OFFSET {$offset}";
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);

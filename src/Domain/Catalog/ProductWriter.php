@@ -136,6 +136,10 @@ final class ProductWriter
         $stock       = max(0, (int)($input['stock'] ?? 0));
         $shortDesc   = trim((string)($input['short_description'] ?? ''));
         $desc        = trim((string)($input['description'] ?? ''));
+        if ($actorType === 'vendor') {
+            $shortDesc = HtmlSanitizer::sanitize($shortDesc);
+            $desc      = HtmlSanitizer::sanitize($desc);
+        }
         $brand       = trim((string)($input['brand'] ?? ''));
         $weightG     = isset($input['weight_g']) && $input['weight_g'] !== '' ? (int)$input['weight_g'] : null;
         $lowThresh   = isset($input['low_stock_threshold']) ? max(0, (int)$input['low_stock_threshold']) : 5;

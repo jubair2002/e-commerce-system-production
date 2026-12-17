@@ -125,7 +125,7 @@ include __DIR__ . '/includes/header.php';
 
 <div class="mb-3">
   <h3 class="mb-1">Mail System</h3>
-  <p class="text-muted small mb-0">Connect your email provider, choose who emails come from, and check that delivery works.</p>
+  <p class="text-muted small mb-0">Connect your email provider and check that order emails reach your customers.</p>
 </div>
 
 <?php include __DIR__ . '/includes/mail_nav.php'; ?>
@@ -137,277 +137,238 @@ include __DIR__ . '/includes/header.php';
   </div>
 <?php endif; ?>
 
-<!-- Status overview -->
+<!-- Status row: master switch, counts, actions -->
 <div class="card shadow-sm border-0 mb-4">
-  <div class="card-body d-flex flex-wrap align-items-center gap-4">
-    <div class="d-flex align-items-center gap-3 me-auto">
-      <?php if ($cfg['enabled']): ?>
-        <span class="fs-2 text-success"><i class="bi bi-check-circle-fill"></i></span>
-        <div>
-          <div class="fw-bold">Emails are ON</div>
-          <div class="small text-muted">Sending via <?= e($driverLabels[$cfg['driver']] ?? $cfg['driver']) ?>
-            · <?= $cfg['send_mode'] === 'queue' ? 'background queue' : 'instant delivery' ?></div>
-        </div>
-      <?php else: ?>
-        <span class="fs-2 text-warning"><i class="bi bi-pause-circle-fill"></i></span>
-        <div>
-          <div class="fw-bold">Emails are OFF</div>
-          <div class="small text-muted">Customers are not receiving order emails. Turn on <strong>Send emails</strong> below and save.</div>
-        </div>
-      <?php endif; ?>
+  <div class="card-body d-flex flex-wrap align-items-center gap-3">
+    <div class="form-check form-switch fs-5 mb-0 me-1">
+      <input class="form-check-input" type="checkbox" role="switch" form="mailSettingsForm"
+             name="mail_enabled" value="1" <?= $cfg['enabled'] ? 'checked' : '' ?> id="mailEnabledToggle">
+    </div>
+    <div class="me-auto">
+      <label class="fw-bold mb-0" for="mailEnabledToggle">
+        <?= $cfg['enabled'] ? 'Emails are ON' : 'Emails are OFF' ?>
+      </label>
+      <div class="small text-muted">
+        <?= $cfg['enabled']
+            ? 'Customers receive order emails.'
+            : 'Customers are not receiving order emails. Switch on and save.' ?>
+      </div>
     </div>
 
-    <a href="<?= e(admin_url('mail_queue.php?status=pending')) ?>" class="text-decoration-none text-body text-center">
-      <div class="fs-4 fw-bold"><?= number_format($queueStats['pending']) ?></div>
-      <div class="small text-muted">Waiting</div>
-    </a>
-    <a href="<?= e(admin_url('mail_queue.php?status=sent')) ?>" class="text-decoration-none text-body text-center">
-      <div class="fs-4 fw-bold text-success"><?= number_format($queueStats['sent']) ?></div>
-      <div class="small text-muted">Sent</div>
-    </a>
-    <a href="<?= e(admin_url('mail_queue.php?status=failed')) ?>" class="text-decoration-none text-body text-center">
-      <div class="fs-4 fw-bold <?= $queueStats['failed'] ? 'text-danger' : '' ?>"><?= number_format($queueStats['failed']) ?></div>
-      <div class="small text-muted">Failed</div>
-    </a>
-    <div class="text-center">
-      <div class="small text-muted">Last sent</div>
-      <div class="fw-semibold small"><?= $lastSent ? e(date('M j, g:i a', strtotime($lastSent))) : 'Never' ?></div>
+    <div class="small text-muted">
+      <a href="<?= e(admin_url('mail_queue.php?status=pending')) ?>" class="text-reset me-3"><strong><?= number_format($queueStats['pending']) ?></strong> waiting</a>
+      <a href="<?= e(admin_url('mail_queue.php?status=failed')) ?>" class="me-3 <?= $queueStats['failed'] ? 'text-danger' : 'text-reset' ?>"><strong><?= number_format($queueStats['failed']) ?></strong> failed</a>
+      Last sent: <strong><?= $lastSent ? e(date('M j, g:i a', strtotime($lastSent))) : 'never' ?></strong>
     </div>
 
     <?php if ($cfg['enabled'] && $queueStats['pending'] > 0): ?>
-      <form method="post">
+      <form method="post" class="mb-0">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="process_queue_now">
-        <button type="submit" class="btn btn-outline-primary btn-sm">
-          <i class="bi bi-arrow-repeat me-1"></i> Send waiting emails now
+        <button type="submit" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-repeat me-1"></i> Send waiting now
         </button>
       </form>
     <?php endif; ?>
+
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#testMailModal">
+      <i class="bi bi-send-check me-1"></i> Send test email
+    </button>
   </div>
 </div>
 
-<div class="row g-4">
-  <div class="col-lg-8">
-    <form method="post" id="mailSettingsForm">
-      <?= csrf_field() ?>
-      <input type="hidden" name="action" value="save_settings">
+<!-- Settings: one card, three short tabs -->
+<form method="post" id="mailSettingsForm">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="save_settings">
+  <input type="hidden" name="mail_driver" id="mailDriver" value="<?= e($cfg['driver']) ?>">
 
-      <!-- Master switch -->
-      <div class="card shadow-sm border-0 mb-4">
-        <div class="card-body d-flex justify-content-between align-items-center">
-          <div>
-            <label class="fw-bold mb-0" for="mailEnabledToggle">Send emails</label>
-            <div class="small text-muted">Master switch for order confirmations, password resets and admin alerts.</div>
-          </div>
-          <div class="form-check form-switch fs-4 mb-0">
-            <input class="form-check-input" type="checkbox" role="switch" name="mail_enabled" value="1" <?= $cfg['enabled'] ? 'checked' : '' ?> id="mailEnabledToggle">
-          </div>
-        </div>
-      </div>
+  <div class="card shadow-sm border-0">
+    <div class="card-header bg-white pb-0 border-bottom-0">
+      <ul class="nav nav-pills gap-1" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabConnection" type="button" role="tab">
+            <i class="bi bi-plug me-1"></i> Connection
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSender" type="button" role="tab">
+            <i class="bi bi-person-badge me-1"></i> Sender
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAlerts" type="button" role="tab">
+            <i class="bi bi-bell me-1"></i> Alerts
+          </button>
+        </li>
+      </ul>
+    </div>
 
-      <!-- Step 1: provider -->
-      <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3">
-          <h5 class="fw-bold mb-0"><span class="badge rounded-pill text-bg-primary me-2">1</span> How should emails be sent?</h5>
-        </div>
-        <div class="card-body">
-          <div class="row g-2 mb-3">
-            <?php foreach ([
-                'smtp'    => ['bi-hdd-network', 'SMTP server', 'Recommended. Gmail, Outlook, Brevo, SES, etc.'],
-                'phpmail' => ['bi-server', 'PHP mail()', 'Uses this server\'s built-in mail agent.'],
-                'log'     => ['bi-journal-text', 'Log only', 'For testing. Emails are logged, not sent.'],
-            ] as $val => [$icon, $label, $hint]): ?>
-              <div class="col-md-4">
-                <input type="radio" class="btn-check" name="mail_driver" id="driver_<?= $val ?>" value="<?= $val ?>" <?= $cfg['driver'] === $val ? 'checked' : '' ?>>
-                <label class="btn btn-outline-primary w-100 h-100 text-start p-3" for="driver_<?= $val ?>">
-                  <i class="bi <?= $icon ?> me-1"></i> <strong><?= $label ?></strong>
-                  <div class="small opacity-75 mt-1"><?= $hint ?></div>
-                </label>
-              </div>
-            <?php endforeach; ?>
-          </div>
-
-          <div data-smtp-only>
-            <label class="form-label fw-semibold" for="presetSelect">Email provider</label>
-            <select id="presetSelect" class="form-select">
-              <option value="">Other / custom SMTP server</option>
-              <option value="gmail">Gmail / Google Workspace</option>
-              <option value="outlook">Outlook / Microsoft 365</option>
-              <option value="zoho">Zoho Mail</option>
-              <option value="brevo">Brevo (Sendinblue)</option>
-              <option value="mailgun">Mailgun</option>
-              <option value="ses">Amazon SES (us-east-1)</option>
-              <option value="sendgrid">SendGrid</option>
+    <div class="card-body tab-content" style="min-height: 260px;">
+      <!-- Connection -->
+      <div class="tab-pane fade show active" id="tabConnection" role="tabpanel">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="providerSelect">Email provider</label>
+            <select id="providerSelect" class="form-select">
+              <optgroup label="SMTP providers">
+                <option value="gmail">Gmail / Google Workspace</option>
+                <option value="outlook">Outlook / Microsoft 365</option>
+                <option value="zoho">Zoho Mail</option>
+                <option value="brevo">Brevo (Sendinblue)</option>
+                <option value="mailgun">Mailgun</option>
+                <option value="ses">Amazon SES</option>
+                <option value="sendgrid">SendGrid</option>
+                <option value="smtp">Other SMTP server</option>
+              </optgroup>
+              <optgroup label="Other">
+                <option value="phpmail">This server (PHP mail)</option>
+                <option value="log">Testing only — don't send, just log</option>
+              </optgroup>
             </select>
-            <div class="form-text">Picking a provider fills in the server details for you.</div>
-            <div id="presetTip" class="alert alert-info small py-2 mt-2 mb-0" style="display:none;"></div>
+            <div id="providerTip" class="form-text"></div>
+          </div>
+        </div>
+
+        <div data-smtp-only class="row g-3 mt-0">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="mailUsername">Username</label>
+            <input type="text" name="mail_username" id="mailUsername" class="form-control" value="<?= e($cfg['username']) ?>" placeholder="e.g. orders@yourstore.com" autocomplete="off">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="mailPassword">Password</label>
+            <div class="input-group">
+              <input type="password" name="mail_password" id="mailPassword" class="form-control" autocomplete="new-password"
+                     placeholder="<?= !empty($cfg['password']) ? '•••••••• saved — leave empty to keep' : 'Password or App Password' ?>">
+              <button class="btn btn-outline-secondary" type="button" id="togglePassword" aria-label="Show password">
+                <i class="bi bi-eye"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Server details: summary for known providers, editable for custom -->
+          <div class="col-12">
+            <div id="serverSummary" class="small text-muted">
+              <i class="bi bi-hdd-network me-1"></i> Server: <strong id="serverSummaryText"></strong>
+              <a href="#" id="editServer" class="ms-2">Change</a>
+            </div>
+            <div id="serverFields" class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold" for="mailHost">Server address</label>
+                <input type="text" name="mail_host" id="mailHost" class="form-control" value="<?= e($cfg['host']) ?>" placeholder="e.g. smtp.example.com">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold" for="mailEnc">Security</label>
+                <select name="mail_encryption" id="mailEnc" class="form-select">
+                  <option value="tls" <?= $cfg['encryption'] === 'tls' ? 'selected' : '' ?>>TLS</option>
+                  <option value="ssl" <?= $cfg['encryption'] === 'ssl' ? 'selected' : '' ?>>SSL</option>
+                  <option value="none" <?= $cfg['encryption'] === 'none' ? 'selected' : '' ?>>None</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold" for="mailPort">Port</label>
+                <input type="number" name="mail_port" id="mailPort" class="form-control" min="1" max="65535" value="<?= e($cfg['port']) ?>" placeholder="587">
+              </div>
+              <div class="col-12 mt-1">
+                <div id="portHint" class="form-text text-warning" style="display:none;"><i class="bi bi-exclamation-triangle"></i> <span></span></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Step 2: SMTP login -->
-      <div class="card shadow-sm border-0 mb-4" data-smtp-only>
-        <div class="card-header bg-white py-3">
-          <h5 class="fw-bold mb-0"><span class="badge rounded-pill text-bg-primary me-2">2</span> Sign in to your mail server</h5>
+      <!-- Sender -->
+      <div class="tab-pane fade" id="tabSender" role="tabpanel">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="mailFromName">Sender name</label>
+            <input type="text" name="mail_from_name" id="mailFromName" class="form-control" value="<?= e($cfg['from_name']) ?>" placeholder="Your Store Name">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="mailFromEmail">Sender email</label>
+            <input type="email" name="mail_from_email" id="mailFromEmail" class="form-control" value="<?= e($cfg['from_email']) ?>" placeholder="orders@yourstore.com">
+            <div class="form-text">Usually the same as your provider username.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="mailReplyTo">Replies go to <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="email" name="mail_reply_to" id="mailReplyTo" class="form-control" value="<?= e($cfg['reply_to']) ?>" placeholder="support@yourstore.com">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="mailFooter">Footer note <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="text" name="mail_footer_text" id="mailFooter" class="form-control" value="<?= e($cfg['footer_text']) ?>" placeholder="Dhaka, Bangladesh · support@store.com">
+          </div>
         </div>
-        <div class="card-body">
-          <div class="row g-3">
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="mailUsername">Username</label>
-              <input type="text" name="mail_username" id="mailUsername" class="form-control" value="<?= e($cfg['username']) ?>" placeholder="e.g. orders@yourstore.com" autocomplete="off">
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="mailPassword">Password</label>
-              <div class="input-group">
-                <input type="password" name="mail_password" id="mailPassword" class="form-control" autocomplete="new-password"
-                       placeholder="<?= !empty($cfg['password']) ? 'Saved — leave empty to keep' : 'Password or App Password' ?>">
-                <button class="btn btn-outline-secondary" type="button" id="togglePassword" aria-label="Show password">
-                  <i class="bi bi-eye"></i>
-                </button>
-              </div>
-              <?php if (!empty($cfg['password'])): ?>
-                <div class="form-text text-success"><i class="bi bi-lock-fill"></i> A password is saved (stored encrypted).</div>
-              <?php endif; ?>
-            </div>
+      </div>
 
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="mailHost">Server address</label>
-              <input type="text" name="mail_host" id="mailHost" class="form-control" value="<?= e($cfg['host']) ?>" placeholder="e.g. smtp.gmail.com">
+      <!-- Alerts -->
+      <div class="tab-pane fade" id="tabAlerts" role="tabpanel">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="adminRecipients">Staff emails</label>
+            <input type="text" name="mail_admin_recipients" id="adminRecipients" class="form-control" value="<?= e($cfg['admin_recipients']) ?>" placeholder="admin@store.com, manager@store.com">
+            <div class="form-text">Separate multiple addresses with commas.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold d-block">Email staff when…</label>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" name="mail_admin_notify" value="1" <?= $cfg['admin_notify'] ? 'checked' : '' ?> id="adminNotifyToggle">
+              <label class="form-check-label" for="adminNotifyToggle">a new order arrives</label>
             </div>
-            <div class="col-md-3">
-              <label class="form-label fw-semibold" for="mailEnc">Security</label>
-              <select name="mail_encryption" id="mailEnc" class="form-select">
-                <option value="tls" <?= $cfg['encryption'] === 'tls' ? 'selected' : '' ?>>TLS</option>
-                <option value="ssl" <?= $cfg['encryption'] === 'ssl' ? 'selected' : '' ?>>SSL</option>
-                <option value="none" <?= $cfg['encryption'] === 'none' ? 'selected' : '' ?>>None</option>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" name="mail_notify_low_stock" value="1" <?= $cfg['notify_low_stock'] ? 'checked' : '' ?> id="lowStockToggle">
+              <label class="form-check-label" for="lowStockToggle">a product is running low</label>
+            </div>
+          </div>
+        </div>
+
+        <a class="d-inline-block mt-3 small text-decoration-none" data-bs-toggle="collapse" href="#advancedMail" role="button" aria-expanded="false" aria-controls="advancedMail">
+          <i class="bi bi-gear me-1"></i> Advanced
+        </a>
+        <div class="collapse" id="advancedMail">
+          <div class="row g-3 mt-0">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold" for="mailSendMode">Delivery</label>
+              <select name="mail_send_mode" id="mailSendMode" class="form-select">
+                <option value="instant" <?= $cfg['send_mode'] !== 'queue' ? 'selected' : '' ?>>Right away (recommended)</option>
+                <option value="queue" <?= $cfg['send_mode'] === 'queue' ? 'selected' : '' ?>>Background queue (needs cron job)</option>
               </select>
             </div>
-            <div class="col-md-3">
-              <label class="form-label fw-semibold" for="mailPort">Port</label>
-              <input type="number" name="mail_port" id="mailPort" class="form-control" min="1" max="65535" value="<?= e($cfg['port']) ?>" placeholder="587">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold" for="mailTimeout">Timeout (seconds)</label>
+              <input type="number" name="mail_timeout" id="mailTimeout" class="form-control" min="2" max="8" value="<?= e($cfg['timeout']) ?>">
             </div>
-            <div class="col-12">
-              <div id="portHint" class="form-text text-warning" style="display:none;">
-                <i class="bi bi-exclamation-triangle"></i> <span></span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Step 3: sender identity -->
-      <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3">
-          <h5 class="fw-bold mb-0"><span class="badge rounded-pill text-bg-primary me-2"><span data-step-num>3</span></span> Who are emails from?</h5>
-        </div>
-        <div class="card-body">
-          <div class="row g-3">
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="mailFromName">Sender name</label>
-              <input type="text" name="mail_from_name" id="mailFromName" class="form-control" value="<?= e($cfg['from_name']) ?>" placeholder="Your Store Name">
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="mailFromEmail">Sender email</label>
-              <input type="email" name="mail_from_email" id="mailFromEmail" class="form-control" value="<?= e($cfg['from_email']) ?>" placeholder="orders@yourstore.com">
-              <div class="form-text">Most providers require this to match the account you signed in with.</div>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="mailReplyTo">Replies go to <span class="text-muted fw-normal">(optional)</span></label>
-              <input type="email" name="mail_reply_to" id="mailReplyTo" class="form-control" value="<?= e($cfg['reply_to']) ?>" placeholder="support@yourstore.com">
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="mailFooter">Footer note <span class="text-muted fw-normal">(optional)</span></label>
-              <input type="text" name="mail_footer_text" id="mailFooter" class="form-control" value="<?= e($cfg['footer_text']) ?>" placeholder="Dhaka, Bangladesh · support@store.com">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold" for="mailAttempts">Retries for failed emails</label>
+              <input type="number" name="mail_max_attempts" id="mailAttempts" class="form-control" min="1" max="10" value="<?= e($cfg['max_attempts']) ?>">
             </div>
           </div>
         </div>
       </div>
+    </div>
 
-      <!-- Step 4: delivery & alerts -->
-      <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3">
-          <h5 class="fw-bold mb-0"><span class="badge rounded-pill text-bg-primary me-2"><span data-step-num>4</span></span> Delivery &amp; staff alerts</h5>
-        </div>
-        <div class="card-body">
-          <label class="form-label fw-semibold">When should emails go out?</label>
-          <div class="row g-2 mb-4">
-            <div class="col-md-6">
-              <input type="radio" class="btn-check" name="mail_send_mode" id="mode_instant" value="instant" <?= $cfg['send_mode'] !== 'queue' ? 'checked' : '' ?>>
-              <label class="btn btn-outline-primary w-100 h-100 text-start p-3" for="mode_instant">
-                <strong><i class="bi bi-lightning-charge me-1"></i> Right away</strong> <span class="badge text-bg-light">Recommended</span>
-                <div class="small opacity-75 mt-1">Sent as soon as the order is placed. No extra setup.</div>
-              </label>
-            </div>
-            <div class="col-md-6">
-              <input type="radio" class="btn-check" name="mail_send_mode" id="mode_queue" value="queue" <?= $cfg['send_mode'] === 'queue' ? 'checked' : '' ?>>
-              <label class="btn btn-outline-primary w-100 h-100 text-start p-3" for="mode_queue">
-                <strong><i class="bi bi-clock-history me-1"></i> In the background</strong>
-                <div class="small opacity-75 mt-1">Queued and sent by a scheduled job. Requires a server cron job.</div>
-              </label>
-            </div>
-          </div>
-
-          <div class="form-check form-switch mb-2">
-            <input class="form-check-input" type="checkbox" role="switch" name="mail_admin_notify" value="1" <?= $cfg['admin_notify'] ? 'checked' : '' ?> id="adminNotifyToggle">
-            <label class="form-check-label" for="adminNotifyToggle">Email staff when a new order arrives</label>
-          </div>
-          <div class="form-check form-switch mb-3">
-            <input class="form-check-input" type="checkbox" role="switch" name="mail_notify_low_stock" value="1" <?= $cfg['notify_low_stock'] ? 'checked' : '' ?> id="lowStockToggle">
-            <label class="form-check-label" for="lowStockToggle">Email staff when a product is running low</label>
-          </div>
-          <label class="form-label fw-semibold" for="adminRecipients">Staff emails for alerts</label>
-          <input type="text" name="mail_admin_recipients" id="adminRecipients" class="form-control" value="<?= e($cfg['admin_recipients']) ?>" placeholder="admin@store.com, manager@store.com">
-          <div class="form-text">Separate multiple addresses with commas.</div>
-
-          <!-- Advanced -->
-          <a class="d-inline-block mt-4 small text-decoration-none" data-bs-toggle="collapse" href="#advancedMail" role="button" aria-expanded="false" aria-controls="advancedMail">
-            <i class="bi bi-gear me-1"></i> Advanced options
-          </a>
-          <div class="collapse" id="advancedMail">
-            <div class="row g-3 mt-1">
-              <div class="col-md-6">
-                <label class="form-label fw-semibold" for="mailTimeout">Connection timeout (seconds)</label>
-                <input type="number" name="mail_timeout" id="mailTimeout" class="form-control" min="2" max="8" value="<?= e($cfg['timeout']) ?>">
-                <div class="form-text">2–8 seconds. Keeps checkout fast if the mail server is slow.</div>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label fw-semibold" for="mailAttempts">Retries for failed emails</label>
-                <input type="number" name="mail_max_attempts" id="mailAttempts" class="form-control" min="1" max="10" value="<?= e($cfg['max_attempts']) ?>">
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Sticky save bar -->
-      <div class="card shadow border-0 mb-4" style="position: sticky; bottom: 1rem; z-index: 10;">
-        <div class="card-body py-2 d-flex justify-content-between align-items-center">
-          <span id="dirtyNote" class="small text-muted">All changes saved.</span>
-          <button type="submit" class="btn btn-primary px-4">
-            <i class="bi bi-save me-1"></i> Save settings
-          </button>
-        </div>
-      </div>
-    </form>
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+      <span id="dirtyNote" class="small text-muted">All changes saved.</span>
+      <button type="submit" class="btn btn-primary px-4">
+        <i class="bi bi-save me-1"></i> Save
+      </button>
+    </div>
   </div>
+</form>
 
-  <!-- Right: test email -->
-  <div class="col-lg-4">
-    <div class="card shadow-sm border-0" style="position: sticky; top: 1rem;">
-      <div class="card-header bg-white py-3">
-        <h6 class="mb-0 fw-bold"><i class="bi bi-send-check text-primary me-2"></i> Check it works</h6>
+<!-- Test email modal -->
+<div class="modal fade" id="testMailModal" tabindex="-1" aria-labelledby="testMailTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="testMailTitle"><i class="bi bi-send-check text-primary me-2"></i> Send test email</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="card-body">
-        <p class="small text-muted">After saving, send yourself a test email to confirm your settings.</p>
+      <div class="modal-body">
         <div id="unsavedTestWarn" class="alert alert-warning small py-2" style="display:none;">
           You have unsaved changes. The test uses your <strong>saved</strong> settings — save first.
         </div>
-        <label class="form-label small fw-semibold" for="testRecipient">Send test to</label>
-        <input type="email" id="testRecipient" class="form-control mb-3" value="<?= e($currentUserEmail) ?>" placeholder="you@example.com" required>
-
-        <button type="button" id="btnSendTest" class="btn btn-outline-primary w-100">
-          <i class="bi bi-send me-1"></i> Send test email
-        </button>
+        <label class="form-label small fw-semibold" for="testRecipient">Send to</label>
+        <input type="email" id="testRecipient" class="form-control" value="<?= e($currentUserEmail) ?>" placeholder="you@example.com" required>
 
         <div id="testResultBox" class="mt-3" style="display: none;" role="status"></div>
 
@@ -420,6 +381,12 @@ include __DIR__ . '/includes/header.php';
           </div>
         </div>
       </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+        <button type="button" id="btnSendTest" class="btn btn-primary">
+          <i class="bi bi-send me-1"></i> Send
+        </button>
+      </div>
     </div>
   </div>
 </div>
@@ -427,47 +394,71 @@ include __DIR__ . '/includes/header.php';
 <script>
 (function () {
   const form = document.getElementById('mailSettingsForm');
+  const driver = document.getElementById('mailDriver');
+  const provider = document.getElementById('providerSelect');
+  const tip = document.getElementById('providerTip');
   const host = document.getElementById('mailHost');
   const port = document.getElementById('mailPort');
   const enc = document.getElementById('mailEnc');
-  const preset = document.getElementById('presetSelect');
-  const presetTip = document.getElementById('presetTip');
+  const serverSummary = document.getElementById('serverSummary');
+  const serverFields = document.getElementById('serverFields');
 
   const presets = {
-    gmail:    { host: 'smtp.gmail.com', port: 587, enc: 'tls', tip: 'Gmail needs an <strong>App Password</strong> (Google Account → Security → 2-Step Verification → App passwords). Your normal Gmail password will not work.' },
-    outlook:  { host: 'smtp.office365.com', port: 587, enc: 'tls', tip: 'SMTP sending (SMTP AUTH) must be enabled for this mailbox in the Microsoft 365 admin center.' },
-    zoho:     { host: 'smtp.zoho.com', port: 587, enc: 'tls', tip: 'If your account is in another region use that host, e.g. smtp.zoho.eu or smtp.zoho.in.' },
-    brevo:    { host: 'smtp-relay.brevo.com', port: 587, enc: 'tls', tip: 'Use your Brevo login email as username and an SMTP key (not your account password).' },
-    mailgun:  { host: 'smtp.mailgun.org', port: 587, enc: 'tls', tip: 'Use the SMTP credentials from your Mailgun domain settings. EU domains use smtp.eu.mailgun.org.' },
-    ses:      { host: 'email-smtp.us-east-1.amazonaws.com', port: 587, enc: 'tls', tip: 'Use SES SMTP credentials (not IAM keys). Change the region in the server address if needed.' },
-    sendgrid: { host: 'smtp.sendgrid.net', port: 587, enc: 'tls', tip: 'Username is literally <strong>apikey</strong>; the password is your SendGrid API key.' }
+    gmail:    { host: 'smtp.gmail.com', port: 587, enc: 'tls', tip: 'Use an <strong>App Password</strong> (Google Account → Security → App passwords), not your normal password.' },
+    outlook:  { host: 'smtp.office365.com', port: 587, enc: 'tls', tip: 'SMTP sending must be enabled for this mailbox in Microsoft 365 admin.' },
+    zoho:     { host: 'smtp.zoho.com', port: 587, enc: 'tls', tip: 'Outside the US? Change the server to smtp.zoho.eu / smtp.zoho.in.' },
+    brevo:    { host: 'smtp-relay.brevo.com', port: 587, enc: 'tls', tip: 'Password is your Brevo <strong>SMTP key</strong>, not your account password.' },
+    mailgun:  { host: 'smtp.mailgun.org', port: 587, enc: 'tls', tip: 'Use the SMTP login from your Mailgun domain settings.' },
+    ses:      { host: 'email-smtp.us-east-1.amazonaws.com', port: 587, enc: 'tls', tip: 'Use SES SMTP credentials. Change the region in the server if needed.' },
+    sendgrid: { host: 'smtp.sendgrid.net', port: 587, enc: 'tls', tip: 'Username is <strong>apikey</strong>; password is your SendGrid API key.' }
+  };
+  const otherTips = {
+    smtp: 'Enter the server details from your email provider.',
+    phpmail: 'Uses this server\'s built-in mail agent. Emails may land in spam.',
+    log: 'Emails are written to the log and <strong>not delivered</strong>. Use only for testing.'
   };
 
-  // Show the matching provider for the saved host.
-  for (const [key, p] of Object.entries(presets)) {
-    if (p.host === host.value.trim()) { preset.value = key; break; }
+  // Pick the provider that matches what is saved.
+  if (driver.value !== 'smtp') {
+    provider.value = driver.value;
+  } else {
+    provider.value = Object.keys(presets).find(k => presets[k].host === host.value.trim()) || 'smtp';
   }
 
-  function showTip() {
-    const p = presets[preset.value];
-    presetTip.style.display = p ? 'block' : 'none';
-    presetTip.innerHTML = p ? '<i class="bi bi-info-circle me-1"></i>' + p.tip : '';
+  function render() {
+    const p = presets[provider.value];
+    const isSmtp = !!p || provider.value === 'smtp';
+    driver.value = isSmtp ? 'smtp' : provider.value;
+    document.querySelectorAll('[data-smtp-only]').forEach(el => el.style.display = isSmtp ? '' : 'none');
+    tip.innerHTML = p ? p.tip : (otherTips[provider.value] || '');
+    // Known provider: show a one-line summary; custom: show the fields.
+    const showFields = provider.value === 'smtp' || !p || serverFields.dataset.forced === '1';
+    serverFields.style.display = showFields ? '' : 'none';
+    serverSummary.style.display = showFields ? 'none' : '';
+    document.getElementById('serverSummaryText').textContent = host.value + ':' + port.value + ' (' + enc.value.toUpperCase() + ')';
+    checkPort();
   }
 
-  preset.addEventListener('change', function () {
-    const p = presets[preset.value];
+  provider.addEventListener('change', function () {
+    const p = presets[provider.value];
     if (p) {
       host.value = p.host;
       port.value = p.port;
       enc.value = p.enc;
-      if (preset.value === 'sendgrid') document.getElementById('mailUsername').value = 'apikey';
-      markDirty();
+      if (provider.value === 'sendgrid') document.getElementById('mailUsername').value = 'apikey';
     }
-    showTip();
-    checkPort();
+    serverFields.dataset.forced = '';
+    render();
   });
 
-  // Keep port in step with the chosen security when it is still a standard port.
+  document.getElementById('editServer').addEventListener('click', function (e) {
+    e.preventDefault();
+    serverFields.dataset.forced = '1';
+    render();
+    host.focus();
+  });
+
+  // Keep port in step with security while it is still a standard port.
   const standardPorts = { tls: 587, ssl: 465, none: 25 };
   enc.addEventListener('change', function () {
     if (['587', '465', '25', ''].includes(port.value.trim())) port.value = standardPorts[enc.value];
@@ -481,18 +472,10 @@ include __DIR__ . '/includes/header.php';
     let msg = '';
     if (p === 465 && enc.value === 'tls') msg = 'Port 465 normally uses SSL, not TLS.';
     else if (p === 587 && enc.value === 'ssl') msg = 'Port 587 normally uses TLS, not SSL.';
-    else if (enc.value === 'none') msg = 'Without security your password is sent unencrypted. Use only on a trusted network.';
+    else if (enc.value === 'none') msg = 'Without security your password is sent unencrypted.';
     hint.style.display = msg ? 'block' : 'none';
     hint.querySelector('span').textContent = msg;
   }
-
-  // Show SMTP-only sections only when SMTP is selected, and renumber steps.
-  function syncDriver() {
-    const isSmtp = form.querySelector('input[name="mail_driver"]:checked')?.value === 'smtp';
-    document.querySelectorAll('[data-smtp-only]').forEach(el => el.style.display = isSmtp ? '' : 'none');
-    document.querySelectorAll('[data-step-num]').forEach((el, i) => el.textContent = (isSmtp ? 3 : 2) + i);
-  }
-  form.querySelectorAll('input[name="mail_driver"]').forEach(r => r.addEventListener('change', syncDriver));
 
   // Password show/hide
   document.getElementById('togglePassword').addEventListener('click', function () {
@@ -503,7 +486,15 @@ include __DIR__ . '/includes/header.php';
     this.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
 
-  // Unsaved-changes tracking
+  // If a field in a hidden tab is invalid, open that tab so the browser can show the message.
+  form.addEventListener('invalid', function (e) {
+    const pane = e.target.closest('.tab-pane');
+    if (pane && !pane.classList.contains('active')) {
+      bootstrap.Tab.getOrCreateInstance(document.querySelector('[data-bs-target="#' + pane.id + '"]')).show();
+    }
+  }, true);
+
+  // Unsaved-changes tracking (the master switch lives outside the form but belongs to it).
   let dirty = false;
   function markDirty() {
     if (dirty) return;
@@ -515,6 +506,7 @@ include __DIR__ . '/includes/header.php';
   }
   form.addEventListener('input', markDirty);
   form.addEventListener('change', markDirty);
+  document.getElementById('mailEnabledToggle').addEventListener('change', markDirty);
   form.addEventListener('submit', () => { dirty = false; });
   window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -525,7 +517,7 @@ include __DIR__ . '/includes/header.php';
     const resBox = document.getElementById('testResultBox');
     const debugCont = document.getElementById('debugLogContainer');
     const debugText = document.getElementById('debugLogText');
-    const btnLabel = '<i class="bi bi-send me-1"></i> Send test email';
+    const btnLabel = '<i class="bi bi-send me-1"></i> Send';
 
     function result(type, title, detail) {
       resBox.style.display = 'block';
@@ -559,7 +551,7 @@ include __DIR__ . '/includes/header.php';
       .then(data => {
         if (data.ok) {
           result('success', 'Test email sent! Check the inbox (and spam folder) of ' + recipient + '.',
-            data.mail_enabled === false ? 'Note: "Send emails" is OFF, so customers still won\'t get emails. Turn it on and save.' : '');
+            data.mail_enabled === false ? 'Note: emails are OFF, so customers still won\'t get emails. Switch on and save.' : '');
         } else {
           result('danger', 'The test email could not be sent.', data.error || 'Unknown error');
         }
@@ -572,9 +564,7 @@ include __DIR__ . '/includes/header.php';
       .finally(() => { btn.disabled = false; btn.innerHTML = btnLabel; });
   });
 
-  showTip();
-  checkPort();
-  syncDriver();
+  render();
 })();
 </script>
 

@@ -7,6 +7,25 @@ $from   = trim((string)($_GET['from'] ?? date('Y-m-01')));
 $to     = trim((string)($_GET['to'] ?? date('Y-m-d')));
 $report = finance_profitability_report($from, $to);
 
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="profitability_' . $from . '_to_' . $to . '.csv"');
+    echo "\xEF\xBB\xBF";
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Period', "{$from} to {$to}", 'Net Sales', $report['net_sales'], 'COGS', $report['total_cogs'], 'Gross Profit', $report['gross_profit'], 'OpEx', $report['operating_expenses'], 'Net Profit', $report['net_profit']]);
+    fputcsv($out, []);
+    fputcsv($out, ['Product', 'SKU', 'Units Sold', 'Revenue (BDT)', 'COGS (BDT)', 'Direct Exp (BDT)', 'Gross Profit (BDT)', 'Contribution (BDT)', 'Margin (%)']);
+    foreach ($report['products'] as $pr) {
+        $name = (string)$pr['name'];
+        if ($name !== '' && in_array($name[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            $name = "'" . $name;
+        }
+        fputcsv($out, [$name, $pr['sku'], $pr['units_sold'], $pr['gross_rev'], $pr['cogs'], $pr['direct_exp'], $pr['gross_profit'], $pr['contribution'], $pr['margin_pct']]);
+    }
+    fclose($out);
+    exit;
+}
+
 $pageTitle = 'Business & Product Profitability';
 include __DIR__ . '/includes/header.php';
 ?>
@@ -20,6 +39,7 @@ include __DIR__ . '/includes/header.php';
     <input type="date" name="from" class="form-control form-control-sm" value="<?= e($from) ?>">
     <input type="date" name="to" class="form-control form-control-sm" value="<?= e($to) ?>">
     <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+    <a href="<?= e(admin_url('profitability.php?from=' . urlencode($from) . '&to=' . urlencode($to) . '&export=csv')) ?>" class="btn btn-outline-success btn-sm">Export CSV</a>
   </form>
 </div>
 

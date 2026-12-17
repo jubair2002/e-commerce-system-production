@@ -30,6 +30,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $action = $_POST['action'] ?? '';
 
+    if ($action === 'resend_order_email') {
+        $eqId = (int)($_POST['email_queue_id'] ?? 0);
+        if ($eqId > 0) {
+            db()->prepare("UPDATE email_queue SET status = 'pending', scheduled_at = NOW(), last_error = NULL WHERE id = :eqid AND related_type = 'order' AND related_id = :oid")
+                ->execute([':eqid' => $eqId, ':oid' => $id]);
+            log_activity('order.email_resend', "Re-queued email #{$eqId} for order #{$id}");
+            flash('success', 'Email re-queued for delivery.');
+        }
+        admin_redirect('order_view.php?id=' . $id);
+    }
+
     if ($action === 'confirm_vendor_received') {
         $voId = (int)($_POST['vendor_order_id'] ?? 0);
         $uid = (int)(current_user()['id'] ?? 0);
@@ -366,6 +377,45 @@ if (!empty($vendorSubOrders)):
   </div>
 </div>
 <?php endif; ?>
+
+<?php
+$orderEmails = db()->query("SELECT id, template_slug, to_email, subject, status, attempts, last_error, sent_at, created_at FROM email_queue WHERE related_type = 'order' AND related_id = {$id} ORDER BY id DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
+?>
+<div class="card shadow-sm border-0 mb-4">
+  <div class="card-header bg-white py-3 border-bottom">
+    <h6 class="mb-0 fw-semibold"><i class="bi bi-envelope text-primary me-2"></i> Order Email History</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light"><tr><th>Template</th><th>To</th><th>Status</th><th>Sent / Created</th><th class="text-end">Action</th></tr></thead>
+      <tbody>
+        <?php if (empty($orderEmails)): ?>
+          <tr><td colspan="5" class="text-muted text-center py-3">No emails queued for this order.</td></tr>
+        <?php else: ?>
+          <?php foreach ($orderEmails as $em): ?>
+            <tr>
+              <td><code><?= e((string)($em['template_slug'] ?: 'custom')) ?></code></td>
+              <td class="small"><?= e($em['to_email']) ?></td>
+              <td>
+                <span class="badge <?= $em['status'] === 'sent' ? 'text-bg-success' : ($em['status'] === 'failed' ? 'text-bg-danger' : 'text-bg-warning') ?>"><?= e($em['status']) ?></span>
+                <?php if (!empty($em['last_error'])): ?><div class="small text-danger"><?= e($em['last_error']) ?></div><?php endif; ?>
+              </td>
+              <td class="small text-muted"><?= e($em['sent_at'] ?: $em['created_at']) ?></td>
+              <td class="text-end">
+                <form method="post" class="d-inline">
+                  <?= csrf_field() ?>
+                  <input type="hidden" name="action" value="resend_order_email">
+                  <input type="hidden" name="email_queue_id" value="<?= (int)$em['id'] ?>">
+                  <button type="submit" class="btn btn-sm btn-outline-primary">Resend</button>
+                </form>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
 
 <div class="row g-4 mb-4">
   <!-- Left: Ordered Items Table -->

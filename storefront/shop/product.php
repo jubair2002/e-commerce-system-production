@@ -260,7 +260,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 							<i class="zmdi zmdi-fullscreen"></i>
 						</a>
 
-						<img id="pdpMainImg" src="<?= htmlspecialchars($mainImgUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?>" class="pdp-main-img">
+						<img id="pdpMainImg" src="<?= htmlspecialchars($mainImgUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?>" class="pdp-main-img" width="600" height="600" decoding="async">
 					</div>
 
 					<?php if (count($gallery) > 1): ?>
@@ -270,7 +270,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 								$tUrl = product_image_url($img['filename'] ?? null, 'thumbnail', $productId);
 							?>
 							<div class="pdp-thumb-item <?= $idx === 0 ? 'active' : '' ?>" data-large="<?= htmlspecialchars($gUrl, ENT_QUOTES, 'UTF-8') ?>" onclick="switchPdpImage(this, '<?= htmlspecialchars($gUrl, ENT_QUOTES, 'UTF-8') ?>')">
-								<img src="<?= htmlspecialchars($tUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?>">
+								<img src="<?= htmlspecialchars($tUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?>" width="80" height="80" loading="lazy" decoding="async">
 							</div>
 							<?php endforeach; ?>
 						</div>
@@ -490,6 +490,35 @@ include __DIR__ . '/../../includes/partials/header.php';
 						</div>	
 					</form>
 
+					<?php if (!$canPurchase): ?>
+						<div class="alert alert-light border mt-3 mb-3" id="bisBox">
+							<div class="small fw-semibold mb-2">Out of stock? Get notified when it's back:</div>
+							<div class="input-group input-group-sm">
+								<input type="email" id="bisEmail" class="form-control" placeholder="your@email.com">
+								<button type="button" class="btn btn-dark" onclick="submitBackInStock(<?= $productId ?>)">Notify Me</button>
+							</div>
+							<div class="small mt-1" id="bisMsg"></div>
+						</div>
+						<script>
+						function submitBackInStock(pid) {
+							const email = (document.getElementById('bisEmail') || {}).value || '';
+							const msgEl = document.getElementById('bisMsg');
+							const fd = new FormData();
+							fd.append('product_id', pid);
+							fd.append('email', email);
+							fd.append('_csrf', window.SHOP_CSRF_TOKEN || '');
+							fetch((window.SHOP_BASE_URL || '/') + 'api/notify_stock.php', { method: 'POST', body: fd })
+								.then(r => r.json())
+								.then(d => {
+									if (msgEl) {
+										msgEl.className = 'small mt-1 ' + (d.ok ? 'text-success' : 'text-danger');
+										msgEl.textContent = d.message || d.error || '';
+									}
+								}).catch(() => {});
+						}
+						</script>
+					<?php endif; ?>
+
 					<!-- Product Description (Immediately after Add to Cart & Buy Now) -->
 					<?php
 					$pdpDesc = trim((string)($product['description'] ?? ''));
@@ -503,13 +532,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 					<div class="pdp-description-box">
 						<h5 class="pdp-desc-heading">Product Description</h5>
 						<div class="pdp-desc-text">
-							<?php
-							if (strip_tags($pdpDesc) !== $pdpDesc) {
-								echo strip_tags($pdpDesc, '<p><br><ul><ol><li><strong><em><b><i><h2><h3><h4><span><a>');
-							} else {
-								echo nl2br(htmlspecialchars($pdpDesc, ENT_QUOTES, 'UTF-8'));
-							}
-							?>
+							<?= \App\Domain\Catalog\HtmlSanitizer::sanitize($pdpDesc) ?>
 						</div>
 					</div>
 				</div>

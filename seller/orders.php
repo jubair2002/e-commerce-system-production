@@ -26,6 +26,14 @@ if ($search !== '') {
     $params[':q'] = '%' . $search . '%';
 }
 
+$page = max(1, (int)($_GET['page'] ?? 1));
+$perPage = 25;
+$offset = ($page - 1) * $perPage;
+$cntStmt = $pdo->prepare('SELECT COUNT(*) FROM vendor_orders vo INNER JOIN orders o ON o.id = vo.order_id WHERE ' . implode(' AND ', $where));
+$cntStmt->execute($params);
+$totalOrders = (int)$cntStmt->fetchColumn();
+$totalPages = max(1, (int)ceil($totalOrders / $perPage));
+
 // Strict column projection: order number and vendor sub-order totals only (no buyer contact or address fields)
 $sql = "SELECT vo.id, vo.order_id, vo.subtotal, vo.allocated_discount, vo.commission_amount, vo.net_payable,
                vo.fulfillment_status, vo.accepted_at, vo.packed_at, vo.handed_over_at, vo.received_at, vo.delivered_at, vo.created_at,
@@ -34,7 +42,8 @@ $sql = "SELECT vo.id, vo.order_id, vo.subtotal, vo.allocated_discount, vo.commis
         FROM vendor_orders vo
         INNER JOIN orders o ON o.id = vo.order_id
         WHERE " . implode(' AND ', $where) . "
-        ORDER BY vo.id DESC";
+        ORDER BY vo.id DESC
+        LIMIT {$perPage} OFFSET {$offset}";
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $orders = $stmt->fetchAll(PDO::FETCH_ASSOC);

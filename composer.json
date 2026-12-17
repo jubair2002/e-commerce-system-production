@@ -2,8 +2,9 @@
     "name": "jinispotro/ecommerce",
     "description": "Modern PHP E-Commerce System with Local & AWS S3 Storage",
     "type": "project",
+    "license": "proprietary",
     "require": {
-        "php": ">=8.0",
+        "php": ">=8.3",
         "aws/aws-sdk-php": "^3.300",
         "predis/predis": "^3.0"
     },

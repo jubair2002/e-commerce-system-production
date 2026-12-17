@@ -170,7 +170,7 @@ require_once __DIR__ . '/includes/header.php';
                       <?= csrf_field() ?>
                       <input type="hidden" name="action" value="delete_category_rule">
                       <input type="hidden" name="rule_id" value="<?= (int)$r['id'] ?>">
-                      <button type="submit" class="btn btn-sm btn-outline-danger">&times;</button>
+                      <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this category commission rule?')">&times;</button>
                     </form>
                   </td>
                 </tr>

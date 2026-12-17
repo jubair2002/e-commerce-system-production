@@ -55,6 +55,10 @@ if ($isMariaDB) {
 $claimedIds = [];
 
 try {
+    $recovered = function_exists('mail_recover_stuck_sending') ? mail_recover_stuck_sending(10) : 0;
+    if ($recovered > 0) {
+        echo "Recovered {$recovered} stuck email(s) from 'sending' state.\n";
+    }
     if ($supportsSkipLocked) {
         $pdo->beginTransaction();
         $stmt = $pdo->prepare(
@@ -70,7 +74,7 @@ try {
 
         if (!empty($claimedIds)) {
             $inClause = implode(',', array_map('intval', $claimedIds));
-            $pdo->exec("UPDATE email_queue SET status = 'sending' WHERE id IN ($inClause)");
+            $pdo->exec("UPDATE email_queue SET status = 'sending', scheduled_at = NOW() WHERE id IN ($inClause)");
         }
         $pdo->commit();
     } else {
@@ -85,7 +89,7 @@ try {
         $stmt->execute();
         $candidateIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
-        $claimStmt = $pdo->prepare("UPDATE email_queue SET status = 'sending' WHERE id = :id AND status = 'pending'");
+        $claimStmt = $pdo->prepare("UPDATE email_queue SET status = 'sending', scheduled_at = NOW() WHERE id = :id AND status = 'pending'");
         foreach ($candidateIds as $cid) {
             $claimStmt->execute([':id' => $cid]);
             if ($claimStmt->rowCount() > 0) {

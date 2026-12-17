@@ -62,6 +62,22 @@ if ($topBarYiq >= 145) {
 	<meta name="keywords" content="<?= htmlspecialchars($metaKeywordsContent, ENT_QUOTES, 'UTF-8') ?>">
 	<?php endif; ?>
 	<meta name="robots" content="<?= $robotsAllow ? 'index, follow' : 'noindex, nofollow' ?>">
+	<?php
+	$reqPath = strtok((string)($_SERVER['REQUEST_URI'] ?? '/'), '?') ?: '/';
+	$canonUrl = $canonicalUrl ?? (rtrim((string)SITE_URL, '/') . $reqPath);
+	$ogImgUrl = $ogImage ?? (function_exists('store_logo_url') ? store_logo_url() : '');
+	$ogTypeVal = $ogType ?? 'website';
+	?>
+	<link rel="canonical" href="<?= htmlspecialchars($canonUrl, ENT_QUOTES, 'UTF-8') ?>">
+	<meta property="og:site_name" content="<?= htmlspecialchars($siteName, ENT_QUOTES, 'UTF-8') ?>">
+	<meta property="og:type" content="<?= htmlspecialchars($ogTypeVal, ENT_QUOTES, 'UTF-8') ?>">
+	<meta property="og:title" content="<?= htmlspecialchars($fullTitle, ENT_QUOTES, 'UTF-8') ?>">
+	<meta property="og:description" content="<?= htmlspecialchars($metaDescContent, ENT_QUOTES, 'UTF-8') ?>">
+	<meta property="og:url" content="<?= htmlspecialchars($canonUrl, ENT_QUOTES, 'UTF-8') ?>">
+	<?php if (!empty($ogImgUrl)): ?>
+	<meta property="og:image" content="<?= htmlspecialchars((string)$ogImgUrl, ENT_QUOTES, 'UTF-8') ?>">
+	<?php endif; ?>
+	<meta name="twitter:card" content="summary_large_image">
 
 	<!-- Theme Flash Prevention -->
 	<script>

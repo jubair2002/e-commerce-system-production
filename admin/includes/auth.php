@@ -26,7 +26,7 @@ if (current_panel() !== 'admin') {
 function attempt_login(string $email, string $password): bool
 {
     $ip = get_client_ip();
-    if (function_exists('auth_is_rate_limited') && auth_is_rate_limited('login', $email, $ip)) {
+    if (function_exists('auth_is_rate_limited') && auth_is_rate_limited('admin_login', $email, $ip)) {
         return false;
     }
 
@@ -36,19 +36,19 @@ function attempt_login(string $email, string $password): bool
 
     if (!$user || !password_verify($password, $user['password'])) {
         if (function_exists('auth_attempt_log')) {
-            auth_attempt_log('login', $email, $ip, false);
+            auth_attempt_log('admin_login', $email, $ip, false);
         }
         return false;
     }
     if ($user['status'] !== 'active') {
         if (function_exists('auth_attempt_log')) {
-            auth_attempt_log('login', $email, $ip, false);
+            auth_attempt_log('admin_login', $email, $ip, false);
         }
         return false;
     }
 
     if (function_exists('auth_attempt_log')) {
-        auth_attempt_log('login', $email, $ip, true);
+        auth_attempt_log('admin_login', $email, $ip, true);
     }
 
     // Re-hash if PHP suggests a stronger algorithm.

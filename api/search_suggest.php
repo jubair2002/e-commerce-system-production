@@ -137,6 +137,13 @@ try {
         ':res'   => $totalFound,
         ':vhash' => $visitorHash,
     ]);
+    if ($totalFound === 0) {
+        $pdo->prepare(
+            "INSERT INTO search_zero_results (query_text, hit_count, last_searched_at)
+             VALUES (:qt, 1, NOW())
+             ON DUPLICATE KEY UPDATE hit_count = hit_count + 1, last_searched_at = NOW()"
+        )->execute([':qt' => mb_strtolower(mb_substr($q, 0, 190))]);
+    }
 } catch (Throwable $e) {
     // Non-critical logging failure
 }

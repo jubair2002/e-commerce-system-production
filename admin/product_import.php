@@ -586,13 +586,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
             if (!empty($r['image'])) {
                 $imgStr = trim($r['image']);
                 if (filter_var($imgStr, FILTER_VALIDATE_URL) && (str_starts_with($imgStr, 'http://') || str_starts_with($imgStr, 'https://'))) {
-                    // Remote URL: attempt safe download
+                    // Remote URL: attempt SSRF-safe download
                     try {
-                        $ctx = stream_context_create([
-                            'http' => ['timeout' => 4, 'user_agent' => 'Jinishpotro-Importer']
-                        ]);
-                        $imgData = @file_get_contents($imgStr, false, $ctx);
-                        if ($imgData !== false && strlen($imgData) > 50) {
+                        $imgData = \App\Domain\Import\SafeImageFetcher::fetch($imgStr);
+                        if ($imgData !== null && strlen($imgData) > 50) {
                             $finfo = new finfo(FILEINFO_MIME_TYPE);
                             $mime = $finfo->buffer($imgData);
                             $allowedMimes = [

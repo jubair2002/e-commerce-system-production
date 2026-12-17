@@ -380,13 +380,27 @@ function customer_login(string $email, string $pass, bool $remember = false): ar
     }
 
     $pdo = db();
-    $stmt = $pdo->prepare(
-        "SELECT id, name, email, phone, password_hash, status, failed_logins,
-                locked_until, email_verified_at, deleted_at
-         FROM customers
-         WHERE email = :e LIMIT 1"
-    );
-    $stmt->execute([':e' => $email]);
+    $cleanId = trim($email);
+    $digits = preg_replace('/\D+/', '', $cleanId);
+    if (preg_match('/^(?:88)?(01[3-9]\d{8})$/', $digits, $pm)) {
+        $localPhone = $pm[1];
+        $intlPhone = '+88' . $localPhone;
+        $stmt = $pdo->prepare(
+            "SELECT id, name, email, phone, password_hash, status, failed_logins,
+                    locked_until, email_verified_at, deleted_at
+             FROM customers
+             WHERE phone IN (:p1, :p2, :p3) LIMIT 1"
+        );
+        $stmt->execute([':p1' => $localPhone, ':p2' => $intlPhone, ':p3' => '88' . $localPhone]);
+    } else {
+        $stmt = $pdo->prepare(
+            "SELECT id, name, email, phone, password_hash, status, failed_logins,
+                    locked_until, email_verified_at, deleted_at
+             FROM customers
+             WHERE email = :e LIMIT 1"
+        );
+        $stmt->execute([':e' => $cleanId]);
+    }
     $user = $stmt->fetch();
 
     // Constant-time timing defense: Always verify password against dummy hash if user doesn't exist

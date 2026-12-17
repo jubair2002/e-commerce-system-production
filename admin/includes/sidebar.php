@@ -568,6 +568,26 @@ $canSeeConfig = has_permission(
             </li>
           <?php endif; ?>
 
+          <?php if (has_permission('coupons.manage') || has_role('admin')): ?>
+            <li class="nav-item">
+              <a href="<?= e(admin_url('coupons.php')) ?>"
+                 class="nav-link <?= active_if($current === 'coupons.php') ?>">
+                <i class="nav-icon bi bi-ticket-perforated"></i>
+                <p>Coupons</p>
+              </a>
+            </li>
+          <?php endif; ?>
+
+          <?php if (has_permission('settings.general') || has_role('admin')): ?>
+            <li class="nav-item">
+              <a href="<?= e(admin_url('shipping_methods.php')) ?>"
+                 class="nav-link <?= active_if($current === 'shipping_methods.php') ?>">
+                <i class="nav-icon bi bi-truck"></i>
+                <p>Shipping Methods</p>
+              </a>
+            </li>
+          <?php endif; ?>
+
           <?php if (has_permission('settings.general', 'settings.storage', 'coupons.manage') || has_role('admin')): ?>
             <li class="nav-item">
               <a href="<?= e(admin_url('settings.php')) ?>"

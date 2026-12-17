@@ -41,9 +41,9 @@
 		});
 	</script>
 <!--===============================================================================================-->
-	<script src="<?= htmlspecialchars(url('assets/coza/vendor/isotope/isotope.pkgd.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+	<script defer src="<?= htmlspecialchars(url('assets/coza/vendor/isotope/isotope.pkgd.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 <!--===============================================================================================-->
-	<script src="<?= htmlspecialchars(url('assets/coza/vendor/sweetalert/sweetalert.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+	<script defer src="<?= htmlspecialchars(url('assets/coza/vendor/sweetalert/sweetalert.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 <!--===============================================================================================-->
 	<script src="<?= htmlspecialchars(url('assets/coza/vendor/perfect-scrollbar/perfect-scrollbar.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 	<script>

@@ -24,25 +24,35 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup PHP 8.2
+      - name: Setup PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           tools: composer:v2
+
+      - name: Composer validate & security audit
+        run: |
+          composer validate --strict
+          composer install --no-dev --no-interaction --prefer-dist
+          composer audit --locked --no-interaction
 
       - name: PHP syntax check
         run: |
           find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
 
-      - name: Redis architecture lint
+      - name: Redis, visibility, vendor & architecture lints
         run: |
-          if [ -f bin/redis-lint.php ]; then
-            php bin/redis-lint.php
-          fi
-
-      - name: Layered architecture boundary check
-        run: |
+          if [ -f bin/redis-lint.php ]; then php bin/redis-lint.php; fi
           php bin/check-architecture.php
+          php bin/check-visibility.php
+          php bin/vendor-lint.php
+
+      - name: Unit & security tests
+        run: |
+          php tests/test_architecture_suite.php
+          php tests/test_installer_removed.php
+          php tests/test_panel_resolver_and_guards.php
+          php tests/test_metrics_format.php
 
   deploy:
     name: Deploy to EC2 via Docker Compose
@@ -116,18 +126,36 @@ jobs:
         run: |
           set -euo pipefail
           ssh -i /tmp/deploy_key \
-              -o StrictHostKeyChecking=no \
+              -o StrictHostKeyChecking=accept-new \
               -o ConnectTimeout=20 \
               "${{ env.EC2_USER }}@${{ env.EC2_ELASTIC_IP }}" <<'EOF'
             set -euo pipefail
             cd ~/e-commerce-system-production
 
-            echo "==> Pulling latest main..."
+            PREV_SHA="$(git rev-parse HEAD)"
+            echo "==> Pulling latest main (previous: ${PREV_SHA})..."
             git fetch origin main
             git reset --hard origin/main
 
             echo "==> Rebuilding & restarting Docker Compose stack..."
             docker compose up -d --build --remove-orphans
+
+            echo "==> Verifying readyz.php health..."
+            HEALTH_OK=0
+            for i in $(seq 1 15); do
+              if docker compose exec -T app curl -fsS http://127.0.0.1/readyz.php >/dev/null 2>&1; then
+                HEALTH_OK=1
+                break
+              fi
+              sleep 2
+            done
+
+            if [ "$HEALTH_OK" -ne 1 ]; then
+              echo "::error::readyz.php failed after deploy; rolling back to ${PREV_SHA}..."
+              git reset --hard "$PREV_SHA"
+              docker compose up -d --build --remove-orphans
+              exit 1
+            fi
 
             echo "==> Cleaning up dangling Docker images..."
             docker image prune -f

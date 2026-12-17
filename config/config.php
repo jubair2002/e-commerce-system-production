@@ -38,6 +38,18 @@ define('APP_ENV',  (string)env('APP_ENV', 'development')); // 'development' or '
 // Application Encryption Key (used for encrypting sensitive credentials like SMTP passwords).
 define('APP_KEY', (string)env('APP_KEY', 'CHANGE_ME_TO_64_RANDOM_CHARS'));
 
+if (APP_ENV === 'production' && (APP_KEY === '' || APP_KEY === 'CHANGE_ME_TO_64_RANDOM_CHARS' || strlen(APP_KEY) < 32)) {
+    error_log('[Security] Refusing to boot in production with missing or weak APP_KEY.');
+    if (PHP_SAPI !== 'cli' && !headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/plain; charset=UTF-8');
+        echo "Server configuration error.\n";
+    } else {
+        fwrite(STDERR, "Refusing to boot in production with missing or weak APP_KEY.\n");
+    }
+    exit(1);
+}
+
 /**
  * Detect whether the current request is HTTPS.
  * Proxy-forwarded protocol headers (X-Forwarded-Proto, CloudFront-Forwarded-Proto, etc.)
@@ -225,6 +237,32 @@ if (UPLOADS_PATH !== ROOT_PATH . '/assets/uploads' && is_dir(UPLOADS_PATH)) {
     }
 }
 
+// Request ID & Global Exception Handler (P3.9)
+if (!defined('APP_REQUEST_ID')) {
+    define('APP_REQUEST_ID', bin2hex(random_bytes(8)));
+}
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    header('X-Request-Id: ' . APP_REQUEST_ID);
+}
+if (APP_ENV === 'production' && PHP_SAPI !== 'cli') {
+    set_exception_handler(static function (Throwable $e): void {
+        error_log(sprintf(
+            '[req:%s] Uncaught %s: %s in %s:%d',
+            APP_REQUEST_ID,
+            get_class($e),
+            $e->getMessage(),
+            $e->getFile(),
+            $e->getLine()
+        ));
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Content-Type: text/plain; charset=UTF-8');
+        }
+        echo "An unexpected error occurred (Ref: " . APP_REQUEST_ID . ").\n";
+        exit(1);
+    });
+}
+
 // ----- Error handling -----
 if (APP_ENV === 'development') {
     error_reporting(E_ALL);
@@ -258,6 +296,7 @@ if (!headers_sent()) {
     header('X-Content-Type-Options: nosniff');
     header('X-XSS-Protection: 1; mode=block');
     header('Referrer-Policy: strict-origin-when-cross-origin');
+    header("Content-Security-Policy-Report-Only: default-src 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'self'");
 
     $host = $_SERVER['HTTP_HOST'] ?? '';
     if (strpos($host, ':') !== false) {

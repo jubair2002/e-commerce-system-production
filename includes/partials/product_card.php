@@ -15,10 +15,10 @@ $isPreorder  = !empty($p['is_preorder']);
 $isBackorder = (!$isPreorder && $stock <= 0 && !empty($p['allow_backorder']));
 $isSoldOut   = (!$isPreorder && $stock <= 0 && empty($p['allow_backorder']));
 
-$primaryImg   = product_image_url($p['image'] ?? null, 'thumbnail', $pid);
+$primaryImg   = (!empty($p['image']) && function_exists('image_get_variant')) ? (image_get_variant((string)$p['image'], 400, 'webp') ?: product_image_url($p['image'] ?? null, 'thumbnail', $pid)) : product_image_url($p['image'] ?? null, 'thumbnail', $pid);
 $fullImg      = product_image_url($p['image'] ?? null, 'full', $pid);
 $secondImgRaw = !empty($p['second_image']) ? $p['second_image'] : (function_exists('product_second_image') ? product_second_image($pid) : null);
-$secondImg    = !empty($secondImgRaw) ? product_image_url($secondImgRaw, 'thumbnail', $pid) : null;
+$secondImg    = !empty($secondImgRaw) ? ((function_exists('image_get_variant') ? image_get_variant((string)$secondImgRaw, 400, 'webp') : null) ?: product_image_url($secondImgRaw, 'thumbnail', $pid)) : null;
 $secondFull   = !empty($secondImgRaw) ? product_image_url($secondImgRaw, 'full', $pid) : null;
 $productUrl   = route('product', ['slug' => $p['slug']]);
 $catSlug     = !empty($p['category_slug']) ? $p['category_slug'] : 'all';
@@ -33,14 +33,16 @@ $extraClass  = !empty($productCardExtraClass) ? ' ' . $productCardExtraClass : '
 				<img src="<?= htmlspecialchars($primaryImg, ENT_QUOTES, 'UTF-8') ?>"
 				     alt="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>"
 				     class="block2-img-primary dis-block w-full trans-04"
-				     loading="lazy"
+				     width="400" height="400"
+				     loading="lazy" decoding="async"
 				     style="width: 100%; aspect-ratio: 1/1; object-fit: cover;"
 				     onerror="if(!this.dataset.fallback){this.dataset.fallback='1';this.src='<?= htmlspecialchars($fullImg, ENT_QUOTES, 'UTF-8') ?>';}">
 				<?php if ($secondImg): ?>
 				<img src="<?= htmlspecialchars($secondImg, ENT_QUOTES, 'UTF-8') ?>"
 				     alt="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?> - alternate"
 				     class="block2-img-hover pos-absolute ab-t-l dis-block w-full h-full trans-04"
-				     loading="lazy"
+				     width="400" height="400"
+				     loading="lazy" decoding="async"
 				     style="width: 100%; aspect-ratio: 1/1; object-fit: cover;"
 				     onerror="if(!this.dataset.fallback && '<?= htmlspecialchars($secondFull, ENT_QUOTES, 'UTF-8') ?>'){this.dataset.fallback='1';this.src='<?= htmlspecialchars($secondFull, ENT_QUOTES, 'UTF-8') ?>';}">
 				<?php endif; ?>

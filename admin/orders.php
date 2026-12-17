@@ -194,6 +194,7 @@ $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
 // ----- CSV Export -----
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    require_permission('analytics.export', 'orders.manage');
     $exportStmt = db()->prepare(
         "SELECT * FROM orders $whereSql ORDER BY created_at DESC"
     );
@@ -356,6 +357,34 @@ include __DIR__ . '/includes/header.php';
   </div>
 </div>
 
+<!-- Status Tabs with Counts (P2.8) -->
+<?php
+$statusCounts = ['all' => 0];
+foreach ($allowedStatuses as $s) {
+    $statusCounts[$s] = 0;
+}
+try {
+    foreach (db()->query("SELECT status, COUNT(*) AS cnt FROM orders GROUP BY status")->fetchAll(PDO::FETCH_ASSOC) as $sc) {
+        $statusCounts[$sc['status']] = (int)$sc['cnt'];
+        $statusCounts['all'] += (int)$sc['cnt'];
+    }
+} catch (Throwable $e) {}
+?>
+<ul class="nav nav-pills mb-3 gap-1">
+  <li class="nav-item">
+    <a class="nav-link py-1 px-3 <?= $status === '' ? 'active' : '' ?>" href="<?= e(admin_url('orders.php')) ?>">
+      All <span class="badge text-bg-light text-dark ms-1"><?= $statusCounts['all'] ?></span>
+    </a>
+  </li>
+  <?php foreach ($allowedStatuses as $s): ?>
+    <li class="nav-item">
+      <a class="nav-link py-1 px-3 <?= $status === $s ? 'active' : '' ?>" href="<?= e(admin_url('orders.php?status=' . $s)) ?>">
+        <?= ucfirst($s) ?> <span class="badge text-bg-light text-dark ms-1"><?= $statusCounts[$s] ?></span>
+      </a>
+    </li>
+  <?php endforeach; ?>
+</ul>
+
 <!-- Filters Toolbar -->
 <div class="card mb-3">
   <div class="card-body">
@@ -469,13 +498,14 @@ include __DIR__ . '/includes/header.php';
             <th>Total</th>
             <th>Payment</th>
             <th>Status</th>
+            <th>Tracking / Age</th>
             <th class="text-end">Actions</th>
           </tr>
         </thead>
         <tbody>
           <?php if (!$rows): ?>
             <tr>
-              <td colspan="9" class="text-center py-4 text-muted">No orders found matching criteria.</td>
+              <td colspan="10" class="text-center py-4 text-muted">No orders found matching criteria.</td>
             </tr>
           <?php else: ?>
             <?php foreach ($rows as $r): ?>
@@ -526,6 +556,16 @@ include __DIR__ . '/includes/header.php';
                   <span class="badge <?= e($statusBadge[$r['status']] ?? 'text-bg-secondary') ?> text-uppercase">
                     <?= e($r['status']) ?>
                   </span>
+                </td>
+                <td class="small">
+                  <?php if (!empty($r['tracking_number'])): ?>
+                    <div><code><?= e($r['tracking_number']) ?></code></div>
+                  <?php endif; ?>
+                  <?php
+                    $ageHrs = max(0, (int)floor((time() - strtotime($r['created_at'])) / 3600));
+                    $ageStr = $ageHrs >= 24 ? (int)floor($ageHrs / 24) . 'd' : $ageHrs . 'h';
+                  ?>
+                  <span class="text-muted"><?= e($ageStr) ?> ago</span>
                 </td>
                 <td class="text-end">
                   <div class="btn-group btn-group-sm">

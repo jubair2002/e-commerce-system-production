@@ -913,6 +913,22 @@ include __DIR__ . '/includes/header.php';
     </div>
   </div>
 
+  <ul class="nav nav-tabs mb-3" id="pfSectionTabs">
+    <li class="nav-item"><a class="nav-link active" href="#pf-all" onclick="pfFilterTab('all', this); return false;">All Sections</a></li>
+    <li class="nav-item"><a class="nav-link" href="#pf-basic" onclick="pfFilterTab(0, this); return false;">General</a></li>
+    <li class="nav-item"><a class="nav-link" href="#pf-pricing" onclick="pfFilterTab(1, this); return false;">Pricing &amp; Stock</a></li>
+    <li class="nav-item"><a class="nav-link" href="#pf-variants" onclick="pfFilterTab(2, this); return false;">Variants</a></li>
+    <li class="nav-item"><a class="nav-link" href="#pf-seo" onclick="pfFilterTab(3, this); return false;">SEO</a></li>
+  </ul>
+  <script>
+    function pfFilterTab(idx, el) {
+      document.querySelectorAll('#pfSectionTabs .nav-link').forEach(a => a.classList.remove('active'));
+      if (el) el.classList.add('active');
+      const cards = document.querySelectorAll('#product_form .col-lg-8 > .card');
+      cards.forEach((c, i) => { c.style.display = (idx === 'all' || i === idx) ? '' : 'none'; });
+    }
+  </script>
+
   <?php foreach ($errors as $err): ?>
     <div class="alert alert-danger py-2 mb-3">
       <i class="bi bi-exclamation-triangle-fill me-1"></i> <?= e($err) ?>
@@ -1538,6 +1554,8 @@ include __DIR__ . '/includes/header.php';
                 const fd = new FormData();
                 fd.append('action', 'reorder');
                 fd.append('product_id', prodId);
+                const csrfInp = document.querySelector('input[name="_csrf"]');
+                if (csrfInp) fd.append('_csrf', csrfInp.value);
                 order.forEach(id => fd.append('order[]', id));
                 fetch('ajax/gallery_action.php', { method: 'POST', body: fd })
                   .then(r => r.json())

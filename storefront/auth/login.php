@@ -79,18 +79,17 @@ include __DIR__ . '/../../includes/partials/header.php';
         <input type="hidden" name="next" value="<?= e($next) ?>">
         <input type="hidden" name="add_wishlist" value="<?= (int)($_GET['add_wishlist'] ?? ($_POST['add_wishlist'] ?? 0)) ?>">
 
-        <!-- Email Address -->
+        <!-- Email or Phone -->
         <div class="form-group mb-3">
-          <label for="loginEmail" class="form-label small fw-semibold">Email Address</label>
-          <input type="email"
+          <label for="loginEmail" class="form-label small fw-semibold">Email or Phone Number</label>
+          <input type="text"
                  name="email"
                  id="loginEmail"
                  class="form-control"
                  value="<?= e($email) ?>"
-                 autocomplete="email"
-                 inputmode="email"
+                 autocomplete="username"
                  required
-                 placeholder="you@example.com">
+                 placeholder="you@example.com or 01712345678">
         </div>
 
         <!-- Password -->

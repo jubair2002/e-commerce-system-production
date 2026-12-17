@@ -381,13 +381,44 @@ function enqueue_mail(
 }
 
 /**
+ * Reset emails stuck in 'sending' (e.g. after a worker crash/timeout) back to 'pending' or 'failed'.
+ */
+function mail_recover_stuck_sending(int $staleMinutes = 10): int
+{
+    $mins = max(1, $staleMinutes);
+    $pdo = db();
+    // Rows that already hit max attempts become failed; others go back to pending
+    $stFail = $pdo->prepare(
+        "UPDATE email_queue
+         SET status = 'failed',
+             last_error = COALESCE(last_error, 'Worker crashed while sending (max attempts reached)')
+         WHERE status = 'sending'
+           AND scheduled_at < DATE_SUB(NOW(), INTERVAL :mins MINUTE)
+           AND attempts >= 3"
+    );
+    $stFail->execute([':mins' => $mins]);
+    $count = $stFail->rowCount();
+
+    $stPend = $pdo->prepare(
+        "UPDATE email_queue
+         SET status = 'pending',
+             last_error = COALESCE(last_error, 'Recovered from stuck sending state')
+         WHERE status = 'sending'
+           AND scheduled_at < DATE_SUB(NOW(), INTERVAL :mins MINUTE)
+           AND attempts < 3"
+    );
+    $stPend->execute([':mins' => $mins]);
+    return $count + $stPend->rowCount();
+}
+
+/**
  * Process a single queue item by ID.
  */
 function mail_process_queue_item(int $id): bool
 {
     $pdo = db();
     $stmt = $pdo->prepare(
-        "UPDATE email_queue SET status = 'sending' WHERE id = :id AND status = 'pending'"
+        "UPDATE email_queue SET status = 'sending', scheduled_at = NOW() WHERE id = :id AND status = 'pending'"
     );
     $stmt->execute([':id' => $id]);
     if ($stmt->rowCount() === 0) {

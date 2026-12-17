@@ -15,6 +15,25 @@ $vid = $scope->forVendor();
 $pdo = db();
 
 $balService = new BalanceService($pdo);
+
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    $rows = $balService->getLedgerEntries($vid, (string)($_GET['type'] ?? ''), 500);
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="vendor_statement_' . date('Ymd') . '.csv"');
+    echo "\xEF\xBB\xBF";
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Date', 'Type', 'Order', 'Note', 'Amount (BDT)', 'Available At']);
+    foreach ($rows as $lr) {
+        $note = (string)($lr['note'] ?? '');
+        if ($note !== '' && in_array($note[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            $note = "'" . $note;
+        }
+        fputcsv($out, [$lr['created_at'], $lr['entry_type'], $lr['order_number'] ?? '', $note, $lr['amount_bdt'], $lr['available_at']]);
+    }
+    fclose($out);
+    exit;
+}
+
 $balances = $balService->getBalances($vid);
 
 $typeFilter = trim((string)($_GET['type'] ?? ''));
@@ -24,7 +43,12 @@ $payouts = $balService->getPayouts($vid, 50);
 $pageTitle = t('earnings.title');
 require_once __DIR__ . '/includes/header.php';
 ?>
-<h1 class="h4 mb-3"><?= e(t('earnings.title')) ?></h1>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0"><?= e(t('earnings.title')) ?></h1>
+  <a href="<?= e(vendor_url('earnings.php?export=csv' . ($typeFilter !== '' ? '&type=' . urlencode($typeFilter) : ''))) ?>" class="btn btn-sm btn-outline-success">
+    <i class="bi bi-download me-1"></i>Export Statement CSV
+  </a>
+</div>
 
 <div class="row g-3 mb-4">
   <div class="col-md-4">

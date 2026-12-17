@@ -361,6 +361,7 @@ include __DIR__ . '/includes/header.php';
 
 <!-- 2. Row 1: AdminLTE Iconic Small Boxes -->
 <div class="row g-3 row-cols-1 row-cols-sm-2 row-cols-xl-4 mb-3">
+  <?php if (has_permission('analytics.view', 'finance.view') || has_role('admin')): ?>
   <!-- Small Box 1: Revenue -->
   <div class="col">
     <div class="small-box bg-success">
@@ -376,6 +377,7 @@ include __DIR__ . '/includes/header.php';
       </a>
     </div>
   </div>
+  <?php endif; ?>
 
   <!-- Small Box 2: Total Orders -->
   <div class="col">

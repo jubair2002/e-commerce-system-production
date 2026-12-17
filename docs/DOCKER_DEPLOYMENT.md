@@ -151,11 +151,11 @@ docker compose exec app php cron/collect_metrics.php --verbose
 
 ### Backup & Restore Database
 ```bash
-# Create full backup
-docker compose exec db mysqldump -u root -prootsecret123 php_admin_panel > backup_$(date +%Y%m%d).sql
+# Create full backup (prompts for DB password)
+docker compose exec db mysqldump -u root -p php_admin_panel > backup_$(date +%Y%m%d).sql
 
-# Restore from backup
-docker compose exec -T db mysql -u root -prootsecret123 php_admin_panel < backup_20261112.sql
+# Restore from backup (prompts for DB password)
+docker compose exec -T db mysql -u root -p php_admin_panel < backup_20261112.sql
 ```
 
 ### Stop & Restart Stack

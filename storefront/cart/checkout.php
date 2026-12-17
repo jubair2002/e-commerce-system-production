@@ -561,8 +561,12 @@ include __DIR__ . '/../../includes/partials/header.php';
             <div class="checkout-card-header">
               <h2 class="checkout-card-title">
                 <span class="checkout-step-icon"><i class="zmdi zmdi-pin"></i></span>
-                <span>Delivery &amp; Contact Information</span>
+                <span><?= e(shop_t('checkout.delivery_info', 'Delivery & Contact Information')) ?></span>
               </h2>
+              <div class="d-flex align-items-center gap-2">
+                <a href="?lang=<?= shop_lang() === 'bn' ? 'en' : 'bn' ?>" class="badge bg-light text-dark border text-decoration-none">
+                  <?= shop_lang() === 'bn' ? 'English' : 'বাংলা' ?>
+                </a>
               <?php if ($currentCustomer): ?>
                 <span class="checkout-customer-badge">
                   <i class="zmdi zmdi-check-circle me-1"></i> <?= e($currentCustomer['name']) ?>
@@ -572,13 +576,14 @@ include __DIR__ . '/../../includes/partials/header.php';
                   Have an account? <span>Sign in</span>
                 </a>
               <?php endif; ?>
+              </div>
             </div>
 
             <div class="row">
               <div class="col-md-6 m-b-18">
-                <label class="checkout-form-label">Full Name <span class="text-danger">*</span></label>
+                <label class="checkout-form-label"><?= e(shop_t('checkout.full_name', 'Full Name')) ?> <span class="text-danger">*</span></label>
                 <div class="pos-relative" style="position: relative;">
-                  <input type="text" name="customer_name" class="checkout-input" style="padding-left: 44px;"
+                  <input type="text" name="customer_name" class="checkout-input" style="padding-left: 44px;" autocomplete="name"
                          value="<?= e($old['customer_name']) ?>" placeholder="e.g. Tanvir Ahmed" required>
                   <div style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #888;">
                     <i class="zmdi zmdi-account fs-18"></i>
@@ -588,10 +593,10 @@ include __DIR__ . '/../../includes/partials/header.php';
 
               <div class="col-md-6 m-b-18">
                 <label class="checkout-form-label">
-                  Phone Number <?= $requirePhone ? '<span class="text-danger">*</span>' : '' ?>
+                  <?= e(shop_t('checkout.phone', 'Phone Number')) ?> <?= $requirePhone ? '<span class="text-danger">*</span>' : '' ?>
                 </label>
                 <div class="pos-relative" style="position: relative;">
-                  <input type="tel" name="customer_phone" class="checkout-input" style="padding-left: 44px;"
+                  <input type="tel" name="customer_phone" class="checkout-input" style="padding-left: 44px;" autocomplete="tel"
                          value="<?= e($old['customer_phone']) ?>" placeholder="01712345678" <?= $requirePhone ? 'required' : '' ?>>
                   <div style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #888;">
                     <i class="zmdi zmdi-phone fs-18"></i>
@@ -601,10 +606,10 @@ include __DIR__ . '/../../includes/partials/header.php';
 
               <div class="col-12 m-b-18">
                 <label class="checkout-form-label">
-                  Email Address <?= $requireEmail ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal font-weight-normal" style="font-size: 12px;">(Optional - for digital receipt)</span>' ?>
+                  <?= e(shop_t('checkout.email', 'Email Address')) ?> <?= $requireEmail ? '<span class="text-danger">*</span>' : '<span class="text-muted fw-normal font-weight-normal" style="font-size: 12px;">(Optional - for digital receipt)</span>' ?>
                 </label>
                 <div class="pos-relative" style="position: relative;">
-                  <input type="email" name="customer_email" class="checkout-input" style="padding-left: 44px;"
+                  <input type="email" name="customer_email" class="checkout-input" style="padding-left: 44px;" autocomplete="email"
                          value="<?= e($old['customer_email']) ?>" placeholder="tanvir@example.com" <?= $requireEmail ? 'required' : '' ?>>
                   <div style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #888;">
                     <i class="zmdi zmdi-email fs-18"></i>
@@ -658,8 +663,8 @@ include __DIR__ . '/../../includes/partials/header.php';
               </div>
 
               <div class="col-md-6 m-b-18">
-                <label class="checkout-form-label" for="shippingCityInput">City / District <span class="text-danger">*</span></label>
-                <select name="shipping_city" id="shippingCityInput" class="checkout-select" required>
+                <label class="checkout-form-label" for="shippingCityInput"><?= e(shop_t('checkout.city', 'City / District')) ?> <span class="text-danger">*</span></label>
+                <select name="shipping_city" id="shippingCityInput" class="checkout-select" autocomplete="address-level2" required>
                   <option value="">-- Select District (64 Districts) --</option>
                   <?php foreach ($bdDistricts as $dist): ?>
                     <option value="<?= e($dist['name']) ?>" data-zone="<?= e($dist['zone']) ?>" <?= ($old['shipping_city'] === $dist['name'] || (empty($old['shipping_city']) && $dist['name'] === 'Dhaka')) ? 'selected' : '' ?>>
@@ -671,7 +676,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 
               <div class="col-md-6 m-b-18">
                 <label class="checkout-form-label">Postal Code</label>
-                <input type="text" name="shipping_zip" id="shippingZipInput" class="checkout-input"
+                <input type="text" name="shipping_zip" id="shippingZipInput" class="checkout-input" autocomplete="postal-code"
                        value="<?= e($old['shipping_zip']) ?>" placeholder="e.g. 1205">
               </div>
 

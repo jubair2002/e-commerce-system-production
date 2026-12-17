@@ -42,7 +42,7 @@ $xml = FileCache::driver()->rememberSwr('sitemap:xml', 1800, 3600, static functi
     <priority>1.0</priority>
   </url>
   <url>
-    <loc><?= htmlspecialchars($baseUrl . 'shop.php', ENT_QUOTES, 'UTF-8') ?></loc>
+    <loc><?= htmlspecialchars($baseUrl . 'shop', ENT_QUOTES, 'UTF-8') ?></loc>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
@@ -55,7 +55,7 @@ $xml = FileCache::driver()->rememberSwr('sitemap:xml', 1800, 3600, static functi
   <!-- Active Categories -->
   <?php foreach ($cats as $c): ?>
     <url>
-      <loc><?= htmlspecialchars($baseUrl . 'category.php?slug=' . urlencode($c['slug']), ENT_QUOTES, 'UTF-8') ?></loc>
+      <loc><?= htmlspecialchars($baseUrl . 'category/' . urlencode($c['slug']), ENT_QUOTES, 'UTF-8') ?></loc>
       <lastmod><?= date('c', !empty($c['updated_at']) ? strtotime($c['updated_at']) : time()) ?></lastmod>
       <changefreq>weekly</changefreq>
       <priority>0.8</priority>
@@ -65,7 +65,7 @@ $xml = FileCache::driver()->rememberSwr('sitemap:xml', 1800, 3600, static functi
   <!-- Active Products -->
   <?php foreach ($products as $p): ?>
     <url>
-      <loc><?= htmlspecialchars($baseUrl . 'product.php?slug=' . urlencode($p['slug']), ENT_QUOTES, 'UTF-8') ?></loc>
+      <loc><?= htmlspecialchars($baseUrl . 'product/' . urlencode($p['slug']), ENT_QUOTES, 'UTF-8') ?></loc>
       <lastmod><?= date('c', !empty($p['updated_at']) ? strtotime($p['updated_at']) : time()) ?></lastmod>
       <changefreq>daily</changefreq>
       <priority>0.8</priority>

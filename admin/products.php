@@ -46,6 +46,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 db()->exec("UPDATE products SET status = 'inactive' WHERE id IN ($inClause) AND deleted_at IS NULL");
                 log_activity('product.bulk_deactivate', 'Deactivated ' . count($selectedIds) . ' products');
                 flash('success', count($selectedIds) . ' products deactivated.');
+            } elseif ($bulkOp === 'bulk_edit') {
+                require_permission('products.edit');
+                $bulkCat = !empty($_POST['bulk_category_id']) ? (int)$_POST['bulk_category_id'] : null;
+                $bulkPct = trim((string)($_POST['bulk_price_pct'] ?? ''));
+                $bulkStock = trim((string)($_POST['bulk_stock_set'] ?? ''));
+                if ($bulkCat !== null) {
+                    $stB = db()->prepare("UPDATE products SET category_id = :cid WHERE id IN ($inClause) AND deleted_at IS NULL");
+                    $stB->execute([':cid' => $bulkCat]);
+                }
+                if ($bulkPct !== '' && is_numeric($bulkPct) && (float)$bulkPct > -90 && (float)$bulkPct < 500) {
+                    $mult = 1 + ((float)$bulkPct / 100);
+                    $stP = db()->prepare("UPDATE products SET price = ROUND(price * :m, 2) WHERE id IN ($inClause) AND deleted_at IS NULL");
+                    $stP->execute([':m' => $mult]);
+                }
+                if ($bulkStock !== '' && is_numeric($bulkStock) && (int)$bulkStock >= 0) {
+                    $stS = db()->prepare("UPDATE products SET stock = :stk WHERE id IN ($inClause) AND product_type = 'simple' AND deleted_at IS NULL");
+                    $stS->execute([':stk' => (int)$bulkStock]);
+                }
+                log_activity('product.bulk_edit', 'Bulk edited ' . count($selectedIds) . ' products');
+                flash('success', count($selectedIds) . ' product(s) updated.');
             } elseif ($bulkOp === 'delete') {
                 require_permission('products.delete');
                 $adminId = (int)(current_user()['id'] ?? 0);
@@ -132,6 +152,44 @@ if ($stockFilter === 'out') {
 }
 
 $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    require_permission('analytics.export', 'products.edit');
+    $expSql = "SELECT p.name, p.sku, c.name AS category, p.price, p.sale_price, p.stock, p.status, p.product_type, p.brand, p.weight_g, p.short_description
+               FROM products p
+               LEFT JOIN categories c ON c.id = p.category_id
+               LEFT JOIN v_product_stock vps ON vps.product_id = p.id
+               {$whereSql}
+               ORDER BY p.id DESC";
+    $stExp = db()->prepare($expSql);
+    $stExp->execute($params);
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="products_' . date('Ymd_His') . '.csv"');
+    echo "\xEF\xBB\xBF";
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['name', 'sku', 'category', 'price', 'sale_price', 'stock', 'status', 'product_type', 'brand', 'weight_g', 'short_description']);
+    $csvSafe = static function (?string $v): string {
+        $s = (string)$v;
+        return ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t", "\r"], true)) ? ("'" . $s) : $s;
+    };
+    while ($pr = $stExp->fetch(PDO::FETCH_ASSOC)) {
+        fputcsv($out, [
+            $csvSafe($pr['name']),
+            $csvSafe($pr['sku']),
+            $csvSafe($pr['category']),
+            $pr['price'],
+            $pr['sale_price'],
+            $pr['stock'],
+            $pr['status'],
+            $pr['product_type'],
+            $csvSafe($pr['brand']),
+            $pr['weight_g'],
+            $csvSafe($pr['short_description']),
+        ]);
+    }
+    fclose($out);
+    exit;
+}
 
 $countJoins = str_contains($whereSql, 'vps.') ? ' LEFT JOIN v_product_stock vps ON vps.product_id = p.id' : '';
 $countSql = "SELECT COUNT(p.id) FROM products p {$countJoins} {$whereSql}";
@@ -271,6 +329,9 @@ include __DIR__ . '/includes/header.php';
         </div>
 
         <div class="d-flex align-items-center gap-2">
+          <a class="btn btn-outline-success" href="<?= e(admin_url('products.php?' . http_build_query(array_merge($_GET, ['export' => 'csv'])))) ?>">
+            <i class="bi bi-download"></i> Export CSV
+          </a>
           <?php if (has_permission('products.create') || has_role('admin', 'editor')): ?>
             <a class="btn btn-outline-primary" href="<?= e(admin_url('product_import.php')) ?>">
               <i class="bi bi-file-earmark-arrow-up me-1"></i> Import CSV

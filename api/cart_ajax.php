@@ -14,6 +14,13 @@ $response = ['ok' => true, 'action' => $action];
 // For read-only cart fetching, release session write lock early to avoid blocking concurrent requests
 if ($action === 'get' && session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
+} elseif ($action !== 'get') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['ok' => false, 'error' => 'Method not allowed.']);
+        exit;
+    }
+    require_csrf();
 }
 
 if ($action === 'add' && $_SERVER['REQUEST_METHOD'] === 'POST') {

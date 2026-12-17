@@ -13,12 +13,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     $stmt = db()->prepare('SELECT name FROM categories WHERE id = :id');
     $stmt->execute([':id' => $id]);
     if ($c = $stmt->fetch()) {
-        db()->prepare('DELETE FROM categories WHERE id = :id')->execute([':id' => $id]);
-        if (class_exists('FileCache')) {
-            cache_invalidate_category();
+        $prodCntStmt = db()->prepare('SELECT COUNT(*) FROM products WHERE category_id = :id AND deleted_at IS NULL');
+        $prodCntStmt->execute([':id' => $id]);
+        $prodCnt = (int)$prodCntStmt->fetchColumn();
+        if ($prodCnt > 0) {
+            flash('warning', "Cannot delete category \"{$c['name']}\": {$prodCnt} product(s) are still assigned to it.");
+        } else {
+            db()->prepare('DELETE FROM categories WHERE id = :id')->execute([':id' => $id]);
+            if (class_exists('FileCache')) {
+                cache_invalidate_category();
+            }
+            log_activity('category.delete', 'Deleted category ' . $c['name']);
+            flash('success', 'Category deleted.');
         }
-        log_activity('category.delete', 'Deleted category ' . $c['name']);
-        flash('success', 'Category deleted.');
     } else {
         flash('warning', 'Category not found.');
     }

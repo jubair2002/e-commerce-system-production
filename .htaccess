@@ -23,6 +23,11 @@ ErrorDocument 500 storefront/errors/500.php
     # Block removed web installer endpoints (404)
     RewriteRule ^(?:admin/)?install\.php$ - [R=404,L]
 
+    # Block internal directories and sensitive file types from web access (P3.12)
+    RewriteRule ^(?:bin|src|migrations|monitoring|docker|tests)(?:/|$) - [R=404,L]
+    RewriteRule (?:^|/)(?:composer\.(?:json|lock)|Dockerfile|docker-compose\.yml)$ - [R=404,L]
+    RewriteRule \.(?:md|sql)$ - [R=404,L]
+
     # -----------------------------------------------------------------
     # Optional: Force HTTPS (Only enable after SSL is active on Port 443 / CloudFront / ALB)
     # Enable by setting FORCE_HTTPS=true in .env or uncommenting below

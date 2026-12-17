@@ -29,9 +29,8 @@ test.php
 *.bak
 *.orig
 
-# Composer (in case anyone adds it later)
+# Composer (vendor ignored; composer.lock committed for reproducible builds)
 /vendor/
-composer.lock
 
 # Node (in case anyone adds it later)
 /node_modules/

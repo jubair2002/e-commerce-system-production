@@ -18,6 +18,7 @@ require_once __DIR__ . '/inventory.php';
 require_once __DIR__ . '/mailer.php';
 require_once __DIR__ . '/customer_auth.php';
 require_once __DIR__ . '/images.php';
+require_once __DIR__ . '/i18n_shop.php';
 require_once __DIR__ . '/analytics.php';
 
 // Silently restore customer session from remember-me token if present (never on admin panel)
@@ -216,11 +217,75 @@ function cart_parse_key(string $key): array
     ];
 }
 
+function cart_db_token(): string
+{
+    if (!empty($_COOKIE['jp_cart_tok']) && preg_match('/^[a-f0-9]{32,64}$/', (string)$_COOKIE['jp_cart_tok'])) {
+        return (string)$_COOKIE['jp_cart_tok'];
+    }
+    $tok = bin2hex(random_bytes(24));
+    if (PHP_SAPI !== 'cli' && !headers_sent()) {
+        setcookie('jp_cart_tok', $tok, [
+            'expires'  => time() + 30 * 86400,
+            'path'     => '/',
+            'secure'   => function_exists('is_https') ? is_https() : false,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+    $_COOKIE['jp_cart_tok'] = $tok;
+    return $tok;
+}
+
+function cart_persist_db(): void
+{
+    try {
+        $tok = cart_db_token();
+        $cid = !empty($_SESSION['customer']['id']) ? (int)$_SESSION['customer']['id'] : null;
+        $json = json_encode($_SESSION['cart'] ?? []);
+        db()->prepare(
+            "INSERT INTO customer_carts (customer_id, session_token, cart_json)
+             VALUES (:cid, :tok, :json)
+             ON DUPLICATE KEY UPDATE customer_id = COALESCE(:cid2, customer_id), cart_json = :json2, updated_at = NOW()"
+        )->execute([':cid' => $cid, ':tok' => $tok, ':json' => $json, ':cid2' => $cid, ':json2' => $json]);
+    } catch (Throwable $e) {
+    }
+}
+
+function cart_restore_db(): void
+{
+    if (!empty($_SESSION['cart'])) {
+        return;
+    }
+    try {
+        $cid = !empty($_SESSION['customer']['id']) ? (int)$_SESSION['customer']['id'] : null;
+        $tok = $_COOKIE['jp_cart_tok'] ?? '';
+        $row = null;
+        if ($cid !== null) {
+            $st = db()->prepare('SELECT cart_json FROM customer_carts WHERE customer_id = :cid ORDER BY updated_at DESC LIMIT 1');
+            $st->execute([':cid' => $cid]);
+            $row = $st->fetchColumn();
+        }
+        if (!$row && $tok !== '' && preg_match('/^[a-f0-9]{32,64}$/', (string)$tok)) {
+            $st = db()->prepare('SELECT cart_json FROM customer_carts WHERE session_token = :tok LIMIT 1');
+            $st->execute([':tok' => $tok]);
+            $row = $st->fetchColumn();
+        }
+        if (is_string($row) && $row !== '') {
+            $decoded = json_decode($row, true);
+            if (is_array($decoded) && !empty($decoded)) {
+                $_SESSION['cart'] = $decoded;
+            }
+        }
+    } catch (Throwable $e) {
+    }
+}
+
 /**
  * One-time migration for legacy session carts [pid => qty] to ["pid:0" => qty].
  */
 function cart_migrate(): void
 {
+    cart_restore_db();
     if (!isset($_SESSION['cart']) || !is_array($_SESSION['cart'])) {
         return;
     }
@@ -313,6 +378,7 @@ function cart_add(int $productId, $arg2 = 1, $arg3 = null): int
     }
 
     $_SESSION['cart'][$key] = $newQty;
+    cart_persist_db();
 
     hook_fire('cart.added', [
         'product_id' => $productId,
@@ -346,6 +412,7 @@ function cart_set($keyOrPid, int $qty, ?int $variantId = null): void
     } else {
         $_SESSION['cart'][$key] = $qty;
     }
+    cart_persist_db();
 }
 
 /** Alias for setting by key */

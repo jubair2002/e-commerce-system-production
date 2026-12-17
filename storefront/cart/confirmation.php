@@ -5,12 +5,12 @@ $pageTitle = 'Order Confirmation';
 
 $orderNumber = trim((string)($_GET['o'] ?? ''));
 $token = trim((string)($_GET['t'] ?? ''));
-$appKey = defined('APP_KEY') ? APP_KEY : 'secret-key-fallback';
-$expectedToken = hash_hmac('sha256', $orderNumber, $appKey);
+$appKey = (defined('APP_KEY') && APP_KEY !== '' && APP_KEY !== 'CHANGE_ME_TO_64_RANDOM_CHARS') ? APP_KEY : '';
+$expectedToken = $appKey !== '' ? hash_hmac('sha256', $orderNumber, $appKey) : '';
 
 $isAuthorized = false;
 if ($orderNumber !== '') {
-    if ($token !== '' && hash_equals($expectedToken, $token)) {
+    if ($token !== '' && $expectedToken !== '' && hash_equals($expectedToken, $token)) {
         $isAuthorized = true;
     } elseif (isset($_SESSION['last_placed_order']) && $_SESSION['last_placed_order'] === $orderNumber) {
         $isAuthorized = true;

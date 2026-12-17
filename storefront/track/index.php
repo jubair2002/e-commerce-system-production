@@ -1,9 +1,7 @@
 <?php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 require_once __DIR__ . '/../../includes/shop_bootstrap.php';
 require_once __DIR__ . '/../../includes/preorder.php';
+require_once __DIR__ . '/../../includes/RateLimiter.php';
 preorder_ensure_columns();
 if (session_status() === PHP_SESSION_NONE) {
     if (function_exists('panel_configure_session')) {
@@ -25,22 +23,25 @@ $history = [];
 $errors  = [];
 $searched = false;
 
-// Rate limiting: 15 lookups per minute
-$_SESSION['track_attempts'] = $_SESSION['track_attempts'] ?? [];
-$now = time();
-$_SESSION['track_attempts'] = array_filter($_SESSION['track_attempts'], function ($t) use ($now) {
-    return ($now - $t) < 60;
-});
+// Server-side rate limiting (cannot be bypassed by dropping session cookies)
+$clientIp = function_exists('get_client_ip') ? get_client_ip() : ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+$ipLimitKey = 'track:ip:' . $clientIp;
 
 if ($orderNumber !== '' || $contact !== '') {
     $searched = true;
+    $cleanOrder = ltrim(trim($orderNumber), '#');
+    $ordLimitKey = $cleanOrder !== '' ? ('track:order:' . strtolower($cleanOrder)) : '';
 
-    if (count($_SESSION['track_attempts']) >= 30) {
+    if (RateLimiter::tooManyAttempts($ipLimitKey, 15, 60)
+        || ($ordLimitKey !== '' && RateLimiter::tooManyAttempts($ordLimitKey, 10, 300))
+    ) {
         $errors[] = 'Too many tracking lookups. Please wait a minute before trying again.';
     } else {
-        $_SESSION['track_attempts'][] = $now;
+        RateLimiter::hit($ipLimitKey, 60);
+        if ($ordLimitKey !== '') {
+            RateLimiter::hit($ordLimitKey, 300);
+        }
 
-        $cleanOrder = ltrim(trim($orderNumber), '#');
         $contactTrim = trim($contact);
 
         if ($cleanOrder === '' && $contactTrim === '') {

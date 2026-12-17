@@ -68,19 +68,30 @@ document.addEventListener('DOMContentLoaded', () => {
           .then(res => res.json())
           .then(data => {
             if (!searchDropdown) return;
+            const esc = (s) => String(s ?? '')
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')
+              .replace(/"/g, '&quot;')
+              .replace(/'/g, '&#39;');
+            const safeUrl = (u) => {
+              const s = String(u ?? '').trim();
+              if (/^(\/(?!\/)|https?:\/\/)/i.test(s)) return esc(s);
+              return '#';
+            };
             let html = '';
 
             if (data.products && data.products.length > 0) {
               html += `<div class="suggestion-section-title">Products</div>`;
               data.products.forEach(p => {
                 const priceHtml = p.on_sale
-                  ? `<span class="sale-p">${p.sale_price_fmt}</span> <s class="text-muted small">${p.price_fmt}</s>`
-                  : `<span>${p.price_fmt}</span>`;
+                  ? `<span class="sale-p">${esc(p.sale_price_fmt)}</span> <s class="text-muted small">${esc(p.price_fmt)}</s>`
+                  : `<span>${esc(p.price_fmt)}</span>`;
                 html += `
-                  <a href="${p.url}" class="suggestion-item">
-                    <img src="${p.image}" alt="${p.name}" class="suggestion-thumb" loading="lazy">
+                  <a href="${safeUrl(p.url)}" class="suggestion-item">
+                    <img src="${safeUrl(p.image)}" alt="${esc(p.name)}" class="suggestion-thumb" loading="lazy">
                     <div class="suggestion-info">
-                      <div class="suggestion-name">${p.name}</div>
+                      <div class="suggestion-name">${esc(p.name)}</div>
                       <div class="suggestion-price">${priceHtml}</div>
                     </div>
                   </a>
@@ -92,16 +103,16 @@ document.addEventListener('DOMContentLoaded', () => {
               html += `<div class="suggestion-section-title mt-2">Categories</div>`;
               data.categories.forEach(c => {
                 html += `
-                  <a href="${c.url}" class="suggestion-item py-1">
+                  <a href="${safeUrl(c.url)}" class="suggestion-item py-1">
                     <i class="bi bi-tag text-muted me-1"></i>
-                    <span class="suggestion-name">${c.name}</span>
+                    <span class="suggestion-name">${esc(c.name)}</span>
                   </a>
                 `;
               });
             }
 
             if (!html) {
-              html = `<div class="p-3 text-center text-muted small">No matches found for "${query}"</div>`;
+              html = `<div class="p-3 text-center text-muted small">No matches found for "${esc(query)}"</div>`;
             }
 
             searchDropdown.innerHTML = html;
@@ -247,6 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
         fd.append('action', 'update');
         fd.append('cart_key', key);
         fd.append('quantity', newQty);
+        fd.append('_csrf', window.SHOP_CSRF_TOKEN || '');
 
         fetch(`${baseUrl}api/cart_ajax.php`, { method: 'POST', body: fd })
           .then(r => r.json())
@@ -269,6 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const fd = new FormData();
         fd.append('action', 'remove');
         fd.append('cart_key', key);
+        fd.append('_csrf', window.SHOP_CSRF_TOKEN || '');
 
         fetch(`${baseUrl}api/cart_ajax.php`, { method: 'POST', body: fd })
           .then(r => r.json())
@@ -305,6 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
       fd.append('action', 'add');
       fd.append('product_id', pid);
       fd.append('quantity', 1);
+      fd.append('_csrf', window.SHOP_CSRF_TOKEN || '');
 
       fetch(`${baseUrl}api/cart_ajax.php`, { method: 'POST', body: fd })
         .then(r => r.json())
@@ -339,6 +353,7 @@ document.addEventListener('DOMContentLoaded', () => {
       fd.append('action', 'add');
       fd.append('product_id', pid);
       fd.append('quantity', 1);
+      fd.append('_csrf', window.SHOP_CSRF_TOKEN || '');
 
       const checkoutUrl = window.SHOP_CHECKOUT_URL || `${baseUrl}checkout`;
 
@@ -489,6 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const fd = new FormData(pdpForm);
       fd.append('action', 'add');
+      fd.append('_csrf', window.SHOP_CSRF_TOKEN || '');
 
       fetch(`${baseUrl}api/cart_ajax.php`, { method: 'POST', body: fd })
         .then(r => r.json())
