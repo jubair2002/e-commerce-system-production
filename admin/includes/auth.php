@@ -87,7 +87,12 @@ function attempt_login(string $email, string $password): bool
 
 function logout(): void
 {
-    log_activity('logout', 'User logged out');
+    try {
+        if (!empty($_SESSION['user'])) {
+            log_activity('logout', 'User logged out');
+        }
+    } catch (Throwable $e) {
+    }
     $_SESSION = [];
     if (ini_get('session.use_cookies') && !headers_sent()) {
         $params = session_get_cookie_params();
