@@ -108,9 +108,9 @@ $statusBadge = [
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-3">
   <div>
-    <h3 class="mb-1">Mail Queue & Audit Logs</h3>
+    <h3 class="mb-1">Mail System</h3>
     <p class="text-muted small mb-0">Monitor background transactional email delivery, inspect failures, and retry stalled messages.</p>
   </div>
   <div class="d-flex gap-2">
@@ -130,6 +130,8 @@ include __DIR__ . '/includes/header.php';
     </form>
   </div>
 </div>
+
+<?php include __DIR__ . '/includes/mail_nav.php'; ?>
 
 <!-- Filters Toolbar -->
 <div class="card shadow-sm border-0 mb-4">

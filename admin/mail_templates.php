@@ -287,15 +287,12 @@ if (!empty($selectedTemplate['variables'])) {
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-  <div>
-    <h3 class="mb-1">Email Templates</h3>
-    <p class="text-muted small mb-0">Customize automated notifications sent to customers and store staff.</p>
-  </div>
-  <a href="<?= e(admin_url('mail_settings.php')) ?>" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-gear me-1"></i> Mail Connection Settings
-  </a>
+<div class="mb-3">
+  <h3 class="mb-1">Mail System</h3>
+  <p class="text-muted small mb-0">Customize automated notifications sent to customers and store staff.</p>
 </div>
+
+<?php include __DIR__ . '/includes/mail_nav.php'; ?>
 
 <div class="row g-4">
   <!-- Left: Templates Navigation List -->
