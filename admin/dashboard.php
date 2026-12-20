@@ -282,7 +282,7 @@ include __DIR__ . '/includes/header.php';
   transition: background 0.15s ease;
 }
 .dash-activity-item:hover {
-  background: rgba(13, 110, 253, 0.05);
+  background: rgba(7, 94, 75, 0.05);
 }
 .dash-activity-icon-box {
   width: 32px;
@@ -327,7 +327,7 @@ include __DIR__ . '/includes/header.php';
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #0d6efd;
+  background: #075E4B;
   color: #ffffff;
   font-size: 10px;
   font-weight: 700;
@@ -743,12 +743,12 @@ document.addEventListener('DOMContentLoaded', function () {
             datasets: [{
                 label: 'Revenue ($)',
                 data: revData,
-                borderColor: '#0d6efd',
-                backgroundColor: 'rgba(13, 110, 253, 0.08)',
+                borderColor: '#075E4B',
+                backgroundColor: 'rgba(7, 94, 75, 0.08)',
                 fill: true,
                 tension: 0.3,
                 borderWidth: 2,
-                pointBackgroundColor: '#0d6efd',
+                pointBackgroundColor: '#075E4B',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 1.5,
                 pointRadius: 3.5,
@@ -773,13 +773,13 @@ document.addEventListener('DOMContentLoaded', function () {
             scales: {
                 x: {
                     grid: { display: false },
-                    ticks: { font: { size: 11, family: 'Source Sans 3' } }
+                    ticks: { font: { size: 11 } }
                 },
                 y: {
                     beginAtZero: true,
                     grid: { color: 'rgba(0, 0, 0, 0.06)' },
                     ticks: {
-                        font: { size: 11, family: 'Source Sans 3' },
+                        font: { size: 11 },
                         callback: function(val) {
                             return currentMode === 'revenue' ? ('$' + val) : val;
                         }
@@ -801,9 +801,9 @@ document.addEventListener('DOMContentLoaded', function () {
             btnOrders.classList.add('btn-outline-primary');
             chart.data.datasets[0].label = 'Revenue ($)';
             chart.data.datasets[0].data = revData;
-            chart.data.datasets[0].borderColor = '#0d6efd';
-            chart.data.datasets[0].backgroundColor = 'rgba(13, 110, 253, 0.08)';
-            chart.data.datasets[0].pointBackgroundColor = '#0d6efd';
+            chart.data.datasets[0].borderColor = '#075E4B';
+            chart.data.datasets[0].backgroundColor = 'rgba(7, 94, 75, 0.08)';
+            chart.data.datasets[0].pointBackgroundColor = '#075E4B';
             chart.update();
         });
 

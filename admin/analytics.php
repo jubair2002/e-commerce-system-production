@@ -282,7 +282,7 @@ include __DIR__ . '/includes/header.php';
                 <i class="bi <?= e($card['icon']) ?>"></i>
               </div>
             </div>
-            <div class="fs-4 fw-bold text-dark mb-1"><?= e($card['val']) ?></div>
+            <div class="fw-bold text-dark mb-1 text-nowrap" style="font-size: clamp(1.1rem, 1.55vw, 1.5rem);"><?= e($card['val']) ?></div>
             <?php if ($delta !== null): ?>
               <div class="small <?= $delta['is_up'] ? 'text-success' : 'text-danger' ?>">
                 <i class="bi bi-arrow-<?= $delta['is_up'] ? 'up' : 'down' ?>-short"></i>
@@ -437,7 +437,7 @@ include __DIR__ . '/includes/header.php';
                     <?php for ($h = 0; $h < 24; $h++):
                       $cnt = $heatmap[$d][$h] ?? 0;
                       $intensity = $cnt > 0 ? min(1, $cnt / $maxCell) : 0;
-                      $bgStyle = $intensity > 0 ? "background-color: rgba(13, 110, 253, " . max(0.15, $intensity) . "); color: " . ($intensity > 0.5 ? '#fff' : '#000') . ";" : "";
+                      $bgStyle = $intensity > 0 ? "background-color: rgba(7, 94, 75, " . max(0.15, $intensity) . "); color: " . ($intensity > 0.5 ? '#fff' : '#000') . ";" : "";
                     ?>
                       <td style="<?= $bgStyle ?>" title="<?= $dayNames[$d] ?> <?= sprintf('%02d:00', $h) ?>: <?= $cnt ?> orders">
                         <?= $cnt > 0 ? $cnt : '' ?>
@@ -636,8 +636,8 @@ document.addEventListener('DOMContentLoaded', function() {
             label: 'Revenue (BDT)',
             type: 'line',
             data: <?= json_encode($trend['revenue']) ?>,
-            borderColor: '#0d6efd',
-            backgroundColor: 'rgba(13, 110, 253, 0.1)',
+            borderColor: '#075E4B',
+            backgroundColor: 'rgba(7, 94, 75, 0.1)',
             fill: true,
             tension: 0.3,
             yAxisID: 'yRev'
@@ -646,7 +646,7 @@ document.addEventListener('DOMContentLoaded', function() {
             label: 'Orders',
             type: 'bar',
             data: <?= json_encode($trend['orders']) ?>,
-            backgroundColor: 'rgba(108, 117, 125, 0.5)',
+            backgroundColor: '#AFE32C',
             borderRadius: 4,
             yAxisID: 'yOrd'
           }
@@ -686,8 +686,8 @@ document.addEventListener('DOMContentLoaded', function() {
         datasets: [{
           label: 'Revenue (BDT)',
           data: topRevs,
-          backgroundColor: '#198754',
-          borderRadius: 4
+          backgroundColor: '#358675',
+          borderRadius: 6
         }]
       },
       options: {
@@ -717,8 +717,8 @@ document.addEventListener('DOMContentLoaded', function() {
         datasets: [{
           data: catRevs,
           backgroundColor: [
-            '#0d6efd', '#6610f2', '#6f42c1', '#d63384', '#dc3545',
-            '#fd7e14', '#ffc107', '#198754', '#20c997', '#0dcaf0'
+            '#075E4B', '#358675', '#22C99B', '#AFE32C', '#032D21',
+            '#7FD1B9', '#4D6B00', '#F2B13A', '#9AA59F', '#0A7A60'
           ]
         }]
       },

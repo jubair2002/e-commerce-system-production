@@ -30,13 +30,13 @@ $canSeeConfig = has_permission(
     'mail.manage'
 ) || has_role('admin');
 ?>
-<aside class="app-sidebar sidebar-dark-primary shadow" id="sidebar" data-bs-theme="dark">
+<aside class="app-sidebar sidebar-dark-primary shadow" id="sidebar">
   <div class="sidebar-brand">
     <a href="<?= e(admin_url('dashboard.php')) ?>" class="brand-link text-decoration-none d-flex align-items-center">
       <div class="brand-image-box me-2 d-inline-flex align-items-center justify-content-center">
         <i class="bi bi-shield-check fs-5 text-primary"></i>
       </div>
-      <span class="brand-text fw-semibold text-white text-truncate" style="max-width: 190px;" title="<?= e(setting('site_name', APP_NAME)) ?>"><?= e(setting('site_name', APP_NAME)) ?></span>
+      <span class="brand-text fw-semibold text-truncate" style="max-width: 190px;" title="<?= e(setting('site_name', APP_NAME)) ?>"><?= e(setting('site_name', APP_NAME)) ?></span>
     </a>
   </div>
 
@@ -77,8 +77,8 @@ $canSeeConfig = has_permission(
                  role="button"
                  aria-expanded="<?= $isVendorsTreeOpen ? 'true' : 'false' ?>"
                  aria-controls="vendorsSubmenu"
-                 class="nav-link <?= $isVendorsTreeOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
-                 style="width: 100%; <?= $isVendorsTreeOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
+                 class="nav-link <?= $isVendorsTreeOpen ? 'is-open fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%;">
                 <i class="nav-icon bi bi-shop-window"></i>
                 <p>
                   <span>Vendors</span>
@@ -233,8 +233,8 @@ $canSeeConfig = has_permission(
                  role="button"
                  aria-expanded="<?= $isProductsTreeOpen ? 'true' : 'false' ?>"
                  aria-controls="productsSubmenu"
-                 class="nav-link <?= $isProductsTreeOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
-                 style="width: 100%; <?= $isProductsTreeOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
+                 class="nav-link <?= $isProductsTreeOpen ? 'is-open fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%;">
                 <i class="nav-icon bi bi-box-seam"></i>
                 <p>
                   <span>Products</span>
@@ -310,8 +310,8 @@ $canSeeConfig = has_permission(
                  role="button"
                  aria-expanded="<?= $isResearchTreeOpen ? 'true' : 'false' ?>"
                  aria-controls="researchSubmenu"
-                 class="nav-link <?= $isResearchTreeOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
-                 style="width: 100%; <?= $isResearchTreeOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
+                 class="nav-link <?= $isResearchTreeOpen ? 'is-open fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%;">
                 <i class="nav-icon bi bi-binoculars"></i>
                 <p>
                   <span>Product Research</span>
@@ -388,8 +388,8 @@ $canSeeConfig = has_permission(
                  role="button"
                  aria-expanded="<?= $isSourcingOpen ? 'true' : 'false' ?>"
                  aria-controls="sourcingSubmenu"
-                 class="nav-link <?= $isSourcingOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
-                 style="width: 100%; <?= $isSourcingOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
+                 class="nav-link <?= $isSourcingOpen ? 'is-open fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%;">
                 <i class="nav-icon bi bi-globe-asia-australia"></i>
                 <p>
                   <span>Sourcing &amp; Cargo</span>
@@ -428,8 +428,8 @@ $canSeeConfig = has_permission(
                  role="button"
                  aria-expanded="<?= $isFinanceOpen ? 'true' : 'false' ?>"
                  aria-controls="financeSubmenu"
-                 class="nav-link <?= $isFinanceOpen ? 'text-white fw-semibold' : 'collapsed' ?>"
-                 style="width: 100%; <?= $isFinanceOpen ? 'background: rgba(255,255,255,0.08);' : '' ?>">
+                 class="nav-link <?= $isFinanceOpen ? 'is-open fw-semibold' : 'collapsed' ?>"
+                 style="width: 100%;">
                 <i class="nav-icon bi bi-cash-coin"></i>
                 <p>
                   <span>Business Finance</span>

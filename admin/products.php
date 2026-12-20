@@ -432,7 +432,7 @@ include __DIR__ . '/includes/header.php';
                     <?= e(ucfirst($p['status'] ?? 'inactive')) ?>
                   </span>
                 </td>
-                <td class="text-end">
+                <td class="text-end text-nowrap">
                   <button type="button" class="btn btn-sm btn-outline-secondary quick-stock-btn me-1"
                           data-id="<?= (int)$p['id'] ?>" title="Quick stock adjustment">
                     <i class="bi bi-box-arrow-in-down"></i>

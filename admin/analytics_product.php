@@ -506,8 +506,8 @@ document.addEventListener('DOMContentLoaded', function() {
           {
             label: 'Views',
             data: <?= json_encode($chartViews) ?>,
-            borderColor: '#0d6efd',
-            backgroundColor: 'rgba(13, 110, 253, 0.1)',
+            borderColor: '#075E4B',
+            backgroundColor: 'rgba(7, 94, 75, 0.1)',
             fill: true,
             tension: 0.3
           },
@@ -521,7 +521,7 @@ document.addEventListener('DOMContentLoaded', function() {
           {
             label: 'Units Sold',
             data: <?= json_encode($chartUnits) ?>,
-            borderColor: '#198754',
+            borderColor: '#22C99B',
             backgroundColor: 'transparent',
             tension: 0.3
           }
