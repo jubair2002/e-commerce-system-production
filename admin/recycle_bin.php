@@ -201,6 +201,8 @@ $deleters = $pdo->query(
 $canRestore = has_permission('recycle_bin.restore') || has_role('admin');
 $canPurge   = has_permission('recycle_bin.purge') || has_role('admin');
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

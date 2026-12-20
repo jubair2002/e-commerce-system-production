@@ -44,6 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Fetch Pages
 $pages = $pdo->query("SELECT * FROM pages ORDER BY position ASC, id ASC")->fetchAll();
 
+$showPageTitle = false; // page renders its own heading block
+
 require_once __DIR__ . '/includes/header.php';
 ?>
 

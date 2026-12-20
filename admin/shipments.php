@@ -42,6 +42,7 @@ $shipments = $pdo->query(
 )->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
 $pageTitle = 'China Shipments';
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

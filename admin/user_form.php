@@ -294,6 +294,8 @@ foreach ($rolesCatalog as $rKey => $rData) {
     $jsPresets[$rKey] = $rData['permissions'];
 }
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

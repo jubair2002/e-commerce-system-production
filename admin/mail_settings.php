@@ -120,6 +120,8 @@ $driverLabels = ['smtp' => 'SMTP server', 'phpmail' => 'PHP mail()', 'log' => 'L
 $mailNavQueueCount = $queueStats['pending'] + $queueStats['failed'];
 $currentUserEmail = $_SESSION['user']['email'] ?? '';
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

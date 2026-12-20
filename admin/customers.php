@@ -422,6 +422,8 @@ $stmtItems = $pdo->prepare($itemsSql);
 $stmtItems->execute($params);
 $customers = $stmtItems->fetchAll();
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

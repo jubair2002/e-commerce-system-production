@@ -321,6 +321,7 @@ if (!empty($customer['avatar'])) {
 }
 
 $pageTitle = 'Customer: ' . $customer['name'];
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

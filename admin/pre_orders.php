@@ -65,6 +65,8 @@ $badgeMap = [
     'cancelled'  => 'bg-danger',
 ];
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

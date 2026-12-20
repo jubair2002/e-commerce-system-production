@@ -58,6 +58,8 @@ $stmt = $pdo->prepare("SELECT * FROM contact_messages $whereSql ORDER BY id DESC
 $stmt->execute($params);
 $messages = $stmt->fetchAll();
 
+$showPageTitle = false; // page renders its own heading block
+
 require_once __DIR__ . '/includes/header.php';
 ?>
 

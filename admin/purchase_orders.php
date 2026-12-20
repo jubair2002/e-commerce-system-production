@@ -58,6 +58,7 @@ $orders = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
 $suppliers = $pdo->query("SELECT id, name FROM suppliers WHERE status = 'active' ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
 $pageTitle = 'Purchase Orders';
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

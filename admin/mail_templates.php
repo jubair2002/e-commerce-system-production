@@ -284,6 +284,8 @@ if (!empty($selectedTemplate['variables'])) {
     $variablesList = array_filter(array_map('trim', explode(',', $selectedTemplate['variables'])));
 }
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

@@ -68,6 +68,7 @@ $totalAmt = array_sum(array_map(fn($r) => (float)$r['amount_bdt'], $expenses));
 $products = $pdo->query("SELECT id, name, sku FROM products WHERE deleted_at IS NULL ORDER BY name ASC LIMIT 150")->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
 $pageTitle = 'Business Expenses';
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

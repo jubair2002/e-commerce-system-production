@@ -101,6 +101,7 @@ $runs     = $pdo->query("SELECT * FROM product_sync_runs ORDER BY id DESC LIMIT 
 $logs     = $pdo->query("SELECT * FROM product_sync_logs ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
 $pageTitle = 'Google Sheets Sync';
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

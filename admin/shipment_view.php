@@ -153,6 +153,7 @@ try {
 $productList = $pdo->query("SELECT id, name, sku FROM products WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
 $pageTitle = 'Shipment ' . $shp['shipment_code'];
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

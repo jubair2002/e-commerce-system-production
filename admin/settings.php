@@ -6,8 +6,18 @@ $pageTitle = 'Settings & CMS';
 
 $activeTab = trim((string)($_GET['tab'] ?? 'general'));
 $allowedTabs = ['general', 'storefront', 'inventory', 'checkout', 'shipping', 'coupons', 'seo', 'customers', 'storage'];
-if (!in_array($activeTab, $allowedTabs, true)) {
-    $activeTab = 'general';
+
+// Each tab (and the POST actions it submits) needs its own permission, so a
+// coupons-only role sees just the Coupons tab instead of every store setting.
+$tabPermissions = [
+    'coupons' => ['coupons.manage', 'settings.general'],
+    'storage' => ['settings.storage'],
+];
+$canAccessTab = static fn(string $tab): bool => has_permission(...($tabPermissions[$tab] ?? ['settings.general']));
+$visibleTabs = array_values(array_filter($allowedTabs, $canAccessTab));
+
+if (!in_array($activeTab, $visibleTabs, true)) {
+    $activeTab = $visibleTabs[0] ?? 'general';
 }
 
 if (!function_exists('settings_save')) {
@@ -124,6 +134,18 @@ if (!function_exists('settings_save')) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $action = $_POST['action'] ?? '';
+
+    $actionTab = match ($action) {
+        'add_coupon', 'delete_coupon', 'toggle_coupon' => 'coupons',
+        'save_storage', 'test_s3_connection', 'sync_storage_to_s3' => 'storage',
+        'reset_tab' => (string)($_POST['tab_name'] ?? ''),
+        default => 'general',
+    };
+    if (!$canAccessTab($actionTab)) {
+        http_response_code(403);
+        flash('danger', 'You do not have permission to change these settings.');
+        admin_redirect('settings.php');
+    }
 
     // Action: AJAX Test S3 Connection
     if ($action === 'test_s3_connection') {
@@ -831,6 +853,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         admin_redirect('settings.php?tab=coupons');
     }
 
+    if ($action === 'toggle_coupon') {
+        $id = (int)($_POST['coupon_id'] ?? 0);
+        $status = ($_POST['status'] ?? '') === 'active' ? 'active' : 'inactive';
+        if ($id > 0) {
+            db()->prepare("UPDATE coupons SET status = :st WHERE id = :id")->execute([':st' => $status, ':id' => $id]);
+            log_activity('coupon.toggle', "Set coupon #{$id} {$status}");
+            flash('success', 'Coupon ' . ($status === 'active' ? 'activated' : 'deactivated') . '.');
+        }
+        admin_redirect('settings.php?tab=coupons');
+    }
+
     if ($action === 'delete_coupon') {
         $id = (int)($_POST['coupon_id'] ?? 0);
         if ($id > 0) {
@@ -1001,6 +1034,8 @@ try {
     $couponsList = db()->query("SELECT * FROM coupons ORDER BY id DESC")->fetchAll();
 } catch (Throwable $e) {}
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 
@@ -1021,51 +1056,69 @@ include __DIR__ . '/includes/header.php';
 
 <!-- Nav Tabs -->
 <ul class="nav nav-tabs mb-4" id="settingsTab" role="tablist">
+  <?php if ($canAccessTab('general')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'general' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=general')) ?>">
       <i class="bi bi-sliders me-1"></i> General
     </a>
   </li>
+  <?php endif; ?>
+  <?php if ($canAccessTab('storefront')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'storefront' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=storefront')) ?>">
       <i class="bi bi-shop me-1"></i> Storefront
     </a>
   </li>
+  <?php endif; ?>
+  <?php if ($canAccessTab('inventory')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'inventory' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=inventory')) ?>">
       <i class="bi bi-boxes me-1"></i> Inventory & Stock
     </a>
   </li>
+  <?php endif; ?>
+  <?php if ($canAccessTab('checkout')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'checkout' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=checkout')) ?>">
       <i class="bi bi-credit-card me-1"></i> Checkout & COD
     </a>
   </li>
+  <?php endif; ?>
+  <?php if ($canAccessTab('shipping')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'shipping' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=shipping')) ?>">
       <i class="bi bi-truck me-1"></i> Shipping Methods (<?= count($shippingMethods) ?>)
     </a>
   </li>
+  <?php endif; ?>
+  <?php if ($canAccessTab('coupons')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'coupons' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=coupons')) ?>">
       <i class="bi bi-ticket-perforated me-1"></i> Coupons (<?= count($couponsList) ?>)
     </a>
   </li>
+  <?php endif; ?>
+  <?php if ($canAccessTab('seo')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'seo' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=seo')) ?>">
       <i class="bi bi-search me-1"></i> SEO & Sitemap
     </a>
   </li>
+  <?php endif; ?>
+  <?php if ($canAccessTab('customers')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'customers' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=customers')) ?>">
       <i class="bi bi-people me-1"></i> Customers
     </a>
   </li>
+  <?php endif; ?>
+  <?php if ($canAccessTab('storage')): ?>
   <li class="nav-item">
     <a class="nav-link <?= $activeTab === 'storage' ? 'active fw-bold' : '' ?>" href="<?= e(admin_url('settings.php?tab=storage')) ?>">
       <i class="bi bi-cloud-arrow-up me-1"></i> Storage &amp; AWS S3
     </a>
   </li>
+  <?php endif; ?>
 </ul>
 
 <div class="tab-content">
@@ -2201,7 +2254,16 @@ include __DIR__ . '/includes/header.php';
                         <?= e($cp['status']) ?>
                       </span>
                     </td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
+                      <form method="post" class="d-inline">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="toggle_coupon">
+                        <input type="hidden" name="coupon_id" value="<?= (int)$cp['id'] ?>">
+                        <input type="hidden" name="status" value="<?= $cp['status'] === 'active' ? 'inactive' : 'active' ?>">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="<?= $cp['status'] === 'active' ? 'Deactivate' : 'Activate' ?> coupon">
+                          <i class="bi <?= $cp['status'] === 'active' ? 'bi-pause-circle' : 'bi-play-circle' ?>"></i>
+                        </button>
+                      </form>
                       <form method="post" class="d-inline" onsubmit="return confirm('Delete this coupon?');">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="delete_coupon">

@@ -257,6 +257,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $curImgUrl = research_image_url($record['image_path'] ?? null);
 $curEcon   = research_calculate_economics($record);
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

@@ -171,15 +171,20 @@ if (!in_array($themeCookie, ['light', 'dark'], true)) {
       </div>
     </nav>
 
-    <!-- AdminLTE v4 Content Header (Page title + Breadcrumb) -->
-    <div class="app-content-header py-3 border-bottom bg-body">
+    <!-- AdminLTE v4 Content Header (Page title + Breadcrumb).
+         Pages that print their own heading block set $showPageTitle = false,
+         so the title appears once and this bar shows only the breadcrumb. -->
+    <?php $showPageTitle = $showPageTitle ?? true; ?>
+    <div class="app-content-header py-3 border-bottom bg-body<?= $showPageTitle ? '' : ' is-breadcrumb-only' ?>">
       <div class="container-fluid">
         <div class="row align-items-center">
+          <?php if ($showPageTitle): ?>
           <div class="col-sm-6">
             <h3 class="mb-0 fs-4 fw-semibold text-body"><?= e($pageTitle) ?></h3>
           </div>
-          <div class="col-sm-6">
-            <ol class="breadcrumb float-sm-end mb-0 small">
+          <?php endif; ?>
+          <div class="<?= $showPageTitle ? 'col-sm-6' : 'col-12' ?>">
+            <ol class="breadcrumb <?= $showPageTitle ? 'float-sm-end' : '' ?> mb-0 small">
               <li class="breadcrumb-item"><a href="<?= e(admin_url('dashboard.php')) ?>" class="text-decoration-none">Home</a></li>
               <li class="breadcrumb-item active" aria-current="page"><?= e($pageTitle) ?></li>
             </ol>

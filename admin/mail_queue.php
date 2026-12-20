@@ -105,6 +105,8 @@ $statusBadge = [
     'failed'  => 'bg-danger text-white',
 ];
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

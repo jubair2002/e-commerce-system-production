@@ -132,28 +132,24 @@ if (!function_exists('dash_format_activity')) {
         $user = (string)($act['user_name'] ?: 'System');
 
         $icon = 'bi-activity';
-        $badgeColor = '#4f46e5';
-        $badgeBg = '#eef2ff';
+        $badgeColor = '#4338CA';
         $actionLabel = 'Activity';
         $title = $rawDesc;
         $details = '';
 
         if ($action === 'login') {
             $icon = 'bi-box-arrow-in-right';
-            $badgeColor = '#10b981';
-            $badgeBg = '#ecfdf5';
+            $badgeColor = '#047857';
             $actionLabel = 'Sign In';
             $title = 'Signed into admin panel';
         } elseif ($action === 'logout') {
             $icon = 'bi-box-arrow-right';
-            $badgeColor = '#64748b';
-            $badgeBg = '#f1f5f9';
+            $badgeColor = '#475569';
             $actionLabel = 'Sign Out';
             $title = 'Signed out of session';
         } elseif (str_starts_with($action, 'settings')) {
             $icon = 'bi-sliders2';
-            $badgeColor = '#3b82f6';
-            $badgeBg = '#eff6ff';
+            $badgeColor = '#1D4ED8';
             $actionLabel = 'Settings';
             if (preg_match('/tab:\s*([^;]+);\s*changed keys:\s*(.*)/i', $rawDesc, $m)) {
                 $tab = ucfirst(trim($m[1]));
@@ -168,8 +164,7 @@ if (!function_exists('dash_format_activity')) {
             }
         } elseif (str_starts_with($action, 'product')) {
             $icon = 'bi-box-seam';
-            $badgeColor = '#06b6d4';
-            $badgeBg = '#ecfeff';
+            $badgeColor = '#0E7490';
             $actionLabel = 'Catalog';
             if (preg_match('/Saved product\s+(.*?)\s*\(/i', $rawDesc, $m)) {
                 $title = 'Saved product "' . trim($m[1]) . '"';
@@ -178,32 +173,27 @@ if (!function_exists('dash_format_activity')) {
             }
         } elseif (str_starts_with($action, 'order')) {
             $icon = 'bi-bag-check';
-            $badgeColor = '#f59e0b';
-            $badgeBg = '#fffbeb';
+            $badgeColor = '#B45309';
             $actionLabel = 'Order';
             $title = !empty($rawDesc) ? $rawDesc : 'Order status updated';
         } elseif (str_starts_with($action, 'category')) {
             $icon = 'bi-tags';
-            $badgeColor = '#0d9488';
-            $badgeBg = '#ccfbf1';
+            $badgeColor = '#0F766E';
             $actionLabel = 'Category';
             $title = !empty($rawDesc) ? $rawDesc : 'Category updated';
         } elseif (str_starts_with($action, 'coupon')) {
             $icon = 'bi-ticket-perforated';
-            $badgeColor = '#db2777';
-            $badgeBg = '#fce7f3';
+            $badgeColor = '#BE185D';
             $actionLabel = 'Coupon';
             $title = !empty($rawDesc) ? $rawDesc : 'Coupon updated';
         } elseif (str_starts_with($action, 'review')) {
             $icon = 'bi-star';
-            $badgeColor = '#d97706';
-            $badgeBg = '#fef3c7';
+            $badgeColor = '#B45309';
             $actionLabel = 'Review';
             $title = !empty($rawDesc) ? $rawDesc : 'Review moderated';
         } elseif (str_starts_with($action, 'monitoring')) {
             $icon = 'bi-speedometer2';
-            $badgeColor = '#8b5cf6';
-            $badgeBg = '#f5f3ff';
+            $badgeColor = '#6D28D9';
             $actionLabel = 'System';
             $title = !empty($rawDesc) ? $rawDesc : 'System check performed';
         }
@@ -211,7 +201,6 @@ if (!function_exists('dash_format_activity')) {
         return [
             'icon' => $icon,
             'badgeColor' => $badgeColor,
-            'badgeBg' => $badgeBg,
             'actionLabel' => $actionLabel,
             'title' => $title,
             'details' => $details,
@@ -283,6 +272,16 @@ include __DIR__ . '/includes/header.php';
 }
 .dash-activity-item:hover {
   background: rgba(7, 94, 75, 0.05);
+}
+.dash-activity-icon-box,
+.dash-activity-badge {
+  color: var(--tone);
+  background-color: color-mix(in srgb, var(--tone) 11%, white);
+}
+[data-bs-theme="dark"] .dash-activity-icon-box,
+[data-bs-theme="dark"] .dash-activity-badge {
+  color: color-mix(in srgb, var(--tone) 45%, white);
+  background-color: color-mix(in srgb, var(--tone) 24%, transparent);
 }
 .dash-activity-icon-box {
   width: 32px;
@@ -687,14 +686,14 @@ if ((float)$mpKpi['mp_gmv'] > 0 || (int)$mpKpi['mp_waiting'] > 0 || $mpLiab != 0
             <?php foreach ($recentActivity as $act): ?>
               <?php $p = dash_format_activity($act); ?>
               <div class="dash-activity-item d-flex align-items-start gap-2">
-                <div class="dash-activity-icon-box" style="background-color: <?= $p['badgeBg'] ?>; color: <?= $p['badgeColor'] ?>;">
+                <div class="dash-activity-icon-box" style="--tone: <?= $p['badgeColor'] ?>;">
                   <i class="bi <?= $p['icon'] ?>"></i>
                 </div>
                 <div class="flex-grow-1" style="min-width: 0; overflow-wrap: anywhere; word-break: break-word;">
                   <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
                     <div class="d-flex align-items-center gap-1" style="min-width: 0;">
                       <span class="fw-bold text-body text-truncate" style="font-size: 12px;"><?= e($p['user']) ?></span>
-                      <span class="dash-activity-badge text-truncate" style="background-color: <?= $p['badgeBg'] ?>; color: <?= $p['badgeColor'] ?>;">
+                      <span class="dash-activity-badge text-truncate" style="--tone: <?= $p['badgeColor'] ?>;">
                         <?= e($p['actionLabel']) ?>
                       </span>
                     </div>

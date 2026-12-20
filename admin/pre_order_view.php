@@ -69,6 +69,7 @@ $due = max(0, $tot - $adv);
 $curStage = $order['preorder_stage'] ?: 'awaiting_advance';
 
 $pageTitle = 'Pre-Order ' . $order['order_number'];
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

@@ -93,6 +93,7 @@ if (empty($record['category_id'])) $listingMissing[] = 'Category';
 if ($econ['selling_price_bdt'] === null || $econ['selling_price_bdt'] <= 0) $listingMissing[] = 'Proposed selling price';
 
 $pageTitle = 'Research: ' . $record['product_name'];
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

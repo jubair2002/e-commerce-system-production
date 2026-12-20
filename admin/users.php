@@ -147,6 +147,8 @@ $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $rolesCatalog = admin_roles_catalog();
 $permCatalog  = admin_permissions_catalog();
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

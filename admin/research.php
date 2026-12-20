@@ -103,6 +103,8 @@ $categories = $pdo->query("SELECT id, name FROM categories WHERE status = 'activ
 $canManage  = has_permission('research.manage') || has_role('admin', 'editor');
 $canDelete  = has_permission('research.delete') || has_role('admin');
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

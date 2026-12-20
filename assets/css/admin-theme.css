@@ -20,7 +20,7 @@
     --ag-mint:        #22C99B;
     --ag-pale:        #EDF7F2;
     --ag-ink:         #111714;
-    --ag-sub:         #6B7178;
+    --ag-sub:         #5F656C;
     --ag-line:        #E9EDEA;
     --ag-soft:        #F6F7F5;
     --ag-canvas:      #F1F3F0;
@@ -65,7 +65,7 @@
     --bs-focus-ring-color: rgba(var(--ag-forest-rgb), 0.25);
 
     /* AdminLTE variables used by style.css */
-    --lte-primary: var(--ag-forest);
+    --lte-primary: var(--ag-accent-text);
     --lte-primary-hover: var(--ag-forest-dark);
     --lte-primary-subtle: rgba(var(--ag-forest-rgb), 0.14);
     --lte-body-bg: var(--ag-canvas);
@@ -87,8 +87,8 @@
 }
 
 [data-bs-theme="dark"] {
-    --ag-forest:      #138A6C;
-    --ag-forest-rgb:  19, 138, 108;
+    --ag-forest:      #0F7A5F;
+    --ag-forest-rgb:  15, 122, 95;
     --ag-forest-mid:  #2FA387;
     --ag-forest-dark: #0B4D3C;
     --ag-pale:        rgba(34, 201, 155, 0.12);
@@ -128,7 +128,7 @@
 
     --lte-sidebar-bg: var(--ag-surface);
     --lte-sidebar-color: rgba(230, 238, 234, 0.75);
-    --lte-sidebar-header-color: #6F7C76;
+    --lte-sidebar-header-color: #8A968F;
 }
 
 /* ---------- Base ---------- */
@@ -360,7 +360,7 @@ body {
     font-variant-numeric: tabular-nums;
 }
 .small-box > .inner > p { font-size: 0.86rem; opacity: 1; }
-.small-box .small-box-icon { top: 1.1rem; right: 1.2rem; font-size: 2.6rem; color: rgba(255, 255, 255, 0.18); }
+.small-box .small-box-icon { top: 1.1rem; right: 1.2rem; font-size: 2.6rem; color: rgba(255, 255, 255, 0.32); }
 .small-box > .small-box-footer {
     margin: 0 0.75rem 0.75rem;
     padding: 0.45rem 0;
@@ -373,12 +373,12 @@ body {
     background: linear-gradient(135deg, #075E4B 0%, #0A7A60 55%, #075E4B 100%) !important;
 }
 .small-box.bg-primary > .inner > p, .small-box.text-bg-primary > .inner > p { color: var(--ag-lime) !important; }
-.small-box.bg-success, .small-box.text-bg-success { background: #358675 !important; }
+.small-box.bg-success, .small-box.text-bg-success { background: #2C7462 !important; }
 .small-box.bg-info, .small-box.text-bg-info { background: #032D21 !important; color: #fff !important; }
 .small-box.bg-info > .inner > h3, .small-box.bg-info > .inner > p,
 .small-box.text-bg-info > .inner > h3, .small-box.text-bg-info > .inner > p { color: #fff !important; }
 .small-box.bg-info > .inner > p, .small-box.text-bg-info > .inner > p { color: var(--ag-lime) !important; }
-.small-box.bg-info .small-box-icon, .small-box.text-bg-info .small-box-icon { color: rgba(255, 255, 255, 0.16); }
+.small-box.bg-info .small-box-icon, .small-box.text-bg-info .small-box-icon { color: rgba(255, 255, 255, 0.28); }
 .small-box.bg-info > .small-box-footer, .small-box.text-bg-info > .small-box-footer { color: #fff !important; background: rgba(255, 255, 255, 0.1); }
 .small-box.bg-warning, .small-box.text-bg-warning { background: #AFE32C !important; color: #111714 !important; }
 .small-box.bg-warning > .small-box-footer, .small-box.text-bg-warning > .small-box-footer { background: rgba(17, 23, 20, 0.08); color: #111714 !important; }
@@ -477,8 +477,8 @@ body {
     --bs-btn-active-color: var(--ag-ink);
 }
 .btn-success {
-    --bs-btn-bg: var(--ag-forest-mid);
-    --bs-btn-border-color: var(--ag-forest-mid);
+    --bs-btn-bg: var(--ag-forest);
+    --bs-btn-border-color: var(--ag-forest);
     --bs-btn-hover-bg: var(--ag-forest);
     --bs-btn-hover-border-color: var(--ag-forest);
     --bs-btn-active-bg: var(--ag-forest);
@@ -497,7 +497,7 @@ body {
     --bs-btn-hover-border-color: var(--ag-forest-mid);
     --bs-btn-hover-color: #fff;
 }
-.btn-outline-danger { --bs-btn-border-color: rgba(220, 53, 69, 0.35); }
+.btn-outline-danger { --bs-btn-color: var(--ag-bad-fg); --bs-btn-border-color: rgba(220, 53, 69, 0.35); }
 .btn-link { --bs-btn-color: var(--ag-accent-text); text-decoration: none; }
 .btn-group > .btn { border-radius: 0 !important; }
 .btn-group > .btn:nth-child(1 of .btn) { border-top-left-radius: 999px !important; border-bottom-left-radius: 999px !important; }
@@ -671,7 +671,7 @@ body {
 .nav-pills .nav-link:hover { color: var(--ag-ink); }
 .nav-pills .nav-link.active { box-shadow: 0 1px 2px rgba(3, 45, 33, 0.12); font-weight: 600; }
 
-.pagination { --bs-pagination-border-color: var(--ag-line); --bs-pagination-color: var(--ag-ink); --bs-pagination-hover-bg: var(--ag-soft); --bs-pagination-active-bg: var(--ag-forest); --bs-pagination-active-border-color: var(--ag-forest); --bs-pagination-focus-box-shadow: 0 0 0 3px rgba(var(--ag-forest-rgb), 0.16); gap: 0.25rem; }
+.pagination { --bs-pagination-disabled-bg: var(--ag-soft); --bs-pagination-disabled-color: var(--ag-sub); --bs-pagination-disabled-border-color: var(--ag-line); --bs-pagination-bg: var(--ag-surface); --bs-pagination-border-color: var(--ag-line); --bs-pagination-color: var(--ag-ink); --bs-pagination-hover-bg: var(--ag-soft); --bs-pagination-active-bg: var(--ag-forest); --bs-pagination-active-border-color: var(--ag-forest); --bs-pagination-focus-box-shadow: 0 0 0 3px rgba(var(--ag-forest-rgb), 0.16); gap: 0.25rem; }
 .page-link { border-radius: 999px !important; min-width: 2.1rem; text-align: center; }
 
 .progress { background-color: var(--ag-lime-bg); border-radius: 999px; }
@@ -722,5 +722,117 @@ body {
 .min-w-0 { min-width: 0 !important; }
 
 /* Inline code (SKUs, slugs): palette-matched instead of Bootstrap pink */
-code { color: var(--ag-forest-mid); font-size: .82em; }
+code { color: var(--ag-accent-text); font-size: .82em; }
 [data-bs-theme="dark"] code { color: var(--ag-mint); }
+
+
+/* ==========================================================
+   Readability fixes (light + dark), found by a page-by-page
+   contrast audit of every admin screen.
+   ========================================================== */
+
+/* Utility text colors: Bootstrap's defaults are too light on white
+   and too dark on the dark surface, so route them through palette tokens. */
+.text-success { color: var(--ag-ok-fg) !important; }
+.text-warning { color: var(--ag-warn-fg) !important; }
+.text-danger  { color: var(--ag-bad-fg) !important; }
+.text-info    { color: var(--ag-info-fg) !important; }
+.text-light   { color: var(--ag-ink) !important; }
+.bg-dark .text-light, .text-bg-dark .text-light, .bg-dark.text-light { color: #E6EEEA !important; }
+.link-secondary { color: var(--ag-sub) !important; }
+.text-black-50 { color: var(--ag-sub) !important; }
+.text-white-50 { color: rgba(255, 255, 255, 0.72) !important; }
+/* the star rating icon keeps its gold but gets a darker shade on white */
+.bi-star-fill.text-warning, .bi-star-half.text-warning, .bi-star.text-warning { color: #B98000 !important; }
+[data-bs-theme="dark"] .bi-star-fill.text-warning,
+[data-bs-theme="dark"] .bi-star-half.text-warning,
+[data-bs-theme="dark"] .bi-star.text-warning { color: #F5C542 !important; }
+
+/* Solid colored backgrounds: always pair with a readable foreground */
+:root:not([data-bs-theme="dark"]) :is(.bg-warning:not([class*="bg-opacity"]), .text-bg-warning) { color: #3D2E00 !important; }
+:root:not([data-bs-theme="dark"]) .bg-warning:not([class*="bg-opacity"]) :is(.text-muted, .text-dark, .btn-outline-dark) { color: #3D2E00 !important; }
+[data-bs-theme="dark"] :is(.badge, span).bg-warning, [data-bs-theme="dark"] :is(.badge, span).bg-warning :is(i, .text-dark) { color: var(--ag-warn-fg) !important; }
+[data-bs-theme="dark"] .p-3.bg-warning, [data-bs-theme="dark"] .alert.bg-warning,
+[data-bs-theme="dark"] .card.bg-warning { background-color: var(--ag-warn-bg) !important; color: var(--ag-warn-fg) !important; }
+[data-bs-theme="dark"] .p-3.bg-warning .btn-outline-dark,
+[data-bs-theme="dark"] .p-3.bg-warning .text-dark { color: var(--ag-warn-fg) !important; border-color: currentColor; }
+:root:not([data-bs-theme="dark"]) :is(.bg-info:not([class*="bg-opacity"]), .text-bg-info) { color: #032D21 !important; }
+[data-bs-theme="dark"] :is(.badge, span).bg-info, [data-bs-theme="dark"] :is(.badge, span).bg-info :is(i, .text-dark) { color: var(--ag-info-fg) !important; }
+.bg-primary .text-muted, .bg-success .text-muted, .bg-danger .text-muted, .bg-dark .text-muted { color: rgba(255, 255, 255, 0.75) !important; }
+
+/* Outline-dark buttons disappear on the dark surface */
+[data-bs-theme="dark"] .btn-outline-dark {
+    --bs-btn-color: var(--ag-ink);
+    --bs-btn-border-color: var(--ag-line);
+    --bs-btn-hover-bg: var(--ag-soft);
+    --bs-btn-hover-color: var(--ag-ink);
+    --bs-btn-hover-border-color: var(--ag-sub);
+    --bs-btn-active-bg: var(--ag-soft);
+    --bs-btn-active-color: var(--ag-ink);
+}
+.btn-outline-warning { --bs-btn-color: var(--ag-warn-fg); --bs-btn-border-color: rgba(245, 158, 11, 0.5); --bs-btn-hover-color: #3D2E00; }
+.btn-outline-info    { --bs-btn-color: var(--ag-info-fg); --bs-btn-border-color: rgba(56, 189, 248, 0.5); --bs-btn-hover-color: #032D21; }
+.btn-warning { --bs-btn-color: #3D2E00; --bs-btn-hover-color: #3D2E00; --bs-btn-active-color: #3D2E00; }
+.btn-info    { --bs-btn-color: #032D21; --bs-btn-hover-color: #032D21; --bs-btn-active-color: #032D21; }
+
+/* Dark surfaces used as "code" blocks (pre.bg-dark) */
+pre.bg-dark, .bg-dark pre { background-color: #06100C !important; color: #D6E2DC !important; border: 1px solid var(--ag-line); }
+pre.bg-dark code, .bg-dark code { color: inherit; }
+
+/* Highlighted table rows (e.g. pending COD > 48h): Bootstrap's table-*
+   variants hard-code light fills, which glare and wash out text in dark mode. */
+[data-bs-theme="dark"] .table-warning { --bs-table-bg: rgba(245, 158, 11, 0.10); --bs-table-color: var(--ag-ink); --bs-table-hover-bg: rgba(245, 158, 11, 0.16); --bs-table-hover-color: var(--ag-ink); --bs-table-striped-bg: rgba(245, 158, 11, 0.13); --bs-table-border-color: var(--ag-line); }
+[data-bs-theme="dark"] .table-danger  { --bs-table-bg: rgba(244, 63, 94, 0.10);  --bs-table-color: var(--ag-ink); --bs-table-hover-bg: rgba(244, 63, 94, 0.16);  --bs-table-hover-color: var(--ag-ink); --bs-table-border-color: var(--ag-line); }
+[data-bs-theme="dark"] .table-success { --bs-table-bg: rgba(34, 201, 155, 0.10); --bs-table-color: var(--ag-ink); --bs-table-hover-bg: rgba(34, 201, 155, 0.16); --bs-table-hover-color: var(--ag-ink); --bs-table-border-color: var(--ag-line); }
+[data-bs-theme="dark"] .table-info    { --bs-table-bg: rgba(56, 189, 248, 0.10); --bs-table-color: var(--ag-ink); --bs-table-hover-bg: rgba(56, 189, 248, 0.16); --bs-table-hover-color: var(--ag-ink); --bs-table-border-color: var(--ag-line); }
+[data-bs-theme="dark"] .table-secondary, [data-bs-theme="dark"] .table-light {
+    --bs-table-bg: var(--ag-soft); --bs-table-color: var(--ag-ink); --bs-table-border-color: var(--ag-line); }
+[data-bs-theme="dark"] .table-warning > *, [data-bs-theme="dark"] .table-danger > *,
+[data-bs-theme="dark"] .table-success > *, [data-bs-theme="dark"] .table-info > * { color: var(--ag-ink); }
+.table-warning { --bs-table-bg: #FFF6DD; --bs-table-color: var(--ag-ink); }
+
+/* Solid badges inside tinted rows/surfaces keep their own colors */
+.badge.bg-danger, .badge.text-bg-danger   { background: var(--ag-bad-bg) !important;  color: var(--ag-bad-fg) !important; }
+
+/* Staff role badges (from includes/permissions.php) */
+.badge[class*="role-"] { font-weight: 600; letter-spacing: 0.04em; }
+.badge.role-admin   { background: var(--ag-forest) !important;       color: #fff !important; }
+.badge.role-manager { background: var(--ag-ok-bg) !important;        color: var(--ag-ok-fg) !important; }
+.badge.role-editor  { background: var(--ag-lime-bg) !important;      color: var(--ag-lime-fg) !important; }
+.badge.role-support { background: var(--ag-info-bg) !important;      color: var(--ag-info-fg) !important; }
+.badge.role-analyst { background: var(--ag-warn-bg) !important;      color: var(--ag-warn-fg) !important; }
+.badge.role-custom  { background: var(--ag-mute-bg) !important;      color: var(--ag-mute-fg) !important; }
+
+/* Subtle Bootstrap badge variants (bg-*-subtle + text-*) */
+.bg-success-subtle { background-color: var(--ag-ok-bg) !important; }
+.bg-warning-subtle { background-color: var(--ag-warn-bg) !important; }
+.bg-danger-subtle  { background-color: var(--ag-bad-bg) !important; }
+.bg-info-subtle    { background-color: var(--ag-info-bg) !important; }
+.bg-primary-subtle { background-color: var(--ag-pale) !important; }
+.bg-secondary-subtle { background-color: var(--ag-mute-bg) !important; }
+.text-success-emphasis { color: var(--ag-ok-fg) !important; }
+.text-warning-emphasis { color: var(--ag-warn-fg) !important; }
+.text-danger-emphasis  { color: var(--ag-bad-fg) !important; }
+.text-info-emphasis    { color: var(--ag-info-fg) !important; }
+.text-primary-emphasis { color: var(--ag-accent-text) !important; }
+.text-secondary-emphasis { color: var(--ag-sub) !important; }
+
+/* Alerts: palette-tinted, readable in both themes */
+.alert-success { --bs-alert-bg: var(--ag-ok-bg);   --bs-alert-color: var(--ag-ok-fg);   --bs-alert-border-color: transparent; --bs-alert-link-color: var(--ag-ok-fg); }
+.alert-warning { --bs-alert-bg: var(--ag-warn-bg); --bs-alert-color: var(--ag-warn-fg); --bs-alert-border-color: transparent; --bs-alert-link-color: var(--ag-warn-fg); }
+.alert-danger  { --bs-alert-bg: var(--ag-bad-bg);  --bs-alert-color: var(--ag-bad-fg);  --bs-alert-border-color: transparent; --bs-alert-link-color: var(--ag-bad-fg); }
+.alert-info    { --bs-alert-bg: var(--ag-info-bg); --bs-alert-color: var(--ag-info-fg); --bs-alert-border-color: transparent; --bs-alert-link-color: var(--ag-info-fg); }
+.alert-secondary, .alert-light { --bs-alert-bg: var(--ag-soft); --bs-alert-color: var(--ag-ink); --bs-alert-border-color: var(--ag-line); }
+
+/* Disabled controls stay legible */
+.form-control:disabled, .form-select:disabled, .form-control[readonly] { color: var(--ag-sub); }
+.btn:disabled, .btn.disabled { opacity: 0.55; }
+
+/* Breadcrumb-only header bar (page prints its own title below) */
+.app-content-header.is-breadcrumb-only { padding-top: 0.85rem !important; padding-bottom: 0.25rem !important; border-bottom: 0 !important; }
+
+/* Sidebar section labels and KPI tile footers */
+.app-sidebar .nav-header { color: var(--ag-sub) !important; }
+.small-box > .small-box-footer { color: #fff !important; }
+.small-box.bg-success > .small-box-footer, .small-box.text-bg-success > .small-box-footer { background: rgba(0, 0, 0, 0.16); }
+.small-box.bg-warning .small-box-icon, .small-box.text-bg-warning .small-box-icon { color: rgba(17, 23, 20, 0.22); }

@@ -437,7 +437,7 @@ include __DIR__ . '/includes/header.php';
                     <?php for ($h = 0; $h < 24; $h++):
                       $cnt = $heatmap[$d][$h] ?? 0;
                       $intensity = $cnt > 0 ? min(1, $cnt / $maxCell) : 0;
-                      $bgStyle = $intensity > 0 ? "background-color: rgba(7, 94, 75, " . max(0.15, $intensity) . "); color: " . ($intensity > 0.5 ? '#fff' : '#000') . ";" : "";
+                      $bgStyle = $intensity > 0 ? "background-color: rgba(7, 94, 75, " . max(0.15, $intensity) . ") !important; color: " . ($intensity > 0.65 ? '#fff' : 'var(--bs-body-color)') . " !important;" : "";
                     ?>
                       <td style="<?= $bgStyle ?>" title="<?= $dayNames[$d] ?> <?= sprintf('%02d:00', $h) ?>: <?= $cnt ?> orders">
                         <?= $cnt > 0 ? $cnt : '' ?>

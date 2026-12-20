@@ -27,6 +27,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
 }
 
 $pageTitle = 'Business & Product Profitability';
+$showPageTitle = false; // page renders its own heading block
 include __DIR__ . '/includes/header.php';
 ?>
 

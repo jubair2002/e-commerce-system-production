@@ -90,6 +90,8 @@ $stmt = $pdo->prepare("SELECT * FROM newsletter_subscribers $whereSql ORDER BY i
 $stmt->execute($params);
 $subscribers = $stmt->fetchAll();
 
+$showPageTitle = false; // page renders its own heading block
+
 require_once __DIR__ . '/includes/header.php';
 ?>
 

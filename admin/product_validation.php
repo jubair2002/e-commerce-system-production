@@ -165,6 +165,8 @@ $statuses   = product_validation_statuses();
 $defaultRmbRate = (float)setting('sourcing_rmb_bdt_rate', '16.50');
 $canEdit    = has_permission('products.edit') || has_role('admin');
 
+$showPageTitle = false; // page renders its own heading block
+
 include __DIR__ . '/includes/header.php';
 ?>
 

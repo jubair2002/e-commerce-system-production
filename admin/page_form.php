@@ -108,6 +108,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$showPageTitle = false; // page renders its own heading block
+
 require_once __DIR__ . '/includes/header.php';
 ?>
 
