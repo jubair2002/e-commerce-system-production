@@ -40,6 +40,15 @@ if ($showCategories) {
 
 $promoBanners = storefront_banners_get('promo_strip');
 
+$bannerHasCustomFont = false;
+foreach (array_merge($heroBanners, $categoryBanners, $promoBanners) as $bFontCheck) {
+    $tf = trim((string)($bFontCheck['title_font'] ?? ''));
+    if ($tf !== '' && $tf !== 'inherit') {
+        $bannerHasCustomFont = true;
+        break;
+    }
+}
+
 $pdo = db();
 
 // Ensure homepage section assignment columns exist on products
@@ -210,6 +219,11 @@ include __DIR__ . '/includes/partials/header.php';
 ?>
 
 <!-- =================== HERO SLIDER =================== -->
+<?php if ($bannerHasCustomFont): ?>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;700&family=Lora:wght@600;700&family=Montserrat:wght@600;700&family=Oswald:wght@500;700&family=Playfair+Display:wght@600;700&family=Poppins:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<?php endif; ?>
 <?php if ($showHero): ?>
 <section class="section-slide">
 	<div class="wrap-slick1">
@@ -226,6 +240,8 @@ include __DIR__ . '/includes/partials/header.php';
 					$bBtnText   = !empty($b['button_text']) ? $b['button_text'] : 'Shop Now';
 					$bBtnUrl    = !empty($b['button_url']) ? $b['button_url'] : route('shop');
 					$titleColor = !empty($b['title_color']) ? $b['title_color'] : ($hasMedia ? '#ffffff' : '#111827');
+					$titleFont  = trim((string)($b['title_font'] ?? 'inherit'));
+					$titleFontCss = ($titleFont !== '' && $titleFont !== 'inherit') ? ' font-family: ' . htmlspecialchars($titleFont, ENT_QUOTES, 'UTF-8') . ';' : '';
 					$subColor   = !empty($b['subtitle_color']) ? $b['subtitle_color'] : ($hasMedia ? '#e2e8f0' : '#64748b');
 					$btnBg      = !empty($b['button_bg_color']) ? $b['button_bg_color'] : '#111827';
 					$btnText    = !empty($b['button_text_color']) ? $b['button_text_color'] : '#ffffff';
@@ -255,7 +271,7 @@ include __DIR__ . '/includes/partials/header.php';
 								</div>
 									
 								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[1] ?>" data-delay="800">
-									<h2 class="ltext-201 respon1 jp-hero-title" style="color: <?= htmlspecialchars($titleColor, ENT_QUOTES, 'UTF-8') ?>;">
+									<h2 class="ltext-201 respon1 jp-hero-title" style="color: <?= htmlspecialchars($titleColor, ENT_QUOTES, 'UTF-8') ?>;<?= $titleFontCss ?>">
 										<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>
 									</h2>
 								</div>
@@ -419,7 +435,11 @@ include __DIR__ . '/includes/partials/header.php';
 					</div>
 					<div class="jp-cat-body">
 						<div class="jp-cat-info">
-							<h4 class="jp-cat-title"><?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?></h4>
+							<?php
+								$catTitleFont = trim((string)($b['title_font'] ?? 'inherit'));
+								$catTitleFontCss = ($catTitleFont !== '' && $catTitleFont !== 'inherit') ? ' style="font-family: ' . htmlspecialchars($catTitleFont, ENT_QUOTES, 'UTF-8') . ';"' : '';
+							?>
+							<h4 class="jp-cat-title"<?= $catTitleFontCss ?>><?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?></h4>
 							<?php if ($displaySub !== ''): ?>
 								<span class="jp-cat-sub"><?= htmlspecialchars($displaySub, ENT_QUOTES, 'UTF-8') ?></span>
 							<?php endif; ?>
@@ -480,6 +500,8 @@ include __DIR__ . '/includes/partials/header.php';
 				$pBtnText  = !empty($pb['button_text']) ? $pb['button_text'] : 'Shop now';
 				$pBtnUrl   = !empty($pb['button_url']) ? $pb['button_url'] : route('shop');
 				$pTitleCol = !empty($pb['title_color']) ? $pb['title_color'] : '#ffffff';
+				$pTitleFont = trim((string)($pb['title_font'] ?? 'inherit'));
+				$pTitleFontCss = ($pTitleFont !== '' && $pTitleFont !== 'inherit') ? ' font-family: ' . htmlspecialchars($pTitleFont, ENT_QUOTES, 'UTF-8') . ';' : '';
 				$pSubCol   = !empty($pb['subtitle_color']) ? $pb['subtitle_color'] : 'rgba(255,255,255,0.85)';
 				$pBtnBg    = !empty($pb['button_bg_color']) ? $pb['button_bg_color'] : '#ffffff';
 				$pBtnTxt   = !empty($pb['button_text_color']) ? $pb['button_text_color'] : '#0f172a';
@@ -498,7 +520,7 @@ include __DIR__ . '/includes/partials/header.php';
 							<?= htmlspecialchars($pSub, ENT_QUOTES, 'UTF-8') ?>
 						</span>
 					<?php endif; ?>
-					<h3 class="jp-promo-title" style="color: <?= htmlspecialchars($pTitleCol, ENT_QUOTES, 'UTF-8') ?>;">
+					<h3 class="jp-promo-title" style="color: <?= htmlspecialchars($pTitleCol, ENT_QUOTES, 'UTF-8') ?>;<?= $pTitleFontCss ?>">
 						<?= htmlspecialchars($pTitle, ENT_QUOTES, 'UTF-8') ?>
 					</h3>
 					<span class="jp-promo-btn" style="background-color: <?= htmlspecialchars($pBtnBg, ENT_QUOTES, 'UTF-8') ?>; color: <?= htmlspecialchars($pBtnTxt, ENT_QUOTES, 'UTF-8') ?>;">

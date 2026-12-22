@@ -13,7 +13,8 @@ try {
         'media_type'        => "ALTER TABLE storefront_banners ADD COLUMN media_type VARCHAR(16) NOT NULL DEFAULT 'image' AFTER file_id",
         'video_url'         => "ALTER TABLE storefront_banners ADD COLUMN video_url VARCHAR(500) NULL DEFAULT NULL AFTER media_type",
         'title_color'       => "ALTER TABLE storefront_banners ADD COLUMN title_color VARCHAR(20) NULL DEFAULT '#ffffff' AFTER video_url",
-        'subtitle_color'    => "ALTER TABLE storefront_banners ADD COLUMN subtitle_color VARCHAR(20) NULL DEFAULT '#e2e8f0' AFTER title_color",
+        'title_font'        => "ALTER TABLE storefront_banners ADD COLUMN title_font VARCHAR(100) NULL DEFAULT 'inherit' AFTER title_color",
+        'subtitle_color'    => "ALTER TABLE storefront_banners ADD COLUMN subtitle_color VARCHAR(20) NULL DEFAULT '#e2e8f0' AFTER title_font",
         'button_bg_color'   => "ALTER TABLE storefront_banners ADD COLUMN button_bg_color VARCHAR(20) NULL DEFAULT '#111827' AFTER subtitle_color",
         'button_text_color' => "ALTER TABLE storefront_banners ADD COLUMN button_text_color VARCHAR(20) NULL DEFAULT '#ffffff' AFTER button_bg_color",
     ];
@@ -43,6 +44,18 @@ try {
 
 $errors = [];
 
+$bannerFontOptions = [
+    'inherit'                            => 'Store Default',
+    "'Playfair Display', Georgia, serif" => 'Playfair Display (Editorial Serif)',
+    "'Montserrat', sans-serif"           => 'Montserrat (Modern Bold)',
+    "'Poppins', sans-serif"              => 'Poppins (Clean Geometric)',
+    "'Oswald', sans-serif"               => 'Oswald (Condensed Display)',
+    "'Lora', Georgia, serif"             => 'Lora (Classic Serif)',
+    "'Hind Siliguri', sans-serif"        => 'Hind Siliguri (Bangla & English)',
+    "'Space Grotesk', sans-serif"        => 'Space Grotesk (Tech / Minimal)',
+    "'Courier New', monospace"           => 'Courier New (Monospace)',
+];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
 
@@ -63,6 +76,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         return preg_match('/^#[0-9a-fA-F]{6}$/', $v) ? $v : $fallback;
     };
     $titleColor      = $sanitizeHex($_POST['title_color'] ?? null, '#ffffff');
+    $rawTitleFont    = trim((string)($_POST['title_font'] ?? 'inherit'));
+    $titleFont       = array_key_exists($rawTitleFont, $bannerFontOptions) ? $rawTitleFont : 'inherit';
     $subtitleColor   = $sanitizeHex($_POST['subtitle_color'] ?? null, '#e2e8f0');
     $buttonBgColor   = $sanitizeHex($_POST['button_bg_color'] ?? null, '#111827');
     $buttonTextColor = $sanitizeHex($_POST['button_text_color'] ?? null, '#ffffff');
@@ -145,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "UPDATE storefront_banners
                  SET title = :t, subtitle = :sub, button_text = :bt, button_url = :bu,
                      image = :img, file_id = :fid, media_type = :mt, video_url = :vu,
-                     title_color = :tc, subtitle_color = :sc, button_bg_color = :bbc, button_text_color = :btc,
+                     title_color = :tc, title_font = :tf, subtitle_color = :sc, button_bg_color = :bbc, button_text_color = :btc,
                      placement = :pl, position = :pos, starts_at = :st, ends_at = :en, status = :stat
                  WHERE id = :id"
             )->execute([
@@ -158,6 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':mt'   => $mediaType,
                 ':vu'   => $videoUrl ?: null,
                 ':tc'   => $titleColor,
+                ':tf'   => $titleFont,
                 ':sc'   => $subtitleColor,
                 ':bbc'  => $buttonBgColor,
                 ':btc'  => $buttonTextColor,
@@ -172,8 +188,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', 'Banner updated successfully.');
         } else {
             db()->prepare(
-                "INSERT INTO storefront_banners (title, subtitle, button_text, button_url, image, file_id, media_type, video_url, title_color, subtitle_color, button_bg_color, button_text_color, placement, position, starts_at, ends_at, status)
-                 VALUES (:t, :sub, :bt, :bu, :img, :fid, :mt, :vu, :tc, :sc, :bbc, :btc, :pl, :pos, :st, :en, :stat)"
+                "INSERT INTO storefront_banners (title, subtitle, button_text, button_url, image, file_id, media_type, video_url, title_color, title_font, subtitle_color, button_bg_color, button_text_color, placement, position, starts_at, ends_at, status)
+                 VALUES (:t, :sub, :bt, :bu, :img, :fid, :mt, :vu, :tc, :tf, :sc, :bbc, :btc, :pl, :pos, :st, :en, :stat)"
             )->execute([
                 ':t'    => $title,
                 ':sub'  => $subtitle ?: null,
@@ -184,6 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':mt'   => $mediaType,
                 ':vu'   => $videoUrl ?: null,
                 ':tc'   => $titleColor,
+                ':tf'   => $titleFont,
                 ':sc'   => $subtitleColor,
                 ':bbc'  => $buttonBgColor,
                 ':btc'  => $buttonTextColor,
@@ -207,6 +224,9 @@ $showPageTitle = false; // page renders its own heading block
 
 include __DIR__ . '/includes/header.php';
 ?>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;700&family=Lora:wght@600;700&family=Montserrat:wght@600;700&family=Oswald:wght@500;700&family=Playfair+Display:wght@600;700&family=Poppins:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
@@ -236,19 +256,45 @@ include __DIR__ . '/includes/header.php';
         <form method="post" enctype="multipart/form-data">
           <?= csrf_field() ?>
 
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Title <span class="text-danger">*</span></label>
-            <input type="text" name="title" id="bannerTitleInput" class="form-control"
-                   value="<?= e($_POST['title'] ?? ($banner['title'] ?? '')) ?>"
-                   placeholder="e.g. Modern Essentials for Everyday Living" required
-                   oninput="document.getElementById('prevTitle').textContent = this.value || 'Banner Title';">
+          <?php
+            $curTitleColor   = $_POST['title_color'] ?? ($banner['title_color'] ?? '#ffffff');
+            $curTitleFont    = $_POST['title_font'] ?? ($banner['title_font'] ?? 'inherit');
+            if (!array_key_exists($curTitleFont, $bannerFontOptions)) {
+                $curTitleFont = 'inherit';
+            }
+            $curSubColor     = $_POST['subtitle_color'] ?? ($banner['subtitle_color'] ?? '#e2e8f0');
+            $curBtnBgColor   = $_POST['button_bg_color'] ?? ($banner['button_bg_color'] ?? '#111827');
+            $curBtnTextColor = $_POST['button_text_color'] ?? ($banner['button_text_color'] ?? '#ffffff');
+            $curMediaType    = $_POST['media_type'] ?? ($banner['media_type'] ?? 'image');
+            $curVideoUrl     = $_POST['video_url'] ?? ($banner['video_url'] ?? '');
+            $curPlacement    = $_POST['placement'] ?? ($banner['placement'] ?? 'category_row');
+          ?>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-7">
+              <label class="form-label fw-semibold">Title <span class="text-danger">*</span></label>
+              <input type="text" name="title" id="bannerTitleInput" class="form-control"
+                     value="<?= e($_POST['title'] ?? ($banner['title'] ?? '')) ?>"
+                     placeholder="e.g. Modern Essentials for Everyday Living" required
+                     oninput="updateBannerPreview()">
+            </div>
+            <div class="col-md-5">
+              <label class="form-label fw-semibold">Title Font</label>
+              <select name="title_font" id="titleFontSelect" class="form-select" onchange="updateBannerPreview()">
+                <?php foreach ($bannerFontOptions as $fontVal => $fontLabel): ?>
+                  <option value="<?= e($fontVal) ?>" style="font-family: <?= e($fontVal) ?>;" <?= $curTitleFont === $fontVal ? 'selected' : '' ?>>
+                    <?= e($fontLabel) ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
           </div>
 
           <div class="mb-3">
             <label class="form-label fw-semibold">Subtitle / Caption</label>
             <textarea name="subtitle" id="bannerSubInput" class="form-control" rows="2"
                       placeholder="e.g. Discover intentional design crafted for durability and comfort."
-                      oninput="document.getElementById('prevSub').textContent = this.value || 'Banner Subtitle text goes here.';"><?= e($_POST['subtitle'] ?? ($banner['subtitle'] ?? '')) ?></textarea>
+                      oninput="updateBannerPreview()"><?= e($_POST['subtitle'] ?? ($banner['subtitle'] ?? '')) ?></textarea>
           </div>
 
           <div class="row g-3 mb-3">
@@ -257,7 +303,7 @@ include __DIR__ . '/includes/header.php';
               <input type="text" name="button_text" id="bannerBtnTextInput" class="form-control"
                      value="<?= e($_POST['button_text'] ?? ($banner['button_text'] ?? '')) ?>"
                      placeholder="e.g. Explore Collection"
-                     oninput="document.getElementById('prevBtn').textContent = this.value || 'Shop Now';">
+                     oninput="updateBannerPreview()">
             </div>
             <div class="col-md-6">
               <label class="form-label fw-semibold">Button Destination URL</label>
@@ -278,15 +324,6 @@ include __DIR__ . '/includes/header.php';
             </div>
           </div>
 
-          <?php
-            $curTitleColor   = $_POST['title_color'] ?? ($banner['title_color'] ?? '#ffffff');
-            $curSubColor     = $_POST['subtitle_color'] ?? ($banner['subtitle_color'] ?? '#e2e8f0');
-            $curBtnBgColor   = $_POST['button_bg_color'] ?? ($banner['button_bg_color'] ?? '#111827');
-            $curBtnTextColor = $_POST['button_text_color'] ?? ($banner['button_text_color'] ?? '#ffffff');
-            $curMediaType    = $_POST['media_type'] ?? ($banner['media_type'] ?? 'image');
-            $curVideoUrl     = $_POST['video_url'] ?? ($banner['video_url'] ?? '');
-          ?>
-
           <!-- Color Customization Controls -->
           <div class="row g-3 mb-3 p-3 bg-light rounded border">
             <div class="col-12">
@@ -296,25 +333,25 @@ include __DIR__ . '/includes/header.php';
               <label class="form-label small fw-semibold mb-1">Title Color</label>
               <input type="color" name="title_color" id="titleColorInput" class="form-control form-control-color w-100"
                      value="<?= e($curTitleColor) ?>"
-                     oninput="document.getElementById('prevTitle').style.color = this.value;">
+                     oninput="updateBannerPreview()" onchange="updateBannerPreview()">
             </div>
             <div class="col-6 col-md-3">
               <label class="form-label small fw-semibold mb-1">Subtitle Color</label>
               <input type="color" name="subtitle_color" id="subColorInput" class="form-control form-control-color w-100"
                      value="<?= e($curSubColor) ?>"
-                     oninput="document.getElementById('prevSub').style.color = this.value;">
+                     oninput="updateBannerPreview()" onchange="updateBannerPreview()">
             </div>
             <div class="col-6 col-md-3">
               <label class="form-label small fw-semibold mb-1">Button Background</label>
               <input type="color" name="button_bg_color" id="btnBgColorInput" class="form-control form-control-color w-100"
                      value="<?= e($curBtnBgColor) ?>"
-                     oninput="var b=document.getElementById('prevBtn'); b.style.backgroundColor=this.value; b.style.borderColor=this.value;">
+                     oninput="updateBannerPreview()" onchange="updateBannerPreview()">
             </div>
             <div class="col-6 col-md-3">
               <label class="form-label small fw-semibold mb-1">Button Text</label>
               <input type="color" name="button_text_color" id="btnTextColorInput" class="form-control form-control-color w-100"
                      value="<?= e($curBtnTextColor) ?>"
-                     oninput="document.getElementById('prevBtn').style.color = this.value;">
+                     oninput="updateBannerPreview()" onchange="updateBannerPreview()">
             </div>
           </div>
 
@@ -351,7 +388,7 @@ include __DIR__ . '/includes/header.php';
 
             <div id="bannerVideoUploadWrap" style="display: <?= $curMediaType === 'video' ? 'block' : 'none' ?>;">
               <label class="form-label small fw-semibold">Upload Video (MP4 / WebM, max 50MB)</label>
-              <input type="file" name="video_file" id="bannerVideoFileInput" class="form-control mb-2" accept="video/mp4,video/webm">
+              <input type="file" name="video_file" id="bannerVideoFileInput" class="form-control mb-2" accept="video/mp4,video/webm" onchange="onBannerVideoSelected(this)">
               <input type="hidden" name="remove_video" id="removeBannerVideoInput" value="0">
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <label class="form-label small fw-semibold mb-0">Or Video URL / Storage Key</label>
@@ -361,51 +398,72 @@ include __DIR__ . '/includes/header.php';
                   </button>
                 <?php endif; ?>
               </div>
-              <input type="text" name="video_url" id="bannerVideoUrlInput" class="form-control" value="<?= e($curVideoUrl) ?>" placeholder="https://... or banner/2026/...mp4">
+              <input type="text" name="video_url" id="bannerVideoUrlInput" class="form-control" value="<?= e($curVideoUrl) ?>" placeholder="https://... or banner/2026/...mp4" oninput="updateBannerPreview()" onchange="updateBannerPreview()">
             </div>
           </div>
+          <?php
+            $resolvedCurVideoUrl = '';
+            if ($curVideoUrl !== '') {
+                $resolvedCurVideoUrl = (str_starts_with($curVideoUrl, 'http') || str_starts_with($curVideoUrl, '/'))
+                    ? $curVideoUrl
+                    : banner_image_url($curVideoUrl);
+            }
+          ?>
           <script>
+            var bannerPreviewState = {
+              savedImageUrl: <?= json_encode($bannerUrl ?: '') ?>,
+              selectedImageUrl: '',
+              savedVideoUrl: <?= json_encode($resolvedCurVideoUrl ?: '') ?>,
+              selectedVideoUrl: ''
+            };
+
             function toggleBannerMediaType(type) {
               document.getElementById('bannerImageUploadWrap').style.display = (type === 'video') ? 'none' : 'block';
               document.getElementById('bannerVideoUploadWrap').style.display = (type === 'video') ? 'block' : 'none';
+              updateBannerPreview();
             }
             function removeBannerImage() {
               var fileInput = document.getElementById('bannerImageInput');
               var removeInput = document.getElementById('removeBannerImageInput');
               var box = document.getElementById('bannerCurrentImageBox');
-              var preview = document.getElementById('livePreviewCard');
               if (fileInput) fileInput.value = '';
               if (removeInput) removeInput.value = '1';
+              bannerPreviewState.savedImageUrl = '';
+              bannerPreviewState.selectedImageUrl = '';
               if (box) {
                 box.classList.remove('d-inline-flex');
                 box.classList.add('d-none');
               }
-              if (preview) {
-                preview.style.backgroundImage = 'linear-gradient(135deg, #1f2937, #111827)';
-              }
+              updateBannerPreview();
             }
             function onBannerImageSelected(input) {
               var removeInput = document.getElementById('removeBannerImageInput');
               var box = document.getElementById('bannerCurrentImageBox');
               var thumb = document.getElementById('bannerCurrentImageThumb');
               var label = document.getElementById('bannerCurrentImageLabel');
-              var preview = document.getElementById('livePreviewCard');
               if (removeInput) removeInput.value = '0';
               if (input.files && input.files[0]) {
                 var file = input.files[0];
                 var url = URL.createObjectURL(file);
+                bannerPreviewState.selectedImageUrl = url;
                 if (thumb) thumb.src = url;
                 if (label) label.textContent = file.name;
                 if (box) {
                   box.classList.remove('d-none');
                   box.classList.add('d-inline-flex');
                 }
-                if (preview) {
-                  preview.style.backgroundImage = "linear-gradient(rgba(15,23,42,0.45), rgba(15,23,42,0.45)), url('" + url + "')";
-                  preview.style.backgroundSize = 'cover';
-                  preview.style.backgroundPosition = 'center';
-                }
               }
+              updateBannerPreview();
+            }
+            function onBannerVideoSelected(input) {
+              var rv = document.getElementById('removeBannerVideoInput');
+              if (rv) rv.value = '0';
+              if (input.files && input.files[0]) {
+                bannerPreviewState.selectedVideoUrl = URL.createObjectURL(input.files[0]);
+              } else {
+                bannerPreviewState.selectedVideoUrl = '';
+              }
+              updateBannerPreview();
             }
             function removeBannerVideo() {
               var vf = document.getElementById('bannerVideoFileInput');
@@ -414,14 +472,111 @@ include __DIR__ . '/includes/header.php';
               if (vf) vf.value = '';
               if (vu) vu.value = '';
               if (rv) rv.value = '1';
+              bannerPreviewState.savedVideoUrl = '';
+              bannerPreviewState.selectedVideoUrl = '';
+              updateBannerPreview();
             }
+            function updateBannerPreview() {
+              var titleInput = document.getElementById('bannerTitleInput');
+              var fontSelect = document.getElementById('titleFontSelect');
+              var subInput = document.getElementById('bannerSubInput');
+              var btnTextInput = document.getElementById('bannerBtnTextInput');
+              var titleColor = document.getElementById('titleColorInput');
+              var subColor = document.getElementById('subColorInput');
+              var btnBgColor = document.getElementById('btnBgColorInput');
+              var btnTextColor = document.getElementById('btnTextColorInput');
+              var placementSelect = document.getElementById('bannerPlacementSelect');
+              var videoRadio = document.getElementById('mediaTypeVideo');
+              var videoUrlInput = document.getElementById('bannerVideoUrlInput');
+
+              var prevCard = document.getElementById('livePreviewCard');
+              var prevScrim = document.getElementById('livePreviewScrim');
+              var prevVideo = document.getElementById('livePreviewVideo');
+              var prevTitle = document.getElementById('prevTitle');
+              var prevSub = document.getElementById('prevSub');
+              var prevBtn = document.getElementById('prevBtn');
+              var prevHint = document.getElementById('livePreviewHint');
+
+              if (!prevCard) return;
+
+              if (prevTitle && titleInput) {
+                prevTitle.textContent = titleInput.value.trim() || 'Banner Title';
+              }
+              if (prevTitle && fontSelect) {
+                prevTitle.style.fontFamily = fontSelect.value || 'inherit';
+              }
+              if (prevTitle && titleColor) {
+                prevTitle.style.color = titleColor.value;
+              }
+              if (prevSub && subInput) {
+                prevSub.textContent = subInput.value.trim() || 'Banner Subtitle text goes here.';
+              }
+              if (prevSub && subColor) {
+                prevSub.style.color = subColor.value;
+              }
+              if (prevBtn && btnTextInput) {
+                prevBtn.textContent = btnTextInput.value.trim() || 'Explore Now';
+              }
+              if (prevBtn && btnBgColor) {
+                prevBtn.style.backgroundColor = btnBgColor.value;
+                prevBtn.style.borderColor = btnBgColor.value;
+              }
+              if (prevBtn && btnTextColor) {
+                prevBtn.style.color = btnTextColor.value;
+              }
+
+              var isVideo = videoRadio && videoRadio.checked;
+              var rawVid = videoUrlInput ? videoUrlInput.value.trim() : '';
+              var activeVidUrl = bannerPreviewState.selectedVideoUrl || ((rawVid && (rawVid.indexOf('http') === 0 || rawVid.indexOf('/') === 0)) ? rawVid : bannerPreviewState.savedVideoUrl);
+              var activeImgUrl = bannerPreviewState.selectedImageUrl || bannerPreviewState.savedImageUrl;
+
+              if (isVideo && activeVidUrl && prevVideo) {
+                prevCard.style.backgroundImage = 'none';
+                prevCard.style.backgroundColor = '#0f172a';
+                if (prevVideo.getAttribute('src') !== activeVidUrl) {
+                  prevVideo.setAttribute('src', activeVidUrl);
+                  prevVideo.load();
+                }
+                prevVideo.style.display = 'block';
+                if (prevScrim) prevScrim.style.display = 'block';
+              } else {
+                if (prevVideo) {
+                  prevVideo.pause();
+                  prevVideo.style.display = 'none';
+                }
+                if (activeImgUrl) {
+                  prevCard.style.backgroundImage = "url('" + activeImgUrl.replace(/'/g, "\\'") + "')";
+                  prevCard.style.backgroundSize = 'cover';
+                  prevCard.style.backgroundPosition = 'center';
+                  if (prevScrim) prevScrim.style.display = 'block';
+                } else {
+                  prevCard.style.backgroundImage = 'linear-gradient(135deg, #1f2937, #111827)';
+                  if (prevScrim) prevScrim.style.display = 'none';
+                }
+              }
+
+              if (placementSelect && prevHint) {
+                var pl = placementSelect.value;
+                if (pl === 'hero') {
+                  prevCard.style.minHeight = '240px';
+                  prevHint.textContent = 'Preview approximates Hero Slider styling on desktop.';
+                } else if (pl === 'promo_strip') {
+                  prevCard.style.minHeight = '190px';
+                  prevHint.textContent = 'Preview approximates Promo Strip styling on desktop.';
+                } else {
+                  prevCard.style.minHeight = '260px';
+                  prevHint.textContent = 'Preview approximates Category Showcase card styling.';
+                }
+              }
+            }
+            document.addEventListener('DOMContentLoaded', updateBannerPreview);
           </script>
 
           <div class="row g-3 mb-3">
             <div class="col-md-5">
               <label class="form-label fw-semibold">Placement</label>
-              <?php $pl = $_POST['placement'] ?? ($banner['placement'] ?? 'category_row'); ?>
-              <select name="placement" class="form-select">
+              <?php $pl = $curPlacement; ?>
+              <select name="placement" id="bannerPlacementSelect" class="form-select" onchange="updateBannerPreview()">
                 <option value="category_row" <?= $pl === 'category_row' ? 'selected' : '' ?>>Category Showcase (Cards above Product Overview)</option>
                 <option value="hero" <?= $pl === 'hero' ? 'selected' : '' ?>>Hero Slider (Homepage Slider)</option>
                 <option value="promo_strip" <?= $pl === 'promo_strip' ? 'selected' : '' ?>>Promo Strip</option>
@@ -475,20 +630,33 @@ include __DIR__ . '/includes/header.php';
         <h6 class="mb-0 fw-semibold"><i class="bi bi-eye text-primary me-2"></i> Live Storefront Preview</h6>
       </div>
       <div class="card-body p-4">
-        <?php $prevBgStyle = !empty($bannerUrl) ? "background-image: linear-gradient(rgba(15,23,42,0.45), rgba(15,23,42,0.45)), url('" . e($bannerUrl) . "'); background-size: cover; background-position: center;" : "background: linear-gradient(135deg, #1f2937, #111827);"; ?>
+        <?php
+          $prevTitleText = trim((string)($_POST['title'] ?? ($banner['title'] ?? '')));
+          $prevSubText   = trim((string)($_POST['subtitle'] ?? ($banner['subtitle'] ?? '')));
+          $prevBtnText   = trim((string)($_POST['button_text'] ?? ($banner['button_text'] ?? '')));
+          $prevBgStyle   = !empty($bannerUrl)
+              ? "background-image: url('" . e($bannerUrl) . "'); background-size: cover; background-position: center;"
+              : "background: linear-gradient(135deg, #1f2937, #111827);";
+        ?>
         <div id="livePreviewCard" class="p-4 rounded border text-center position-relative overflow-hidden"
              style="min-height: 240px; display: flex; flex-direction: column; justify-content: center; align-items: center; <?= $prevBgStyle ?>">
-          <h4 id="prevTitle" class="fw-bold mb-2" style="color: <?= e($curTitleColor) ?>;">
-            <?= e($banner['title'] ?? 'Banner Title') ?>
-          </h4>
-          <p id="prevSub" class="small mb-3" style="max-width: 320px; color: <?= e($curSubColor) ?>;">
-            <?= e($banner['subtitle'] ?? 'Banner Subtitle text goes here.') ?>
-          </p>
-          <button type="button" id="prevBtn" class="btn btn-sm px-3 fw-semibold" style="background-color: <?= e($curBtnBgColor) ?>; border-color: <?= e($curBtnBgColor) ?>; color: <?= e($curBtnTextColor) ?>;">
-            <?= e($banner['button_text'] ?? 'Explore Now') ?>
-          </button>
+          <video id="livePreviewVideo" autoplay muted loop playsinline
+                 style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; display: none;"></video>
+          <div id="livePreviewScrim"
+               style="position: absolute; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 1; display: <?= !empty($bannerUrl) ? 'block' : 'none' ?>;"></div>
+          <div class="position-relative" style="z-index: 2;">
+            <h4 id="prevTitle" class="fw-bold mb-2" style="color: <?= e($curTitleColor) ?>; font-family: <?= e($curTitleFont) ?>;">
+              <?= e($prevTitleText !== '' ? $prevTitleText : 'Banner Title') ?>
+            </h4>
+            <p id="prevSub" class="small mb-3 mx-auto" style="max-width: 320px; color: <?= e($curSubColor) ?>;">
+              <?= e($prevSubText !== '' ? $prevSubText : 'Banner Subtitle text goes here.') ?>
+            </p>
+            <button type="button" id="prevBtn" class="btn btn-sm px-3 fw-semibold" style="background-color: <?= e($curBtnBgColor) ?>; border-color: <?= e($curBtnBgColor) ?>; color: <?= e($curBtnTextColor) ?>;">
+              <?= e($prevBtnText !== '' ? $prevBtnText : 'Explore Now') ?>
+            </button>
+          </div>
         </div>
-        <div class="text-muted small mt-2 text-center">
+        <div id="livePreviewHint" class="text-muted small mt-2 text-center">
           Preview approximates hero banner styling on desktop.
         </div>
       </div>
