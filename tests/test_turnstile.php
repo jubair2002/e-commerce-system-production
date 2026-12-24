@@ -144,5 +144,15 @@ ts_assert(
     'config/config.php CSP permits Cloudflare Turnstile script, connect, and frame sources'
 );
 
+foreach (['docker-compose.yml', 'docker-compose.split.yml'] as $composeFile) {
+    $composeSrc = (string)file_get_contents(__DIR__ . '/../' . $composeFile);
+    ts_assert(
+        str_contains($composeSrc, 'TURNSTILE_ENABLED')
+        && str_contains($composeSrc, 'TURNSTILE_SITE_KEY')
+        && str_contains($composeSrc, 'TURNSTILE_SECRET_KEY'),
+        "{$composeFile} passes TURNSTILE_* env vars to containers"
+    );
+}
+
 echo "\nTurnstile Tests: {$pass} passed, {$fail} failed\n";
 exit($fail > 0 ? 1 : 0);
