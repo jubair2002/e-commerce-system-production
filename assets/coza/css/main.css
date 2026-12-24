@@ -260,8 +260,8 @@ Input, textarea : 14px/1.6 '', Arial, sans-serif;
 /*---------------------------------------------*/
 .topbar-mobile li {
   padding: 8px 20px;
-  border-top: 1px solid rgba(255,255,255,0.05);
-  background-color: #222;
+  border-top: 1px solid var(--top-bar-border, rgba(0,0,0,0.06));
+  background-color: var(--top-bar-bg, transparent);
 }
 
 

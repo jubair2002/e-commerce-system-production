@@ -157,9 +157,13 @@ if ($topBarYiq >= 145) {
 			--top-bar-text-hover: <?= $topBarTextHover ?>;
 			--top-bar-border: <?= $topBarBorder ?>;
 		}
-		.top-bar, .topbar-mobile {
+		.top-bar, .topbar-mobile, .topbar-mobile li {
 			background-color: var(--top-bar-bg) !important;
 			border-bottom: 1px solid var(--top-bar-border) !important;
+		}
+		.topbar-mobile li {
+			border-bottom: none !important;
+			border-top: 1px solid var(--top-bar-border) !important;
 		}
 		.top-bar .left-top-bar, .topbar-mobile .left-top-bar {
 			color: var(--top-bar-text-muted) !important;

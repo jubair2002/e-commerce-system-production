@@ -696,8 +696,13 @@ svg.i {
   }
 
   .topbar-mobile {
-    background-color: var(--top-bar-bg, #0f172a) !important;
-    border-bottom: 1px solid var(--top-bar-border, rgba(255, 255, 255, 0.08)) !important;
+    background-color: var(--top-bar-bg, #ffffff) !important;
+    border-bottom: 1px solid var(--top-bar-border, rgba(0, 0, 0, 0.08)) !important;
+  }
+
+  .topbar-mobile li {
+    background-color: var(--top-bar-bg, #ffffff) !important;
+    border-top: 1px solid var(--top-bar-border, rgba(0, 0, 0, 0.08)) !important;
   }
 
   .topbar-mobile .left-top-bar {
