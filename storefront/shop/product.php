@@ -394,6 +394,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 													        data-option-id="<?= $optId ?>"
 													        data-val-id="<?= (int)$val['id'] ?>"
 													        data-val-name="<?= htmlspecialchars($val['value'], ENT_QUOTES, 'UTF-8') ?>"
+													        data-swatch-hex="<?= htmlspecialchars($hex, ENT_QUOTES, 'UTF-8') ?>"
 													        title="<?= htmlspecialchars($val['value'], ENT_QUOTES, 'UTF-8') ?>"
 													        style="background-color: <?= htmlspecialchars($hex, ENT_QUOTES, 'UTF-8') ?>; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 50%; <?= $isWhite ? 'border: 2px solid #cbd5e1 !important;' : '' ?>">
 														<i class="zmdi zmdi-check pdp-swatch-check <?= $isWhite ? 'text-dark' : 'text-white' ?>" style="display: none; font-size: 20px;"></i>
@@ -828,11 +829,13 @@ document.addEventListener('DOMContentLoaded', function() {
 		var $group = $btn.closest('.pdp-option-group');
 		var $hiddenInput = $group.find('input.option-select');
 
+		var $optLabel = $('#opt_label_' + optId);
+
 		if ($btn.hasClass('active')) {
 			// Toggle unselect
 			$btn.removeClass('active');
 			$btn.find('.pdp-swatch-check').hide();
-			$('#opt_label_' + optId).text('');
+			$optLabel.text('').css('color', '').addClass('text-primary');
 			$hiddenInput.val('').trigger('change');
 			return;
 		}
@@ -843,7 +846,21 @@ document.addEventListener('DOMContentLoaded', function() {
 		$btn.addClass('active');
 		$btn.find('.pdp-swatch-check').show();
 
-		$('#opt_label_' + optId).text(valName);
+		$optLabel.text(valName);
+		var swatchHex = $btn.data('swatch-hex');
+		if (swatchHex) {
+			var hexStr = String(swatchHex).trim().toLowerCase();
+			var isVeryLight = (hexStr === 'white' || hexStr === '#fff' || hexStr === '#ffffff');
+			if (!isVeryLight && /^#[0-9a-f]{6}$/.test(hexStr)) {
+				var r = parseInt(hexStr.substr(1, 2), 16);
+				var g = parseInt(hexStr.substr(3, 2), 16);
+				var b = parseInt(hexStr.substr(5, 2), 16);
+				isVeryLight = ((0.299 * r + 0.587 * g + 0.114 * b) / 255) > 0.85;
+			}
+			$optLabel.removeClass('text-primary').css('color', isVeryLight ? '#334155' : swatchHex);
+		} else {
+			$optLabel.css('color', '').addClass('text-primary');
+		}
 		$hiddenInput.val(valId).trigger('change');
 	});
 

@@ -25,7 +25,7 @@ $catSlug     = !empty($p['category_slug']) ? $p['category_slug'] : 'all';
 $itemCol     = !empty($productCardCol) ? $productCardCol : 'col-6 col-md-4 col-lg-3';
 $extraClass  = !empty($productCardExtraClass) ? ' ' . $productCardExtraClass : '';
 ?>
-<div class="<?= htmlspecialchars($itemCol, ENT_QUOTES, 'UTF-8') ?> p-b-35 isotope-item <?= htmlspecialchars($catSlug, ENT_QUOTES, 'UTF-8') ?><?= htmlspecialchars($extraClass, ENT_QUOTES, 'UTF-8') ?>">
+<div class="<?= htmlspecialchars($itemCol, ENT_QUOTES, 'UTF-8') ?> p-b-20 isotope-item <?= htmlspecialchars($catSlug, ENT_QUOTES, 'UTF-8') ?><?= htmlspecialchars($extraClass, ENT_QUOTES, 'UTF-8') ?>">
 	<!-- Block2 -->
 	<div class="block2">
 		<div class="block2-pic hov-img0 pos-relative">
@@ -88,7 +88,7 @@ $extraClass  = !empty($productCardExtraClass) ? ' ' . $productCardExtraClass : '
 			</div>
 		</div>
 
-		<div class="block2-txt flex-w flex-t p-t-14">
+		<div class="block2-txt flex-w flex-t p-t-8">
 			<div class="block2-txt-child1 flex-col-l">
 				<a href="<?= htmlspecialchars($productUrl, ENT_QUOTES, 'UTF-8') ?>" class="stext-104 cl4 hov-cl1 trans-04 js-name-b2 p-b-6 text-truncate d-block w-full" title="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>">
 					<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>
