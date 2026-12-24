@@ -1,28 +1,45 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/../includes/turnstile.php';
 
 if (is_logged_in()) {
     admin_redirect('dashboard.php');
 }
 
 $errors = [];
+$turnstileOn = turnstile_enabled();
+$turnstileSiteKey = turnstile_site_key();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
 
-    $email    = trim($_POST['email']    ?? '');
-    $password = (string)($_POST['password'] ?? '');
+    $email          = trim($_POST['email']    ?? '');
+    $password       = (string)($_POST['password'] ?? '');
+    $turnstileToken = (string)($_POST['cf-turnstile-response'] ?? '');
 
     $ip = get_client_ip();
     if (function_exists('auth_is_rate_limited') && auth_is_rate_limited('login', $email, $ip)) {
         $errors[] = 'Too many failed login attempts. Please wait 15 minutes before trying again.';
-    } elseif (!$email || !$password) {
-        $errors[] = 'Email and password are required.';
-    } elseif (!attempt_login($email, $password)) {
-        $errors[] = 'Invalid credentials, or your account is disabled.';
     } else {
-        flash('success', 'Welcome back, ' . current_user()['name'] . '!');
-        admin_redirect('dashboard.php');
+        $captchaOk = true;
+        if ($turnstileOn) {
+            $cfResult = turnstile_verify($turnstileToken, $ip);
+            if (!$cfResult['ok']) {
+                $errors[] = $cfResult['error'];
+                $captchaOk = false;
+            }
+        }
+
+        if ($captchaOk) {
+            if (!$email || !$password) {
+                $errors[] = 'Email and password are required.';
+            } elseif (!attempt_login($email, $password)) {
+                $errors[] = 'Invalid credentials, or your account is disabled.';
+            } else {
+                flash('success', 'Welcome back, ' . current_user()['name'] . '!');
+                admin_redirect('dashboard.php');
+            }
+        }
     }
     set_old(['email' => $email]);
 }
@@ -48,6 +65,10 @@ $cssVer = static fn(string $rel): int => (int)@filemtime(__DIR__ . '/../' . $rel
 <link rel="stylesheet" href="<?= e(url('assets/vendor/bootstrap/bootstrap.min.css')) ?>">
 <link rel="stylesheet" href="<?= e(url('assets/vendor/bootstrap-icons/bootstrap-icons.min.css')) ?>">
 <link rel="stylesheet" href="<?= e(url('assets/css/admin-theme.css')) ?>?v=<?= $cssVer('assets/css/admin-theme.css') ?>">
+<?php if ($turnstileOn && $turnstileSiteKey !== ''): ?>
+<link rel="preconnect" href="https://challenges.cloudflare.com">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<?php endif; ?>
 <style>
   /* Login screen in the admin "Forest" theme (tokens come from admin-theme.css). */
   .auth-shell { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: var(--ag-canvas); }
@@ -87,6 +108,7 @@ $cssVer = static fn(string $rel): int => (int)@filemtime(__DIR__ . '/../' . $rel
   .auth-pwd-toggle { position: absolute; right: .4rem; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--ag-sub); }
   .auth-pwd-toggle:hover { background: var(--ag-soft); color: var(--ag-ink); }
   .auth-submit { height: 50px; border-radius: 999px !important; font-size: .98rem; }
+  .auth-turnstile { margin-bottom: 1.25rem; min-height: 65px; }
   .auth-note { display: flex; align-items: center; justify-content: center; gap: .4rem; margin-top: 1.25rem; font-size: .82rem; color: var(--ag-sub); }
   .auth-alert { display: flex; gap: .6rem; align-items: flex-start; border-radius: 14px; padding: .8rem 1rem; font-size: .9rem; margin-bottom: 1rem; }
   .auth-alert.is-error { background: var(--ag-bad-bg); color: var(--ag-bad-fg); }
@@ -165,7 +187,7 @@ $cssVer = static fn(string $rel): int => (int)@filemtime(__DIR__ . '/../' . $rel
             </div>
           </div>
 
-          <div class="mb-4">
+          <div class="mb-3">
             <label for="adminPasswordInput" class="form-label">Password</label>
             <div class="auth-field">
               <i class="bi bi-key" aria-hidden="true"></i>
@@ -177,6 +199,23 @@ $cssVer = static fn(string $rel): int => (int)@filemtime(__DIR__ . '/../' . $rel
               </button>
             </div>
           </div>
+
+          <?php if ($turnstileOn): ?>
+            <?php if ($turnstileSiteKey !== ''): ?>
+              <div class="auth-turnstile">
+                <div class="cf-turnstile"
+                     data-sitekey="<?= e($turnstileSiteKey) ?>"
+                     data-theme="<?= e($themeCookie) ?>"
+                     data-action="admin_login"
+                     data-size="flexible"></div>
+              </div>
+            <?php else: ?>
+              <div class="auth-alert is-error" role="alert">
+                <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                <div>Security verification is enabled, but <code>TURNSTILE_SITE_KEY</code> is not configured.</div>
+              </div>
+            <?php endif; ?>
+          <?php endif; ?>
 
           <button type="submit" class="btn btn-primary w-100 auth-submit d-inline-flex align-items-center justify-content-center gap-2">
             Sign in <i class="bi bi-arrow-right" aria-hidden="true"></i>
