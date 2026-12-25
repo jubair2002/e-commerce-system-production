@@ -1,3 +1,0 @@
-- targets: ['sql-exporter:9399']
-  labels:
-    service: sql_exporter

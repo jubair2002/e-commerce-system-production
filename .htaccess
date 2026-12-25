@@ -24,7 +24,7 @@ ErrorDocument 500 storefront/errors/500.php
     RewriteRule ^(?:admin/)?install\.php$ - [R=404,L]
 
     # Block internal directories and sensitive file types from web access (P3.12)
-    RewriteRule ^(?:bin|src|migrations|monitoring|docker|tests)(?:/|$) - [R=404,L]
+    RewriteRule ^(?:bin|src|migrations|docker|tests)(?:/|$) - [R=404,L]
     RewriteRule (?:^|/)(?:composer\.(?:json|lock)|Dockerfile|docker-compose\.yml)$ - [R=404,L]
     RewriteRule \.(?:md|sql)$ - [R=404,L]
 

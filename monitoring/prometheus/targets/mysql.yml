@@ -1,3 +1,0 @@
-- targets: ['mysqld-exporter:9104']
-  labels:
-    db: jinispotro_db

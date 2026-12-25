@@ -1,3 +1,0 @@
-- targets: ['redis-exporter-cache:9121']
-  labels:
-    role: cache
