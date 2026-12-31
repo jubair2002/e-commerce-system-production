@@ -3451,49 +3451,471 @@ svg.i {
 }
 
 /* ==========================================================================
-   Mini-Cart Drawer Mobile & Dark Mode
+   Cart Drawer, Quantity Control and Cart Messages
    ========================================================================== */
+.jp-cart-drawer {
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: 92vw;
+  height: 100vh;
+  height: 100dvh; /* keeps Checkout above the phone browser's own toolbar */
+  right: -440px;
+  padding: 0;
+  outline: none;
+}
+
+.jp-cart-drawer::after {
+  content: none;
+}
+
+.jp-cart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: 14px 12px 14px 20px;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.jp-cart-head .mtext-103 {
+  font-size: 18px;
+}
+
+.jp-cart-close,
+.jp-cart-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #6b7280;
+  font-size: 20px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.jp-cart-close {
+  color: #111827;
+  font-size: 26px;
+}
+
+.jp-cart-close:hover {
+  background: #f3f4f6;
+}
+
+.jp-cart-remove:hover {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.jp-cart-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.jp-cart-lines {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 0 20px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.jp-cart-line {
+  display: flex;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.jp-cart-line,
+[data-cart-row] {
+  transition: opacity 0.18s ease;
+}
+
+.is-removing {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.jp-cart-thumb {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border: 1px solid #eef0f3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f9fafb;
+}
+
+.jp-cart-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.jp-cart-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.jp-cart-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.jp-cart-variant {
+  display: block;
+  margin-top: 2px;
+  color: #6b7280;
+  font-size: 12.5px;
+}
+
+.jp-cart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.jp-cart-price {
+  color: #111827;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.jp-cart-foot {
+  flex-shrink: 0;
+  padding: 16px 20px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #eef0f3;
+}
+
+.jp-cart-subtotal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  color: #111827;
+  font-size: 15px;
+}
+
+.jp-cart-subtotal strong {
+  font-size: 20px;
+}
+
+.jp-cart-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  margin-top: 8px;
+  padding: 0 24px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.jp-cart-btn:hover {
+  border-color: #111827;
+  color: #111827 !important;
+}
+
+.jp-cart-btn-main,
+.jp-cart-btn-main:hover {
+  border-color: #111827;
+  background: #111827;
+  color: #ffffff !important;
+}
+
+.jp-cart-btn-main:hover {
+  background: #1f2937;
+}
+
+.jp-cart-btn.is-busy,
+.cart-checkout-btn.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.jp-cart-empty {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+  color: #6b7280;
+}
+
+.jp-cart-empty .zmdi {
+  font-size: 48px;
+}
+
+.jp-cart-empty p {
+  margin: 12px 0 16px;
+  color: inherit;
+}
+
+.jp-cart-alert {
+  flex-shrink: 0;
+  margin: 12px 20px 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Quantity control, shared with the cart page */
+.cart-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.cart-stepper-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: #111827;
+  font-size: 15px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation; /* no double-tap zoom on quick taps */
+  transition: background-color 0.15s ease;
+}
+
+.cart-stepper-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.cart-stepper-btn:disabled {
+  color: #c4c9d1;
+  cursor: default;
+}
+
+.cart-stepper-input {
+  width: 40px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #111827;
+  font-size: 16px; /* smaller text makes iPhones zoom in on tap */
+  font-weight: 600;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.cart-stepper-input::-webkit-outer-spin-button,
+.cart-stepper-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.jp-cart-close:focus-visible,
+.jp-cart-remove:focus-visible,
+.jp-cart-btn:focus-visible,
+.jp-cart-name:focus-visible,
+.cart-remove-btn:focus-visible,
+.cart-clear-btn:focus-visible,
+.js-show-cart:focus-visible,
+.cart-stepper-btn:focus-visible,
+.cart-stepper-input:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+/* Messages with Undo */
+.jp-cart-toast {
+  position: fixed;
+  z-index: 1300;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(460px, calc(100vw - 24px));
+  min-height: 48px;
+  padding: 4px 8px 4px 18px;
+  border-radius: 12px;
+  background: #111827;
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1.4;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  visibility: hidden;
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+}
+
+.jp-cart-toast.is-shown {
+  visibility: visible;
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.jp-cart-toast [data-toast-text] {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 6px 10px 6px 0;
+}
+
+.jp-cart-toast button {
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.jp-cart-toast button[hidden] {
+  display: none;
+}
+
+.jp-cart-toast button:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+@media (max-width: 991.98px) {
+  .jp-cart-open,
+  .jp-cart-open body {
+    overflow: hidden;
+  }
+
+  /* Clear of the phone checkout bar */
+  .has-cart-bar .jp-cart-toast {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .has-cart-bar .btn-back-to-top {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* While the drawer is open: inside it, just above Subtotal and Checkout */
+.jp-cart-open .jp-cart-toast {
+  left: auto;
+  right: 12px;
+  bottom: calc(190px + env(safe-area-inset-bottom, 0px));
+  max-width: min(396px, calc(92vw - 24px));
+  transform: none;
+}
+
 @media (max-width: 575.98px) {
-  .header-cart {
-    width: 320px !important;
-    max-width: 88vw !important;
-    padding-left: 20px !important;
-    padding-right: 20px !important;
-    padding-top: 24px !important;
-  }
-
-  .header-cart-item-txt {
-    max-width: calc(100% - 65px) !important;
-  }
-
-  .header-cart-item-name {
-    max-width: 100% !important;
-    font-size: 13.5px !important;
+  .jp-cart-line {
+    gap: 12px;
   }
 }
 
-[data-theme="dark"] .header-cart {
-  background-color: #0b0f19 !important;
-  border-left: 1px solid #1f2937 !important;
-  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.5) !important;
+@media (prefers-reduced-motion: reduce) {
+  .jp-cart-drawer,
+  .jp-cart-toast,
+  [data-cart-row] {
+    transition: none;
+  }
 }
 
-[data-theme="dark"] .header-cart-title .mtext-103,
-[data-theme="dark"] .header-cart-title .zmdi-close,
-[data-theme="dark"] .header-cart-item-name,
-[data-theme="dark"] .header-cart-total {
+[data-theme="dark"] .jp-cart-drawer {
+  background-color: #0b0f19;
+  border-left: 1px solid #1f2937;
+  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="dark"] .jp-cart-head,
+[data-theme="dark"] .jp-cart-line,
+[data-theme="dark"] .jp-cart-foot {
+  border-color: #1f2937;
+}
+
+[data-theme="dark"] .jp-cart-head .mtext-103,
+[data-theme="dark"] .jp-cart-close,
+[data-theme="dark"] .jp-cart-name,
+[data-theme="dark"] .jp-cart-price,
+[data-theme="dark"] .jp-cart-subtotal,
+[data-theme="dark"] .cart-stepper-btn,
+[data-theme="dark"] .cart-stepper-input {
+  color: #f9fafb;
+}
+
+[data-theme="dark"] .jp-cart-remove,
+[data-theme="dark"] .jp-cart-variant,
+[data-theme="dark"] .jp-cart-empty {
+  color: #9ca3af;
+}
+
+[data-theme="dark"] .jp-cart-close:hover,
+[data-theme="dark"] .cart-stepper-btn:hover:not(:disabled) {
+  background: #1f2937;
+}
+
+[data-theme="dark"] .jp-cart-remove:hover {
+  color: #f87171;
+  background: #2a1215;
+}
+
+[data-theme="dark"] .jp-cart-thumb,
+[data-theme="dark"] .cart-stepper {
+  border-color: #374151;
+  background: #111827;
+}
+
+[data-theme="dark"] .cart-stepper-btn:disabled {
+  color: #4b5563;
+}
+
+[data-theme="dark"] .jp-cart-btn {
+  border-color: #374151;
   color: #f9fafb !important;
 }
 
-[data-theme="dark"] .header-cart-item-info,
-[data-theme="dark"] .header-cart-content p {
-  color: #9ca3af !important;
+[data-theme="dark"] .jp-cart-btn-main {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #0b0f19 !important;
 }
 
-[data-theme="dark"] .header-cart-item-img {
-  border: 1px solid #1f2937 !important;
-  border-radius: 6px !important;
-  background-color: #111827 !important;
+[data-theme="dark"] .jp-cart-toast {
+  background: #f9fafb;
+  color: #111827;
+}
+
+[data-theme="dark"] .jp-cart-toast button {
+  background: #111827;
 }
 
 /* ==========================================================================

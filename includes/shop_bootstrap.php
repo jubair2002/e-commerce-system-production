@@ -248,6 +248,8 @@ function cart_persist_db(): void
              ON DUPLICATE KEY UPDATE customer_id = COALESCE(:cid2, customer_id), cart_json = :json2, updated_at = NOW()"
         )->execute([':cid' => $cid, ':tok' => $tok, ':json' => $json, ':cid2' => $cid, ':json2' => $json]);
     } catch (Throwable $e) {
+        // A stale saved copy brings removed items back, so leave a trace
+        error_log('cart_persist_db failed: ' . $e->getMessage());
     }
 }
 
@@ -438,6 +440,8 @@ function cart_remove($keyOrPid, ?int $variantId = null): void
 
     $parsed = cart_parse_key($key);
     unset($_SESSION['cart'][$key]);
+    // Without this, emptying the cart restores the old saved copy (see cart_restore_db)
+    cart_persist_db();
 
     hook_fire('cart.removed', [
         'product_id' => $parsed['product_id'],
@@ -452,10 +456,32 @@ function cart_remove_key(string $key): void
     cart_remove($key);
 }
 
-/** Wipe the cart */
+/** Wipe the cart, including the saved copy that would otherwise be restored */
 function cart_clear(): void
 {
-    unset($_SESSION['cart']);
+    $_SESSION['cart'] = [];
+    cart_persist_db();
+}
+
+/**
+ * Undo a removal: put back lines the shopper just removed, in their original order.
+ * Lines still in the cart keep their current quantity. cart_load() then applies the
+ * usual availability and stock checks.
+ *
+ * @param array $lines ["productId:variantId" => qty] as the cart was before the removal
+ */
+function cart_undo_remove(array $lines): void
+{
+    $current = cart_raw();
+    $merged = [];
+    foreach (array_slice($lines, 0, 200, true) as $key => $qty) {
+        $key = (string)$key;
+        if (preg_match('/^[1-9]\d*:\d+$/', $key) && (int)$qty > 0) {
+            $merged[$key] = $current[$key] ?? min((int)$qty, 9999);
+        }
+    }
+    $_SESSION['cart'] = $merged + $current;
+    cart_persist_db();
 }
 
 /** Return raw cart array ["productId:variantId" => qty] */
@@ -672,6 +698,11 @@ function cart_load(bool $forceReload = false): array
 
     $subtotal = round($subtotal, 2);
 
+    // Lines were dropped or reduced above: save that too, or they come back later
+    if ($alerts) {
+        cart_persist_db();
+    }
+
     $staticMemo = [
         'items'    => $items,
         'subtotal' => $subtotal,
@@ -684,73 +715,132 @@ function cart_load(bool $forceReload = false): array
 }
 
 /**
+ * Quantity control shared by the cart drawer and the cart page.
+ */
+function cart_stepper_html(array $item): string
+{
+    $qty  = (int)$item['qty'];
+    $max  = max(1, (int)$item['available_qty']);
+    $name = htmlspecialchars((string)$item['product_name'], ENT_QUOTES, 'UTF-8');
+    $key  = htmlspecialchars((string)$item['cart_key'], ENT_QUOTES, 'UTF-8');
+
+    return '<div class="cart-stepper">'
+        . '<button type="button" class="cart-stepper-btn" data-cart-step="-1" aria-label="Decrease quantity of ' . $name . '"' . ($qty <= 1 ? ' disabled' : '') . '><i class="zmdi zmdi-minus"></i></button>'
+        . '<input class="cart-stepper-input" data-cart-qty type="number" inputmode="numeric" name="qty[' . $key . ']" value="' . $qty . '" min="1" max="' . $max . '" aria-label="Quantity of ' . $name . '">'
+        . '<button type="button" class="cart-stepper-btn" data-cart-step="1" aria-label="Increase quantity of ' . $name . '"' . ($qty >= $max ? ' disabled' : '') . '><i class="zmdi zmdi-plus"></i></button>'
+        . '</div>';
+}
+
+/**
  * Render the slide-out mini-cart drawer content for Cozastore.
  */
-function coza_render_mini_cart(array $cart): string
+function coza_render_mini_cart(array $cart, bool $showAlerts = false): string
 {
     $items = $cart['items'] ?? [];
     $subtotal = (float)($cart['subtotal'] ?? 0.0);
+    $alerts = $showAlerts ? ($cart['alerts'] ?? []) : [];
 
     ob_start();
+    foreach ($alerts as $alert): ?>
+        <p class="jp-cart-alert"><?= htmlspecialchars($alert, ENT_QUOTES, 'UTF-8') ?></p>
+    <?php endforeach;
     if (empty($items)): ?>
-        <div class="w-full text-center p-t-50 p-b-50">
-            <i class="zmdi zmdi-shopping-cart-plus fs-50 cl6 d-block m-b-15" style="font-size: 48px;"></i>
-            <p class="stext-107 cl6 m-b-20">Your cart is currently empty.</p>
-            <a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m stext-101 cl0 size-107 bg3 bor2 hov-btn3 p-lr-15 trans-04 m-auto">
-                Start Shopping
-            </a>
+        <div class="jp-cart-empty">
+            <i class="zmdi zmdi-shopping-cart-plus"></i>
+            <p>Your cart is empty.</p>
+            <a href="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>" class="jp-cart-btn jp-cart-btn-main">Start Shopping</a>
         </div>
     <?php else: ?>
-        <ul class="header-cart-wrapitem w-full" id="cozaMiniCartList">
-            <?php foreach ($items as $cartKey => $item): ?>
-                <?php
-                $pImg = product_image_url($item['image'] ?? null, 'thumbnail', (int)($item['product_id'] ?? 0));
-                $slug = !empty($item['product']['slug']) ? $item['product']['slug'] : ($item['slug'] ?? '');
-                $pUrl = !empty($slug) ? route('product', ['slug' => $slug]) : route('cart');
-                $itemQty = (int)($item['qty'] ?? 1);
-                $itemPrice = (float)($item['unit_price'] ?? 0.0);
-                ?>
-                <li class="header-cart-item flex-w flex-t m-b-12" data-cart-key="<?= htmlspecialchars((string)($item['cart_key'] ?? $cartKey), ENT_QUOTES, 'UTF-8') ?>">
-                    <div class="header-cart-item-img" title="Remove item">
-                        <img src="<?= htmlspecialchars($pImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($item['product_name'] ?? 'Product', ENT_QUOTES, 'UTF-8') ?>" style="width: 60px; height: 60px; object-fit: cover;">
-                    </div>
-
-                    <div class="header-cart-item-txt p-t-8">
-                        <a href="<?= htmlspecialchars($pUrl, ENT_QUOTES, 'UTF-8') ?>" class="header-cart-item-name m-b-6 hov-cl1 trans-04 text-truncate d-block" style="max-width: 170px;">
-                            <?= htmlspecialchars($item['product_name'] ?? 'Product', ENT_QUOTES, 'UTF-8') ?>
-                        </a>
-
+        <ul class="jp-cart-lines" id="cozaMiniCartList">
+            <?php foreach ($items as $item):
+                $name = htmlspecialchars((string)$item['product_name'], ENT_QUOTES, 'UTF-8');
+                $slug = (string)($item['product']['slug'] ?? '');
+                $pUrl = htmlspecialchars($slug !== '' ? route('product', ['slug' => $slug]) : route('cart'), ENT_QUOTES, 'UTF-8');
+                $pImg = product_image_url($item['image'] ?? null, 'thumbnail', (int)$item['product_id']);
+            ?>
+                <li class="jp-cart-line" data-cart-row="<?= htmlspecialchars((string)$item['cart_key'], ENT_QUOTES, 'UTF-8') ?>" data-cart-name="<?= $name ?>">
+                    <a href="<?= $pUrl ?>" class="jp-cart-thumb" tabindex="-1" aria-hidden="true">
+                        <img src="<?= htmlspecialchars($pImg, ENT_QUOTES, 'UTF-8') ?>" alt="" width="64" height="64">
+                    </a>
+                    <div class="jp-cart-info">
+                        <a href="<?= $pUrl ?>" class="jp-cart-name"><?= $name ?></a>
                         <?php if (!empty($item['variant_label'])): ?>
-                            <span class="stext-109 cl6 d-block fs-12 m-b-4">
-                                <?= htmlspecialchars($item['variant_label'], ENT_QUOTES, 'UTF-8') ?>
-                            </span>
+                            <span class="jp-cart-variant"><?= htmlspecialchars($item['variant_label'], ENT_QUOTES, 'UTF-8') ?></span>
                         <?php endif; ?>
-
-                        <span class="header-cart-item-info">
-                            <?= $itemQty ?> &times; <?= price($itemPrice) ?>
-                        </span>
+                        <div class="jp-cart-controls">
+                            <?= cart_stepper_html($item) ?>
+                            <strong class="jp-cart-price"><?= price((float)$item['line_total']) ?></strong>
+                        </div>
                     </div>
+                    <button type="button" class="jp-cart-remove" data-cart-remove aria-label="Remove <?= $name ?>" title="Remove">
+                        <i class="zmdi zmdi-delete"></i>
+                    </button>
                 </li>
             <?php endforeach; ?>
         </ul>
 
-        <div class="w-full">
-            <div class="header-cart-total w-full p-tb-30 fs-18 fw-bold">
-                Subtotal: <span class="cl1" id="cozaMiniCartTotal"><?= price($subtotal) ?></span>
+        <div class="jp-cart-foot">
+            <div class="jp-cart-subtotal">
+                <span>Subtotal</span>
+                <strong id="cozaMiniCartTotal"><?= price($subtotal) ?></strong>
             </div>
-
-            <div class="header-cart-buttons flex-w w-full">
-                <a href="<?= htmlspecialchars(route('cart'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m stext-101 cl0 size-107 bg3 bor2 hov-btn3 p-lr-15 trans-04 m-r-8 m-b-10">
-                    View Cart
-                </a>
-
-                <a href="<?= htmlspecialchars(route('checkout'), ENT_QUOTES, 'UTF-8') ?>" class="flex-c-m stext-101 cl0 size-107 bg1 bor1 hov-btn1 p-lr-15 trans-04 m-b-10">
-                    Checkout
-                </a>
-            </div>
+            <a href="<?= htmlspecialchars(route('checkout'), ENT_QUOTES, 'UTF-8') ?>" class="jp-cart-btn jp-cart-btn-main" data-cart-go>Checkout</a>
+            <a href="<?= htmlspecialchars(route('cart'), ENT_QUOTES, 'UTF-8') ?>" class="jp-cart-btn" data-cart-go>View Cart</a>
         </div>
     <?php endif;
     return ob_get_clean();
+}
+
+/**
+ * Render the cart page body: lines, coupon box and order summary.
+ * Used for the full page and for every live update, so the two never disagree.
+ */
+function coza_render_cart_page(array $cart, bool $showAlerts = false): string
+{
+    $shippingMethods = [];
+    try {
+        $shippingMethods = db()->query(
+            "SELECT * FROM shipping_methods WHERE status = 'active' ORDER BY position ASC, id ASC"
+        )->fetchAll();
+    } catch (Throwable $e) {
+        $shippingMethods = [];
+    }
+
+    $selectedShippingId = isset($_SESSION['shipping_method_id']) ? (int)$_SESSION['shipping_method_id'] : ($shippingMethods[0]['id'] ?? null);
+    $totals = cart_totals($cart, $selectedShippingId, $_SESSION['applied_coupon'] ?? null, 'cod');
+    $alerts = $showAlerts ? ($cart['alerts'] ?? []) : [];
+
+    $freeShippingThreshold = null;
+    foreach ($shippingMethods as $sm) {
+        if ($sm['free_over'] !== null && (float)$sm['free_over'] > 0) {
+            if ($freeShippingThreshold === null || (float)$sm['free_over'] < $freeShippingThreshold) {
+                $freeShippingThreshold = (float)$sm['free_over'];
+            }
+        }
+    }
+
+    ob_start();
+    include __DIR__ . '/partials/cart_page.php';
+    return ob_get_clean();
+}
+
+/**
+ * Cart state returned by every cart request made from a page.
+ * Holds rendered HTML only: product rows carry buying costs and must not leave the server.
+ */
+function cart_live_state(array $cart, bool $withPage): array
+{
+    $state = [
+        'cart_count'   => cart_count(),
+        'subtotal'     => $cart['subtotal'],
+        'subtotal_fmt' => price($cart['subtotal']),
+        'alerts'       => $cart['alerts'],
+        'coza_html'    => coza_render_mini_cart($cart),
+    ];
+    if ($withPage) {
+        $state['page_html'] = coza_render_cart_page($cart);
+    }
+    return $state;
 }
 
 /**

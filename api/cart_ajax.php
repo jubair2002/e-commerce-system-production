@@ -13,6 +13,8 @@ $response = ['ok' => true, 'action' => $action];
 
 // For read-only cart fetching, release session write lock early to avoid blocking concurrent requests
 if ($action === 'get' && session_status() === PHP_SESSION_ACTIVE) {
+    // Lets a page left open past its session continue without a reload (same-origin only)
+    $response['csrf'] = csrf_token();
     session_write_close();
 } elseif ($action !== 'get') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -113,6 +115,7 @@ if ($action === 'add' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($cartKey !== '') {
         $cartData = cart_load();
+        $earlierAlerts = $cartData['alerts'];
         foreach ($cartData['items'] as $ci) {
             if ($ci['cart_key'] === $cartKey) {
                 $maxAvail = (int)($ci['available_qty'] ?? 99);
@@ -132,6 +135,8 @@ if ($action === 'add' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 } elseif ($action === 'clear' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     cart_clear();
+} elseif ($action === 'restore' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    cart_undo_remove(is_array($_POST['qty'] ?? null) ? $_POST['qty'] : []);
 }
 
 // For read-only cart inspection, release the session lock immediately
@@ -142,12 +147,8 @@ if ($action === 'get' && session_status() === PHP_SESSION_ACTIVE) {
 // Hydrate fresh state
 $cart = cart_load();
 
-$response['cart_count'] = cart_count();
-$response['subtotal']   = $cart['subtotal'];
-$response['subtotal_fmt'] = price($cart['subtotal']);
-$response['alerts']     = $cart['alerts'];
-$response['items']      = $cart['items'];
-$response['coza_html']  = function_exists('coza_render_mini_cart') ? coza_render_mini_cart($cart) : '';
+$response = array_merge($response, cart_live_state($cart, ($_POST['view'] ?? $_GET['view'] ?? '') === 'page'));
+$response['alerts'] = array_values(array_unique(array_merge($earlierAlerts ?? [], $response['alerts'])));
 
 // Render mini-cart items HTML
 ob_start();

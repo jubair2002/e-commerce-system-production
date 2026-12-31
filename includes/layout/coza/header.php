@@ -162,7 +162,7 @@ if (!function_exists('coza_category_contains_slug')) {
 							<i class="zmdi zmdi-search"></i>
 						</div>
 
-						<div class="icon-header-item cl2 hov-cl1 trans-04 p-l-22 p-r-11 icon-header-noti js-show-cart" data-notify="<?= (int)$cartCnt ?>" title="Cart">
+						<div class="icon-header-item cl2 hov-cl1 trans-04 p-l-22 p-r-11 icon-header-noti js-show-cart" data-notify="<?= (int)$cartCnt ?>" title="Cart" role="button" tabindex="0" aria-label="Open cart">
 							<i class="zmdi zmdi-shopping-cart"></i>
 						</div>
 
@@ -254,7 +254,7 @@ if (!function_exists('coza_category_contains_slug')) {
 					<i class="zmdi zmdi-search"></i>
 				</div>
 
-				<div class="icon-header-item cl2 hov-cl1 trans-04 icon-header-noti js-show-cart" data-notify="<?= (int)$cartCnt ?>" title="Cart">
+				<div class="icon-header-item cl2 hov-cl1 trans-04 icon-header-noti js-show-cart" data-notify="<?= (int)$cartCnt ?>" title="Cart" role="button" tabindex="0" aria-label="Open cart">
 					<i class="zmdi zmdi-shopping-cart"></i>
 				</div>
 

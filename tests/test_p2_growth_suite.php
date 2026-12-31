@@ -54,6 +54,23 @@ cart_persist_db();
 $_SESSION['cart'] = [];
 cart_restore_db();
 okP2(($_SESSION['cart']['999:0'] ?? 0) === 2, 'Persistent DB cart saves and restores across empty session');
+
+// Removed items must not come back from the saved copy
+$_SESSION['cart'] = ['999:0' => 2, '998:0' => 1];
+cart_persist_db();
+cart_remove('999:0');
+cart_remove('998:0');
+okP2(cart_raw() === [], 'Removing the last cart item leaves the cart empty');
+$_SESSION['cart'] = ['999:0' => 2];
+cart_persist_db();
+cart_clear();
+unset($_SESSION['cart']);
+okP2(cart_raw() === [], 'Cleared cart stays empty in a new session');
+$_SESSION['cart'] = ['998:0' => 4];
+cart_undo_remove(['999:0' => 2, '998:0' => 1, 'bad key' => 5, '997:0' => 0]);
+okP2(cart_raw() === ['999:0' => 2, '998:0' => 4], 'Undo restores order, keeps newer quantities and ignores bad lines');
+$apiSrc = (string)file_get_contents(__DIR__ . '/../api/cart_ajax.php');
+okP2(!str_contains($apiSrc, "\$cart['items'];"), 'Cart API does not send raw product rows (they hold buying costs)');
 $pdo->prepare('DELETE FROM customer_carts WHERE session_token = ?')->execute([$tok]);
 $_SESSION['cart'] = [];
 

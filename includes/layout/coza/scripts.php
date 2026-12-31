@@ -37,41 +37,14 @@
 <!--===============================================================================================-->
 	<script defer src="<?= htmlspecialchars(url('assets/coza/vendor/sweetalert/sweetalert.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 <!--===============================================================================================-->
-	<script src="<?= htmlspecialchars(url('assets/coza/vendor/perfect-scrollbar/perfect-scrollbar.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
-	<script>
-		$('.js-pscroll').each(function(){
-			$(this).css('position','relative');
-			$(this).css('overflow','hidden');
-			var ps = new PerfectScrollbar(this, {
-				wheelSpeed: 1,
-				scrollingThreshold: 1000,
-				wheelPropagation: false,
-			});
-
-			$(window).on('resize', function(){
-				ps.update();
-			})
-		});
-	</script>
 <!--===============================================================================================-->
 	<script src="<?= htmlspecialchars(url('assets/coza/js/main.js'), ENT_QUOTES, 'UTF-8') ?>?v=<?= file_exists(__DIR__ . '/../../../assets/coza/js/main.js') ? filemtime(__DIR__ . '/../../../assets/coza/js/main.js') : time() ?>"></script>
+	<script src="<?= htmlspecialchars(url('assets/coza/js/cart.js'), ENT_QUOTES, 'UTF-8') ?>?v=<?= (int)@filemtime(__DIR__ . '/../../../assets/coza/js/cart.js') ?>"></script>
 
 	<!-- Cozastore Real Storefront Integration Script -->
 	<script>
 	(function($) {
 		'use strict';
-
-		// Real-time mini-cart drawer and header badge synchronization
-		window.cozaUpdateCartUI = function(resp) {
-			if (!resp) return;
-			if (resp.cart_count !== undefined) {
-				$('.js-show-cart').attr('data-notify', resp.cart_count);
-				$('#cozaMiniCartTitle').text('Your Cart (' + resp.cart_count + ')');
-			}
-			if (resp.coza_html) {
-				$('#cozaMiniCartContent').html(resp.coza_html);
-			}
-		};
 
 		// Real AJAX Add to Cart handler
 		window.cozaAddToCart = function(productId, qty, variantId, productName, callback) {
@@ -113,26 +86,6 @@
 				}
 			});
 		};
-
-		// Mini-Cart Drawer item removal
-		$(document).on('click', '.header-cart-item-img', function(e) {
-			e.preventDefault();
-			var $item = $(this).closest('.header-cart-item');
-			var cartKey = $item.data('cart-key');
-			if (!cartKey) return;
-
-			$.ajax({
-				url: window.SHOP_BASE_URL + 'api/cart_ajax.php',
-				type: 'POST',
-				data: { action: 'remove', cart_key: cartKey, _csrf: window.SHOP_CSRF_TOKEN },
-				dataType: 'json',
-				success: function(resp) {
-					if (resp && resp.ok) {
-						window.cozaUpdateCartUI(resp);
-					}
-				}
-			});
-		});
 
 		// Real AJAX Wishlist Toggle handler
 		window.cozaToggleWishlist = function(productId, btnElem) {
@@ -198,7 +151,7 @@
 				headers: { 'X-Requested-With': 'XMLHttpRequest' }
 			}).done(function(res) {
 				if (res && res.ok) {
-					$('.js-show-cart').attr('data-notify', res.count);
+					window.cozaUpdateCartUI(res);
 					$btn.html('<i class="zmdi zmdi-check m-r-5"></i> Added!');
 					setTimeout(function() {
 						$btn.removeClass('is-loading').html(origHtml);
