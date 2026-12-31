@@ -1745,11 +1745,16 @@ svg.i {
   padding-bottom: 30px;
 }
 
+/* Banner text shows exactly as typed in the admin, so undo the template's uppercase */
+.jp-hero-sub,
+.jp-hero-title,
+.jp-hero-scrim .hero-shop-btn {
+  text-transform: none;
+}
+
 .jp-hero-sub {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  text-transform: uppercase;
+  font-size: 16px;
+  letter-spacing: 0.2px;
   display: inline-block;
 }
 
@@ -1788,8 +1793,7 @@ svg.i {
     max-width: 78%;
   }
   .jp-hero-sub {
-    font-size: 10.5px;
-    letter-spacing: 1.4px;
+    font-size: 13px;
   }
   .jp-hero-title {
     font-size: 24px !important;
@@ -1880,10 +1884,8 @@ svg.i {
 .jp-promo-eyebrow {
   font-family: Poppins-SemiBold, sans-serif;
   font-synthesis: none;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 1.8px;
-  text-transform: uppercase;
+  font-size: 14px;
+  letter-spacing: 0.2px;
 }
 
 .jp-promo-title {
@@ -1930,8 +1932,7 @@ svg.i {
     gap: 6px;
   }
   .jp-promo-eyebrow {
-    font-size: 10.5px;
-    letter-spacing: 1.4px;
+    font-size: 12.5px;
   }
   .jp-promo-title {
     font-size: 18px;
@@ -2061,6 +2062,29 @@ svg.i {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+/* "Added to Cart!" popup buttons */
+.swal-button.jp-swal-primary,
+.swal-button.jp-swal-secondary {
+  text-transform: none;
+  border-radius: 8px;
+}
+
+.swal-button.jp-swal-primary {
+  background-color: #111827;
+}
+
+.swal-button.jp-swal-secondary {
+  background-color: #ffffff;
+  color: #111827;
+  box-shadow: inset 0 0 0 1px #d1d5db;
+}
+
+.swal-button.jp-swal-primary:hover,
+.swal-button.jp-swal-secondary:hover {
+  background-color: #374151 !important;
+  color: #ffffff;
 }
 
 /* 3. Product Cards Typography, Image Hover & High Contrast */

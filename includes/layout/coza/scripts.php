@@ -209,8 +209,8 @@
 							text: res.message || "Item has been added to your shopping cart.",
 							icon: "success",
 							buttons: {
-								continue: { text: "Keep Shopping", value: "continue", className: "btn btn-outline-secondary" },
-								viewCart: { text: "View Cart", value: "cart", className: "btn btn-dark" }
+								continue: { text: "Keep Shopping", value: "continue", className: "jp-swal-secondary" },
+								viewCart: { text: "View Cart", value: "cart", className: "jp-swal-primary" }
 							}
 						}).then(function(val) {
 							if (val === 'cart') {
