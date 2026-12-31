@@ -2333,42 +2333,93 @@ svg.i {
 }
 
 /* Product Card Quick Actions (Add to Cart / Buy Now) */
-.block2-pic {
+.block2 {
   position: relative;
-  overflow: hidden;
 }
 
+/* With a mouse: a layer the size of the square photo, shown on hover */
 .block2-action-wrap {
-  bottom: -60px;
+  position: absolute;
+  top: 0;
   left: 0;
+  right: 0;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: flex-end;
+  padding: 10px;
   opacity: 0;
   pointer-events: none;
   z-index: 6;
-  transition: bottom 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+  transform: translateY(8px);
+  transition: transform 0.25s ease, opacity 0.25s ease;
 }
 
 .block2:hover .block2-action-wrap,
-.block2-pic:hover .block2-action-wrap {
-  bottom: 0px;
+.block2:focus-within .block2-action-wrap {
   opacity: 1;
+  transform: none;
+}
+
+.block2:hover .block2-actions,
+.block2:focus-within .block2-actions {
   pointer-events: auto;
 }
 
+/* Two equal buttons side by side. A button is never narrower than its text: if a
+   card is too narrow for both, they stack instead. */
+.block2-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
 .btn-card-action {
+  flex: 1 1 0;
+  min-width: max-content;
   height: 38px;
+  padding: 0 4px;
   font-size: 13px;
   font-weight: 600;
-  border-radius: 6px;
+  line-height: 1;
+  border-radius: 8px;
   cursor: pointer;
-  border: none;
-  outline: none;
+  outline-offset: 2px;
   white-space: nowrap;
-  padding: 0 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  text-decoration: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   user-select: none;
+}
+
+/* Touch screens cannot hover: always show the buttons, under the price */
+@media (hover: none), (max-width: 767px) {
+  .block2-action-wrap {
+    position: static;
+    aspect-ratio: auto;
+    padding: 0 6px 6px;
+    opacity: 1;
+    transform: none;
+  }
+  .block2-actions {
+    pointer-events: auto;
+  }
+  .btn-card-action {
+    height: 40px;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 479px) {
+  .btn-card-action {
+    font-size: clamp(11px, 3.05vw, 12px);
+  }
+  .btn-card-action .zmdi {
+    display: none;
+  }
 }
 
 .btn-card-cart {
@@ -2425,23 +2476,6 @@ svg.i {
 [data-theme="dark"] .btn-card-buynow:hover {
   background: #2563eb !important;
   border-color: #2563eb !important;
-}
-
-@media (max-width: 768px) {
-  /* On mobile touch screens, ensure actions are reachable */
-  .block2-action-wrap {
-    position: relative;
-    bottom: 0 !important;
-    opacity: 1 !important;
-    pointer-events: auto !important;
-    padding: 6px 4px 0 4px !important;
-  }
-  .btn-card-action {
-    height: 32px;
-    font-size: 11px;
-    padding: 0 4px;
-    border-radius: 4px;
-  }
 }
 
 .block2-txt {

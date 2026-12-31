@@ -11,9 +11,11 @@ $isSimple    = ($productType === 'simple');
 $stock       = (int)($p['calculated_stock'] ?? $p['stock'] ?? 0);
 $lowThresh   = (int)($p['low_stock_threshold'] ?? 5);
 
-$isPreorder  = !empty($p['is_preorder']);
-$isBackorder = (!$isPreorder && $stock <= 0 && !empty($p['allow_backorder']));
-$isSoldOut   = (!$isPreorder && $stock <= 0 && empty($p['allow_backorder']));
+$saleState   = product_sale_state($p, $stock);
+$isPreorder  = $saleState === 'preorder';
+$isBackorder = $saleState === 'backorder';
+$isSoldOut   = $saleState === 'sold_out';
+$buyLabel    = $isPreorder ? 'Pre-Order' : 'Buy Now';
 
 $primaryImg   = (!empty($p['image']) && function_exists('image_get_variant')) ? (image_get_variant((string)$p['image'], 400, 'webp') ?: product_image_url($p['image'] ?? null, 'thumbnail', $pid)) : product_image_url($p['image'] ?? null, 'thumbnail', $pid);
 $fullImg      = product_image_url($p['image'] ?? null, 'full', $pid);
@@ -69,33 +71,6 @@ $extraClass  = !empty($productCardExtraClass) ? ' ' . $productCardExtraClass : '
 			<?php elseif (!empty($p['featured'])): ?>
 				<span class="stext-109 cl0 bg3 p-lr-8 p-tb-2 pos-absolute ab-t-l m-2" style="border-radius: 2px; z-index: 5;">Featured</span>
 			<?php endif; ?>
-
-			<!-- Quick Actions Overlay (Add to Cart / Buy Now) -->
-			<div class="block2-action-wrap">
-				<?php if ($isSoldOut): ?>
-					<a href="<?= htmlspecialchars($productUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn-card-action btn-card-soldout">
-						View Details
-					</a>
-				<?php elseif (!$isSimple): ?>
-					<div class="d-flex">
-						<a href="<?= htmlspecialchars($productUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn-card-action btn-card-cart" title="Select Options">
-							<i class="zmdi zmdi-shopping-cart-plus m-r-5"></i> Add to Cart
-						</a>
-						<a href="<?= htmlspecialchars($productUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn-card-action btn-card-buynow" title="Buy Now">
-							<i class="zmdi zmdi-flash m-r-5"></i> Buy Now
-						</a>
-					</div>
-				<?php else: ?>
-					<div class="d-flex">
-						<button type="button" class="btn-card-action btn-card-cart js-quick-add-cart" data-pid="<?= $pid ?>" title="Add to Cart">
-							<i class="zmdi zmdi-shopping-cart-plus m-r-5"></i> Add to Cart
-						</button>
-						<button type="button" class="btn-card-action btn-card-buynow js-quick-buy-now" data-pid="<?= $pid ?>" title="Buy Now">
-							<i class="zmdi zmdi-flash m-r-5"></i> Buy Now
-						</button>
-					</div>
-				<?php endif; ?>
-			</div>
 		</div>
 
 		<div class="block2-txt flex-w flex-t p-t-8">
@@ -120,6 +95,33 @@ $extraClass  = !empty($productCardExtraClass) ? ' ' . $productCardExtraClass : '
 					<img class="icon-heart2 dis-block trans-04 ab-t-l" src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-heart-02.png'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="19" height="16">
 				</a>
 			</div>
+		</div>
+
+		<!-- Add to Cart / Buy Now: under the price on touch screens, over the photo on hover elsewhere -->
+		<div class="block2-action-wrap">
+			<?php if ($isSoldOut): ?>
+				<div class="block2-actions">
+					<a href="<?= htmlspecialchars($productUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn-card-action btn-card-soldout">View Details</a>
+				</div>
+			<?php elseif (!$isSimple): ?>
+				<div class="block2-actions">
+					<a href="<?= htmlspecialchars($productUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn-card-action btn-card-cart" title="Select Options">
+						<i class="zmdi zmdi-shopping-cart-plus m-r-5"></i> Add to Cart
+					</a>
+					<a href="<?= htmlspecialchars($productUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn-card-action btn-card-buynow" title="<?= $buyLabel ?>">
+						<i class="zmdi zmdi-flash m-r-5"></i> <?= $buyLabel ?>
+					</a>
+				</div>
+			<?php else: ?>
+				<div class="block2-actions">
+					<button type="button" class="btn-card-action btn-card-cart js-quick-add-cart" data-pid="<?= $pid ?>" title="Add to Cart">
+						<i class="zmdi zmdi-shopping-cart-plus m-r-5"></i> Add to Cart
+					</button>
+					<button type="button" class="btn-card-action btn-card-buynow js-quick-buy-now" data-pid="<?= $pid ?>" title="<?= $buyLabel ?>">
+						<i class="zmdi zmdi-flash m-r-5"></i> <?= $buyLabel ?>
+					</button>
+				</div>
+			<?php endif; ?>
 		</div>
 	</div>
 </div>

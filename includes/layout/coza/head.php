@@ -194,62 +194,7 @@ if ($topBarYiq >= 145) {
 			background-color: var(--accent-color) !important;
 		}
 
-		/* Product card quick-action buttons: Centered from middle & equal width */
-		.block2-pic {
-			overflow: hidden !important;
-			position: relative !important;
-		}
-		.block2-action-wrap {
-			position: absolute !important;
-			left: 0 !important;
-			right: 0 !important;
-			bottom: 10px !important;
-			width: 100% !important;
-			max-width: 100% !important;
-			padding: 0 10px !important;
-			box-sizing: border-box !important;
-			display: flex !important;
-			justify-content: center !important;
-			align-items: center !important;
-			z-index: 10 !important;
-			pointer-events: none !important;
-			opacity: 0 !important;
-			transform: translateY(8px) !important;
-			transition: transform 0.25s ease, opacity 0.25s ease !important;
-			margin: 0 auto !important;
-		}
-		.block2:hover .block2-action-wrap,
-		.block2-pic:hover .block2-action-wrap {
-			opacity: 1 !important;
-			pointer-events: auto !important;
-			transform: translateY(0) !important;
-		}
-		.block2-action-wrap .d-flex {
-			width: 100% !important;
-			display: flex !important;
-			justify-content: center !important;
-			align-items: center !important;
-			gap: 8px !important;
-			margin: 0 auto !important;
-		}
-		.block2-action-wrap .btn-card-action {
-			flex: 1 1 0% !important;
-			width: 50% !important;
-			max-width: 50% !important;
-			display: inline-flex !important;
-			align-items: center !important;
-			justify-content: center !important;
-			text-align: center !important;
-			box-sizing: border-box !important;
-			height: 38px !important;
-			border-radius: 8px !important;
-			font-size: 13px !important;
-			font-weight: 600 !important;
-			padding: 0 6px !important;
-			white-space: nowrap !important;
-			text-decoration: none !important;
-			box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12) !important;
-		}
+		/* Product card button colours (layout is in coza-custom.css) */
 		.block2-action-wrap .btn-card-cart {
 			background: #e8e0d5 !important;
 			color: #433126 !important;
@@ -268,8 +213,6 @@ if ($topBarYiq >= 145) {
 			filter: brightness(0.9) !important;
 		}
 		.block2-action-wrap .btn-card-soldout {
-			width: 100% !important;
-			max-width: 100% !important;
 			background: #6c757d !important;
 			color: #ffffff !important;
 		}
