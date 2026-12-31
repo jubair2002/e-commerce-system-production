@@ -173,7 +173,8 @@ jobs:
             echo "==> Verifying readyz.php health..."
             HEALTH_OK=0
             for i in $(seq 1 15); do
-              if docker compose exec -T app curl -fsS http://127.0.0.1/readyz.php >/dev/null 2>&1; then
+              # </dev/null: this script arrives on stdin, and exec would otherwise swallow the rest of it.
+              if docker compose exec -T app curl -fsS http://127.0.0.1/readyz.php >/dev/null 2>&1 </dev/null; then
                 HEALTH_OK=1
                 break
               fi
@@ -186,6 +187,10 @@ jobs:
               docker compose up -d --build --remove-orphans
               exit 1
             fi
+
+            echo "==> Creating missing image sizes..."
+            timeout 300 docker compose exec -T -u www-data app php bin/backfill-image-variants.php </dev/null \
+              || echo "::warning::Some image sizes were not created; pages fall back to the original images."
 
             echo "==> Cleaning up dangling Docker images..."
             docker image prune -f
