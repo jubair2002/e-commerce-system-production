@@ -17,6 +17,8 @@ try {
         'subtitle_color'    => "ALTER TABLE storefront_banners ADD COLUMN subtitle_color VARCHAR(20) NULL DEFAULT '#e2e8f0' AFTER title_font",
         'button_bg_color'   => "ALTER TABLE storefront_banners ADD COLUMN button_bg_color VARCHAR(20) NULL DEFAULT '#111827' AFTER subtitle_color",
         'button_text_color' => "ALTER TABLE storefront_banners ADD COLUMN button_text_color VARCHAR(20) NULL DEFAULT '#ffffff' AFTER button_bg_color",
+        'text_pos_desktop'  => "ALTER TABLE storefront_banners ADD COLUMN text_pos_desktop VARCHAR(16) NULL DEFAULT NULL AFTER button_text_color",
+        'text_pos_mobile'   => "ALTER TABLE storefront_banners ADD COLUMN text_pos_mobile VARCHAR(16) NULL DEFAULT NULL AFTER text_pos_desktop",
     ];
     foreach ($addCols as $colName => $sql) {
         if (!in_array($colName, $cols, true)) {
@@ -81,6 +83,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $subtitleColor   = $sanitizeHex($_POST['subtitle_color'] ?? null, '#e2e8f0');
     $buttonBgColor   = $sanitizeHex($_POST['button_bg_color'] ?? null, '#111827');
     $buttonTextColor = $sanitizeHex($_POST['button_text_color'] ?? null, '#ffffff');
+
+    $sanitizePosition = static fn($v): ?string => is_string($v) && isset(banner_text_positions()[$v]) ? $v : null;
+    $textPosDesktop   = $sanitizePosition($_POST['text_pos_desktop'] ?? null);
+    $textPosMobile    = $sanitizePosition($_POST['text_pos_mobile'] ?? null);
 
     if ($title === '') {
         $errors[] = 'Banner title is required.';
@@ -161,6 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  SET title = :t, subtitle = :sub, button_text = :bt, button_url = :bu,
                      image = :img, file_id = :fid, media_type = :mt, video_url = :vu,
                      title_color = :tc, title_font = :tf, subtitle_color = :sc, button_bg_color = :bbc, button_text_color = :btc,
+                     text_pos_desktop = :tpd, text_pos_mobile = :tpm,
                      placement = :pl, position = :pos, starts_at = :st, ends_at = :en, status = :stat
                  WHERE id = :id"
             )->execute([
@@ -177,6 +184,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':sc'   => $subtitleColor,
                 ':bbc'  => $buttonBgColor,
                 ':btc'  => $buttonTextColor,
+                ':tpd'  => $textPosDesktop,
+                ':tpm'  => $textPosMobile,
                 ':pl'   => $placement,
                 ':pos'  => $position,
                 ':st'   => $startsAt,
@@ -188,8 +197,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', 'Banner updated successfully.');
         } else {
             db()->prepare(
-                "INSERT INTO storefront_banners (title, subtitle, button_text, button_url, image, file_id, media_type, video_url, title_color, title_font, subtitle_color, button_bg_color, button_text_color, placement, position, starts_at, ends_at, status)
-                 VALUES (:t, :sub, :bt, :bu, :img, :fid, :mt, :vu, :tc, :tf, :sc, :bbc, :btc, :pl, :pos, :st, :en, :stat)"
+                "INSERT INTO storefront_banners (title, subtitle, button_text, button_url, image, file_id, media_type, video_url, title_color, title_font, subtitle_color, button_bg_color, button_text_color, text_pos_desktop, text_pos_mobile, placement, position, starts_at, ends_at, status)
+                 VALUES (:t, :sub, :bt, :bu, :img, :fid, :mt, :vu, :tc, :tf, :sc, :bbc, :btc, :tpd, :tpm, :pl, :pos, :st, :en, :stat)"
             )->execute([
                 ':t'    => $title,
                 ':sub'  => $subtitle ?: null,
@@ -204,6 +213,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':sc'   => $subtitleColor,
                 ':bbc'  => $buttonBgColor,
                 ':btc'  => $buttonTextColor,
+                ':tpd'  => $textPosDesktop,
+                ':tpm'  => $textPosMobile,
                 ':pl'   => $placement,
                 ':pos'  => $position,
                 ':st'   => $startsAt,
@@ -268,6 +279,8 @@ include __DIR__ . '/includes/header.php';
             $curMediaType    = $_POST['media_type'] ?? ($banner['media_type'] ?? 'image');
             $curVideoUrl     = $_POST['video_url'] ?? ($banner['video_url'] ?? '');
             $curPlacement    = $_POST['placement'] ?? ($banner['placement'] ?? 'category_row');
+            $posSource       = ['placement' => $curPlacement] + $_POST + ($banner ?: []);
+            $curTextPos      = ['desktop' => banner_text_position($posSource, 'desktop'), 'mobile' => banner_text_position($posSource, 'mobile')];
           ?>
 
           <div class="row g-3 mb-3">
@@ -354,6 +367,31 @@ include __DIR__ . '/includes/header.php';
                      value="<?= e($curBtnTextColor) ?>"
                      oninput="updateBannerPreview()" onchange="updateBannerPreview()">
             </div>
+          </div>
+
+          <!-- Text & Button Position -->
+          <style>
+            .jp-pos-grid { display: inline-grid; grid-template-columns: repeat(3, 44px); gap: 4px; padding: 6px; background: #fff; border: 1px solid #dee2e6; border-radius: 8px; }
+            .jp-pos-grid .btn { height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; }
+            .jp-pos-grid .btn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+            #previewDeviceToggle .btn.active { background: var(--bs-primary, #0d6efd) !important; color: #fff !important; }
+          </style>
+          <div class="row g-3 mb-3 p-3 bg-light rounded border" id="bannerPositionWrap">
+            <div class="col-12">
+              <span class="small fw-semibold text-secondary"><i class="bi bi-grid-3x3-gap me-1"></i> Text &amp; Button Position</span>
+            </div>
+            <?php foreach (['desktop' => 'Desktop &amp; tablet', 'mobile' => 'Phone'] as $device => $deviceLabel): ?>
+            <div class="col-sm-6">
+              <div class="form-label small fw-semibold mb-1"><?= $deviceLabel ?>: <span id="posLabel-<?= $device ?>" class="fw-normal"></span></div>
+              <div class="jp-pos-grid" role="radiogroup" aria-label="Text position on <?= $device === 'mobile' ? 'phones' : 'desktop and tablet' ?>">
+                <?php foreach (banner_text_positions() as $posVal => $posLabel): ?>
+                <input type="radio" class="btn-check" name="text_pos_<?= $device ?>" id="pos-<?= $device ?>-<?= $posVal ?>" value="<?= $posVal ?>" data-label="<?= e($posLabel) ?>" <?= $curTextPos[$device] === $posVal ? 'checked' : '' ?> onchange="onBannerPositionPicked('<?= $device ?>')">
+                <label class="btn btn-sm btn-outline-primary" for="pos-<?= $device ?>-<?= $posVal ?>" title="<?= e($posLabel) ?>" aria-label="<?= e($posLabel) ?>"></label>
+                <?php endforeach; ?>
+              </div>
+            </div>
+            <?php endforeach; ?>
+            <div class="col-12 form-text mt-2">Pick the emptiest part of your photo so the text does not cover the product.</div>
           </div>
 
           <!-- Media Type & Upload (Image or Video) -->
@@ -477,6 +515,61 @@ include __DIR__ . '/includes/header.php';
               bannerPreviewState.selectedVideoUrl = '';
               updateBannerPreview();
             }
+            var bannerPreviewDevice = 'desktop';
+            var bannerPosTouched = <?= json_encode(['desktop' => !empty($banner['text_pos_desktop']) || isset($_POST['text_pos_desktop']), 'mobile' => !empty($banner['text_pos_mobile']) || isset($_POST['text_pos_mobile'])]) ?>;
+
+            function setBannerPreviewDevice(device) {
+              bannerPreviewDevice = device;
+              updateBannerPreview();
+            }
+
+            function onBannerPositionPicked(device) {
+              bannerPosTouched[device] = true;
+              setBannerPreviewDevice(device);
+            }
+
+            // Mirrors banner_text_position(): until someone picks, the default follows the placement
+            function onBannerPlacementChanged(placement) {
+              if (!bannerPosTouched.mobile) {
+                document.getElementById('pos-mobile-' + (placement === 'hero' ? 'top-left' : 'middle-left')).checked = true;
+              }
+              updateBannerPreview();
+            }
+
+            // Mirrors the data-pos-d / data-pos-m rules in coza-custom.css
+            function previewBannerPosition(placement, card, scrim, sub) {
+              var positioned = placement !== 'category_row';
+              document.getElementById('bannerPositionWrap').style.display = positioned ? '' : 'none';
+              document.getElementById('previewDeviceToggle').style.display = positioned ? '' : 'none';
+              ['desktop', 'mobile'].forEach(function (d) {
+                document.getElementById('posLabel-' + d).textContent = document.querySelector('[name="text_pos_' + d + '"]:checked').dataset.label;
+                document.getElementById('previewDevice-' + d).classList.toggle('active', d === bannerPreviewDevice);
+              });
+
+              var phone = positioned && bannerPreviewDevice === 'mobile';
+              var pos = positioned ? document.querySelector('[name="text_pos_' + bannerPreviewDevice + '"]:checked').value.split('-') : ['middle', 'center'];
+              var flex = { top: 'flex-start', left: 'flex-start', middle: 'center', center: 'center', bottom: 'flex-end', right: 'flex-end' };
+              card.style.justifyContent = flex[pos[0]];
+              card.style.alignItems = flex[pos[1]];
+              card.style.setProperty('text-align', pos[1], 'important');
+              // Heroes and promos show the subtitle above the title, category cards below it
+              var title = document.getElementById('prevTitle');
+              title.parentNode.insertBefore(positioned ? sub : title, positioned ? title : sub);
+              sub.style.marginLeft = pos[1] === 'left' ? '0' : 'auto';
+              sub.style.marginRight = pos[1] === 'right' ? '0' : 'auto';
+              card.style.maxWidth = phone ? '300px' : '';
+              card.style.marginLeft = card.style.marginRight = 'auto';
+              card.style.backgroundPosition = (phone && placement === 'hero' ? { left: '72%', center: '50%', right: '28%' }[pos[1]] : '50%') + ' center';
+
+              var angle = { left: '90deg', right: '270deg' }[pos[1]];
+              if (placement === 'hero' && pos[0] !== 'middle' && (phone || pos[1] === 'center')) {
+                angle = pos[0] === 'top' ? '180deg' : '0deg';
+              }
+              scrim.style.background = angle && positioned
+                ? 'linear-gradient(' + angle + ', rgba(15,23,42,0.66) 0%, rgba(15,23,42,0.26) 55%, rgba(15,23,42,0.04) 100%)'
+                : 'rgba(15, 23, 42, 0.45)';
+            }
+
             function updateBannerPreview() {
               var titleInput = document.getElementById('bannerTitleInput');
               var fontSelect = document.getElementById('titleFontSelect');
@@ -562,14 +655,15 @@ include __DIR__ . '/includes/header.php';
                 var pl = placementSelect.value;
                 if (pl === 'hero') {
                   prevCard.style.minHeight = '240px';
-                  prevHint.textContent = 'Preview approximates Hero Slider styling on desktop.';
+                  prevHint.textContent = 'Preview approximates Hero Slider styling.';
                 } else if (pl === 'promo_strip') {
-                  prevCard.style.minHeight = '190px';
-                  prevHint.textContent = 'Preview approximates Promo Strip styling on desktop.';
+                  prevCard.style.minHeight = bannerPreviewDevice === 'mobile' ? '150px' : '190px';
+                  prevHint.textContent = 'Preview approximates Promo Strip styling.';
                 } else {
                   prevCard.style.minHeight = '260px';
                   prevHint.textContent = 'Preview approximates Category Showcase card styling.';
                 }
+                previewBannerPosition(pl, prevCard, prevScrim, prevSub);
               }
             }
             document.addEventListener('DOMContentLoaded', updateBannerPreview);
@@ -579,7 +673,7 @@ include __DIR__ . '/includes/header.php';
             <div class="col-md-5">
               <label class="form-label fw-semibold">Placement</label>
               <?php $pl = $curPlacement; ?>
-              <select name="placement" id="bannerPlacementSelect" class="form-select" onchange="updateBannerPreview()">
+              <select name="placement" id="bannerPlacementSelect" class="form-select" onchange="onBannerPlacementChanged(this.value)">
                 <option value="category_row" <?= $pl === 'category_row' ? 'selected' : '' ?>>Category Showcase (Cards above Product Overview)</option>
                 <option value="hero" <?= $pl === 'hero' ? 'selected' : '' ?>>Hero Slider (Homepage Slider)</option>
                 <option value="promo_strip" <?= $pl === 'promo_strip' ? 'selected' : '' ?>>Promo Strip</option>
@@ -629,8 +723,12 @@ include __DIR__ . '/includes/header.php';
   <!-- Right: Live Preview Card -->
   <div class="col-lg-5">
     <div class="card shadow-sm border-0 sticky-top" style="top: 90px;">
-      <div class="card-header bg-white py-3 border-bottom">
+      <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
         <h6 class="mb-0 fw-semibold"><i class="bi bi-eye text-primary me-2"></i> Live Storefront Preview</h6>
+        <div class="btn-group btn-group-sm" id="previewDeviceToggle" role="group" aria-label="Preview size">
+          <button type="button" class="btn btn-outline-secondary active" id="previewDevice-desktop" onclick="setBannerPreviewDevice('desktop')">Desktop</button>
+          <button type="button" class="btn btn-outline-secondary" id="previewDevice-mobile" onclick="setBannerPreviewDevice('mobile')">Phone</button>
+        </div>
       </div>
       <div class="card-body p-4">
         <?php
@@ -651,7 +749,7 @@ include __DIR__ . '/includes/header.php';
             <h4 id="prevTitle" class="fw-bold mb-2" style="color: <?= e($curTitleColor) ?>; font-family: <?= e($curTitleFont) ?>;">
               <?= e($prevTitleText !== '' ? $prevTitleText : 'Banner Title') ?>
             </h4>
-            <p id="prevSub" class="small mb-3 mx-auto" style="max-width: 320px; color: <?= e($curSubColor) ?>;">
+            <p id="prevSub" class="small mb-3" style="max-width: 320px; color: <?= e($curSubColor) ?>;">
               <?= e($prevSubText !== '' ? $prevSubText : 'Banner Subtitle text goes here.') ?>
             </p>
             <button type="button" id="prevBtn" class="btn btn-sm px-3 fw-semibold" style="background-color: <?= e($curBtnBgColor) ?>; border-color: <?= e($curBtnBgColor) ?>; color: <?= e($curBtnTextColor) ?>;">

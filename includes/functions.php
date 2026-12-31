@@ -1137,6 +1137,29 @@ function store_favicon_url(?string $fav = null): ?string
     return null;
 }
 
+/** Where a banner's text and button can sit, as value => label. */
+function banner_text_positions(): array
+{
+    return [
+        'top-left'    => 'Top left',    'top-center'    => 'Top centre',    'top-right'    => 'Top right',
+        'middle-left' => 'Middle left', 'middle-center' => 'Middle centre', 'middle-right' => 'Middle right',
+        'bottom-left' => 'Bottom left', 'bottom-center' => 'Bottom centre', 'bottom-right' => 'Bottom right',
+    ];
+}
+
+/**
+ * Text position of a banner on 'desktop' or 'mobile'. Banners without a saved choice use the middle
+ * left, except the hero on phones, where the top left keeps the text off the photo's subject.
+ */
+function banner_text_position(array $banner, string $device): string
+{
+    $saved = $banner['text_pos_' . $device] ?? null;
+    if (is_string($saved) && isset(banner_text_positions()[$saved])) {
+        return $saved;
+    }
+    return ($device === 'mobile' && ($banner['placement'] ?? '') === 'hero') ? 'top-left' : 'middle-left';
+}
+
 /** Return URL to banner image (or null if none exists). */
 function banner_image_url(?string $image): ?string
 {

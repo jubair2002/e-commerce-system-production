@@ -1723,7 +1723,7 @@ svg.i {
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: linear-gradient(90deg, rgba(15, 23, 42, 0.58) 0%, rgba(15, 23, 42, 0.18) 65%, transparent 100%);
+  background: var(--jp-shade);
 }
 
 @media (max-width: 991px) {
@@ -1740,7 +1740,106 @@ svg.i {
   }
 }
 
+/* Banner text position, chosen per banner in the admin: data-pos-d for desktop, data-pos-m for
+   phones. The shading follows the text, and on phones the photo is cropped away from it. */
+@media (min-width: 768px) {
+  [data-pos-d^="top"] {
+    --jp-v: flex-start;
+  }
+
+  [data-pos-d^="middle"] {
+    --jp-v: center;
+  }
+
+  [data-pos-d^="bottom"] {
+    --jp-v: flex-end;
+  }
+
+  [data-pos-d$="left"] {
+    --jp-h: flex-start;
+    --jp-align: left;
+    --jp-angle: 90deg;
+    --jp-shade: linear-gradient(90deg, rgba(15, 23, 42, 0.58) 0%, rgba(15, 23, 42, 0.18) 65%, transparent 100%);
+  }
+
+  [data-pos-d$="center"] {
+    --jp-h: center;
+    --jp-align: center;
+    --jp-shade: linear-gradient(rgba(15, 23, 42, 0.4), rgba(15, 23, 42, 0.4));
+  }
+
+  [data-pos-d$="right"] {
+    --jp-h: flex-end;
+    --jp-align: right;
+    --jp-angle: 270deg;
+    --jp-shade: linear-gradient(270deg, rgba(15, 23, 42, 0.58) 0%, rgba(15, 23, 42, 0.18) 65%, transparent 100%);
+  }
+
+  [data-pos-d="top-center"] {
+    --jp-shade: linear-gradient(180deg, rgba(15, 23, 42, 0.66) 0%, rgba(15, 23, 42, 0.26) 50%, transparent 82%);
+  }
+
+  [data-pos-d="bottom-center"] {
+    --jp-shade: linear-gradient(0deg, rgba(15, 23, 42, 0.66) 0%, rgba(15, 23, 42, 0.26) 50%, transparent 82%);
+  }
+
+  [data-pos-d$="center"] .jp-promo-overlay {
+    background: rgba(15, 23, 42, 0.55);
+  }
+}
+
+@media (max-width: 767.98px) {
+  [data-pos-m^="top"] {
+    --jp-v: flex-start;
+  }
+
+  [data-pos-m^="middle"] {
+    --jp-v: center;
+  }
+
+  [data-pos-m^="bottom"] {
+    --jp-v: flex-end;
+  }
+
+  [data-pos-m$="left"] {
+    --jp-h: flex-start;
+    --jp-align: left;
+    --jp-angle: 90deg;
+    --jp-photo: 72%;
+    --jp-shade: linear-gradient(90deg, rgba(15, 23, 42, 0.58) 0%, rgba(15, 23, 42, 0.18) 65%, transparent 100%);
+  }
+
+  [data-pos-m$="center"] {
+    --jp-h: center;
+    --jp-align: center;
+    --jp-shade: linear-gradient(rgba(15, 23, 42, 0.4), rgba(15, 23, 42, 0.4));
+  }
+
+  [data-pos-m$="right"] {
+    --jp-h: flex-end;
+    --jp-align: right;
+    --jp-angle: 270deg;
+    --jp-photo: 28%;
+    --jp-shade: linear-gradient(270deg, rgba(15, 23, 42, 0.58) 0%, rgba(15, 23, 42, 0.18) 65%, transparent 100%);
+  }
+
+  [data-pos-m^="top"] {
+    --jp-shade: linear-gradient(180deg, rgba(15, 23, 42, 0.66) 0%, rgba(15, 23, 42, 0.26) 50%, transparent 82%);
+  }
+
+  [data-pos-m^="bottom"] {
+    --jp-shade: linear-gradient(0deg, rgba(15, 23, 42, 0.66) 0%, rgba(15, 23, 42, 0.26) 50%, transparent 82%);
+  }
+
+  [data-pos-m$="center"] .jp-promo-overlay {
+    background: rgba(15, 23, 42, 0.55);
+  }
+}
+
 .jp-hero-content {
+  justify-content: var(--jp-v, center);
+  align-items: var(--jp-h, flex-start);
+  text-align: var(--jp-align, left);
   padding-top: 40px;
   padding-bottom: 30px;
 }
@@ -1774,23 +1873,12 @@ svg.i {
     min-height: 290px !important;
     max-height: 420px !important;
   }
-  /* The photo is cropped at the sides here: favour the right, where banner subjects sit,
-     and move the text to the bottom so it does not cover them. */
   .jp-hero-media {
-    object-position: 72% center;
-  }
-  .jp-hero-scrim .jp-hero-content {
-    justify-content: flex-end;
-    max-width: 100%;
-    padding-bottom: 22px !important;
-  }
-  .jp-hero-scrim {
-    background: linear-gradient(0deg, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.28) 48%, transparent 80%);
+    object-position: var(--jp-photo, 50%) center;
   }
   .jp-hero-content {
-    padding-top: 16px !important;
-    padding-bottom: 16px !important;
-    max-width: 78%;
+    padding-top: 24px !important;
+    padding-bottom: 24px !important;
   }
   .jp-hero-sub {
     font-size: 13px;
@@ -1834,7 +1922,8 @@ svg.i {
 .jp-promo-card {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: var(--jp-v, center);
+  justify-content: var(--jp-h, flex-start);
   min-height: 230px;
   border-radius: 18px;
   overflow: hidden;
@@ -1867,7 +1956,7 @@ svg.i {
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: linear-gradient(90deg, rgba(15, 23, 42, 0.84) 0%, rgba(15, 23, 42, 0.48) 58%, rgba(15, 23, 42, 0.12) 100%);
+  background: linear-gradient(var(--jp-angle, 90deg), rgba(15, 23, 42, 0.84) 0%, rgba(15, 23, 42, 0.48) 58%, rgba(15, 23, 42, 0.12) 100%);
 }
 
 .jp-promo-content {
@@ -1877,7 +1966,8 @@ svg.i {
   max-width: 75%;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: var(--jp-h, flex-start);
+  text-align: var(--jp-align, left);
   gap: 10px;
 }
 

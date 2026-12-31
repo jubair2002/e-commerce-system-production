@@ -262,7 +262,7 @@ include __DIR__ . '/includes/partials/header.php';
 					];
 					$anim = $animations[$idx % 3];
 				?>
-				<div class="item-slick1 <?= $hasMedia ? 'jp-hero-has-media' : '' ?>" style="position: relative; overflow: hidden; <?= $hasMedia ? 'background: #0f172a;' : 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);' ?>">
+				<div class="item-slick1 <?= $hasMedia ? 'jp-hero-has-media' : '' ?>" data-pos-d="<?= banner_text_position($b, 'desktop') ?>" data-pos-m="<?= banner_text_position($b, 'mobile') ?>" style="position: relative; overflow: hidden; <?= $hasMedia ? 'background: #0f172a;' : 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);' ?>">
 					<?php if ($mediaType === 'video' && $vidUrl !== ''): ?>
 						<video autoplay muted loop playsinline class="jp-hero-media">
 							<source src="<?= htmlspecialchars($vidUrl, ENT_QUOTES, 'UTF-8') ?>" type="<?= str_ends_with(strtolower($vidUrl), '.webm') ? 'video/webm' : 'video/mp4' ?>">
@@ -520,7 +520,7 @@ include __DIR__ . '/includes/partials/header.php';
 					? 'linear-gradient(135deg, #0b2447 0%, #19376d 100%)'
 					: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)';
 			?>
-			<a href="<?= htmlspecialchars($pBtnUrl, ENT_QUOTES, 'UTF-8') ?>" class="jp-promo-card" style="<?= $pImg === '' ? 'background: ' . $fallbackBg . ';' : 'background: #0f172a;' ?>">
+			<a href="<?= htmlspecialchars($pBtnUrl, ENT_QUOTES, 'UTF-8') ?>" class="jp-promo-card" data-pos-d="<?= banner_text_position($pb, 'desktop') ?>" data-pos-m="<?= banner_text_position($pb, 'mobile') ?>" style="<?= $pImg === '' ? 'background: ' . $fallbackBg . ';' : 'background: #0f172a;' ?>">
 				<?php if ($pImg !== ''): ?>
 					<?php $pSet = image_variant_srcset($pb['image'], ['mobile' => 800, 'desktop' => 1600]); ?>
 					<img src="<?= htmlspecialchars($pImg, ENT_QUOTES, 'UTF-8') ?>" <?php if ($pSet !== ''): ?>srcset="<?= htmlspecialchars($pSet, ENT_QUOTES, 'UTF-8') ?>" sizes="(max-width: 767px) 100vw, 575px"<?php endif; ?> alt="<?= htmlspecialchars($pTitle, ENT_QUOTES, 'UTF-8') ?>" class="jp-promo-bg" loading="lazy">
