@@ -844,6 +844,23 @@ function cart_live_state(array $cart, bool $withPage): array
     return $state;
 }
 
+/** What the "Added to your cart" pop-up shows about the product that was just added. */
+function cart_added_state(array $cart, string $cartKey, int $qty): array
+{
+    foreach ($cart['items'] as $item) {
+        if ($item['cart_key'] === $cartKey) {
+            return ['added' => [
+                'name'    => (string)$item['product_name'],
+                'variant' => (string)($item['variant_label'] ?? ''),
+                'image'   => product_image_url($item['image'] ?? null, 'thumbnail', (int)$item['product_id']),
+                'qty'     => $qty,
+                'price'   => price((float)$item['unit_price'] * $qty),
+            ]];
+        }
+    }
+    return [];
+}
+
 /**
  * Validate coupon code against coupons table.
  *

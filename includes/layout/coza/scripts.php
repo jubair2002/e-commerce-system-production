@@ -47,7 +47,7 @@
 		'use strict';
 
 		// Real AJAX Add to Cart handler
-		window.cozaAddToCart = function(productId, qty, variantId, productName, callback) {
+		window.cozaAddToCart = function(productId, qty, variantId, callback) {
 			productId = parseInt(productId, 10);
 			qty = parseInt(qty, 10) || 1;
 			variantId = variantId ? parseInt(variantId, 10) : null;
@@ -69,10 +69,8 @@
 				dataType: 'json',
 				success: function(resp) {
 					if (resp && resp.ok) {
-						// Update badge and slide-out mini-cart drawer
+						// Update badge and drawer, and show the "Added to your cart" pop-up
 						window.cozaUpdateCartUI(resp);
-						// SweetAlert success
-						swal(productName || 'Product', 'has been added to your cart!', 'success');
 						if (typeof callback === 'function') callback(null, resp);
 					} else {
 						var msg = (resp && resp.error) ? resp.error : 'Could not add product to cart.';
@@ -109,6 +107,15 @@
 						if (resp.count !== undefined) {
 							$('a[title="Wishlist"]').attr('data-notify', resp.count);
 						}
+					} else if (resp && resp.error === 'login_required') {
+						swal({
+							title: 'Save it for later',
+							text: resp.message,
+							icon: 'info',
+							buttons: { cancel: 'Not Now', login: { text: 'Sign In', value: 'login' } }
+						}).then(function(choice) {
+							if (choice === 'login') window.location.href = resp.login_url;
+						});
 					} else {
 						var msg = (resp && resp.error) ? resp.error : 'Could not update wishlist.';
 						swal('Notice', msg, 'warning');
@@ -158,21 +165,6 @@
 					setTimeout(function() {
 						$btn.removeClass('is-loading').html(origHtml);
 					}, 1800);
-					if (typeof swal === 'function') {
-						swal({
-							title: "Added to Cart!",
-							text: res.message || "Item has been added to your shopping cart.",
-							icon: "success",
-							buttons: {
-								continue: { text: "Keep Shopping", value: "continue", className: "jp-swal-secondary" },
-								viewCart: { text: "View Cart", value: "cart", className: "jp-swal-primary" }
-							}
-						}).then(function(val) {
-							if (val === 'cart') {
-								window.location.href = cartUrl;
-							}
-						});
-					}
 				} else {
 					$btn.removeClass('is-loading').html(origHtml);
 					var msg = (res && res.message) ? res.message : 'Could not add to cart.';

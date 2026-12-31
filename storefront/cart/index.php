@@ -92,7 +92,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         } else {
             cart_add($pid, $vid, $qty);
             $msg = "Added \"{$itemName}\" to your cart.";
-            if ($isAjax) $respondJson(true, $msg);
+            if ($isAjax) $respondJson(true, $msg, cart_added_state(cart_load(), $key, $qty));
             flash('success', $msg);
         }
 

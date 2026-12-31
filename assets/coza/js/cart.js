@@ -231,6 +231,35 @@
 		send(fields);
 	});
 
+	// ---------- "Added to your cart" ----------
+
+	var addedBox = document.getElementById('cartAdded');
+
+	function showAdded(state) {
+		var item = state.added;
+		if (!addedBox.showModal) { toast('Added "' + item.name + '" to your cart'); return; } // older browsers
+
+		var values = {
+			name: item.name,
+			variant: item.variant,
+			qty: 'Quantity: ' + item.qty,
+			price: item.price,
+			count: 'Cart subtotal (' + state.cart_count + (state.cart_count === 1 ? ' item)' : ' items)'),
+			subtotal: state.subtotal_fmt
+		};
+		Object.keys(values).forEach(function (name) {
+			addedBox.querySelector('[data-added="' + name + '"]').textContent = values[name];
+		});
+		addedBox.querySelector('[data-added="image"]').src = item.image;
+		hideToast();
+		if (!addedBox.open) addedBox.showModal();
+	}
+
+	addedBox.addEventListener('click', function (e) {
+		// The box fills the dialog, so a click on the dialog itself is a click outside
+		if (e.target === addedBox || e.target.closest('[data-added-close]')) addedBox.close();
+	});
+
 	// ---------- Clicks, typing and forms ----------
 
 	document.addEventListener('click', function (e) {
@@ -391,5 +420,10 @@
 	});
 
 	// Used by the add to cart buttons
-	window.cozaUpdateCartUI = function (state) { if (state) { changed = true; show(state); } };
+	window.cozaUpdateCartUI = function (state) {
+		if (!state) return;
+		changed = true;
+		show(state);
+		if (state.added) showAdded(state);
+	};
 })();

@@ -148,6 +148,9 @@ if ($action === 'get' && session_status() === PHP_SESSION_ACTIVE) {
 $cart = cart_load();
 
 $response = array_merge($response, cart_live_state($cart, ($_POST['view'] ?? $_GET['view'] ?? '') === 'page'));
+if ($action === 'add') {
+    $response += cart_added_state($cart, $cartKey, $qty);
+}
 $response['alerts'] = array_values(array_unique(array_merge($earlierAlerts ?? [], $response['alerts'])));
 
 // Render mini-cart items HTML

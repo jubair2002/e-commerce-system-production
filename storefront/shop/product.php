@@ -1189,7 +1189,7 @@ document.addEventListener('DOMContentLoaded', function() {
 		});
 	}
 
-	// AJAX Add to Cart (Stays on PDP, updates counter, triggers sweetalert)
+	// AJAX Add to Cart (stays on the page, updates the counter, shows the pop-up)
 	var addBtn = document.getElementById('pdpAddBtn');
 	if (addBtn) {
 		addBtn.addEventListener('click', function(e) {
@@ -1217,45 +1217,7 @@ document.addEventListener('DOMContentLoaded', function() {
 				if (qtyInput) qtyInput.value = max;
 				return;
 			}
-			var pName = <?= json_encode($product['name']) ?>;
-
-			if (typeof window.cozaAddToCart === 'function') {
-				window.cozaAddToCart(pid, qty, vid, pName);
-			} else {
-				var fd = new FormData();
-				fd.append('action', 'add');
-				fd.append('product_id', pid);
-				if (vid) fd.append('variant_id', vid);
-				fd.append('quantity', qty);
-				fd.append('_csrf', window.SHOP_CSRF_TOKEN || '');
-				fetch((window.SHOP_BASE_URL || '/') + 'api/cart_ajax.php', {
-					method: 'POST',
-					body: fd,
-					headers: { 'X-Requested-With': 'XMLHttpRequest' }
-				})
-				.then(function(r) { return r.json(); })
-				.then(function(res) {
-					if (res && res.ok) {
-						if (typeof window.cozaUpdateCartUI === 'function') {
-							window.cozaUpdateCartUI(res);
-						} else if (res.cart_count !== undefined) {
-							$('.js-show-cart').attr('data-notify', res.cart_count);
-						}
-						if (typeof swal === 'function') {
-							swal(pName, 'has been added to your cart!', 'success');
-						} else {
-							alert(pName + ' has been added to your cart!');
-						}
-					} else {
-						var msg = (res && res.error) ? res.error : 'Could not add product to cart.';
-						if (typeof swal === 'function') swal('Notice', msg, 'error');
-						else alert(msg);
-					}
-				})
-				.catch(function() {
-					if (typeof swal === 'function') swal('Notice', 'Could not add to cart.', 'error');
-				});
-			}
+			window.cozaAddToCart(pid, qty, vid);
 		});
 	}
 
