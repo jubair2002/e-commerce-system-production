@@ -275,11 +275,13 @@ include __DIR__ . '/includes/partials/header.php';
 					<div class="<?= $hasMedia ? 'jp-hero-scrim d-flex align-items-center' : 'container h-full' ?>">
 						<div class="container h-full">
 							<div class="flex-col-l-m h-full jp-hero-content respon5">
+								<?php if (trim((string)$bDesc) !== ''): ?>
 								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[0] ?>" data-delay="0">
 									<span class="stext-101 respon2 jp-hero-sub" style="color: <?= htmlspecialchars($subColor, ENT_QUOTES, 'UTF-8') ?>;">
 										<?= htmlspecialchars($bDesc, ENT_QUOTES, 'UTF-8') ?>
 									</span>
 								</div>
+								<?php endif; ?>
 									
 								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[1] ?>" data-delay="800">
 									<h2 class="ltext-201 respon1 jp-hero-title" style="color: <?= htmlspecialchars($titleColor, ENT_QUOTES, 'UTF-8') ?>;<?= $titleFontCss ?>">

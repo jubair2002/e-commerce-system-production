@@ -1867,6 +1867,11 @@ svg.i {
   margin: 0;
 }
 
+/* No subtitle: the title starts the text block, so drop the gap above it */
+.layer-slick1:first-child .jp-hero-title {
+  padding-top: 0;
+}
+
 @media (max-width: 767px) {
   .item-slick1.jp-hero-has-media {
     aspect-ratio: 5 / 4;
