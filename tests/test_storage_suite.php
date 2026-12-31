@@ -14,11 +14,13 @@
 
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once dirname(__DIR__) . '/includes/FileCache.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 use App\Storage\LocalStorage;
 use App\Storage\S3Storage;
 use App\Storage\StorageConfig;
+use App\Storage\StorageInterface;
 use App\Storage\StorageManager;
 use App\Storage\ImageProcessor;
 
@@ -263,6 +265,70 @@ assert_test("Pending file is tracked in files table ready for bin/sync-storage.p
 
 // Clean up test file
 $mgrDual->deleteFile($storedFallback['id'], true);
+
+// -------------------------------------------------------------
+// TEST SUITE 5b: Responsive Variants & Storage Lookup Caching
+// -------------------------------------------------------------
+echo PHP_EOL . "--- 5b. Responsive Variants & Lookup Caching ---" . PHP_EOL;
+
+$variantCount = static function (StorageManager $m, string $key, array $labels): int {
+    $base = preg_replace('/\.[^.]+$/', '', $key);
+    return count(array_filter($labels, static fn($l) => $m->getPrimaryDriver()->exists("{$base}_{$l}.webp")));
+};
+$productLabels = array_keys(StorageManager::VARIANT_SIZES['product']);
+$bannerLabels  = array_keys(StorageManager::VARIANT_SIZES['banner']);
+
+// Regression: the processed temp file was deleted before variants were generated from it
+$storedP = $mgrLocal->storeUploadedFile('product', $validFileObj, ['is_test' => true]);
+assert_test("Product upload stores every responsive variant", $variantCount($mgrLocal, $storedP['storage_key'], $productLabels) === count($productLabels));
+assert_test("getUrl returns the thumbnail variant when requested", str_contains($mgrLocal->getUrl($storedP['id'], ['size' => 'thumbnail']), '_thumb.webp'));
+
+$storedB = $mgrLocal->storeUploadedFile('banner', $validFileObj, ['is_test' => true]);
+assert_test("Banner upload stores mobile and desktop variants", $variantCount($mgrLocal, $storedB['storage_key'], $bannerLabels) === count($bannerLabels));
+
+// Backfill recreates variants for images stored before the fix
+$rowP = db()->query("SELECT * FROM files WHERE id = {$storedP['id']}")->fetch(PDO::FETCH_ASSOC);
+foreach ($productLabels as $label) {
+    $mgrLocal->getPrimaryDriver()->delete(preg_replace('/\.[^.]+$/', '', $storedP['storage_key']) . "_{$label}.webp");
+}
+$dry = $mgrLocal->backfillVariants($rowP, true);
+assert_test("Backfill dry run reports missing variants and writes nothing", $dry['missing'] === $productLabels && $variantCount($mgrLocal, $storedP['storage_key'], $productLabels) === 0);
+$mgrLocal->backfillVariants($rowP);
+assert_test("Backfill recreates missing variants", $variantCount($mgrLocal, $storedP['storage_key'], $productLabels) === count($productLabels));
+assert_test("Backfill skips images that are already complete", $mgrLocal->backfillVariants($rowP) === ['missing' => [], 'created' => 0]);
+
+$mgrLocal->deleteFile($storedP['id'], true);
+$mgrLocal->deleteFile($storedB['id'], true);
+assert_test("Deleting an image also deletes its variants",
+    $variantCount($mgrLocal, $storedP['storage_key'], $productLabels) === 0 && $variantCount($mgrLocal, $storedB['storage_key'], $bannerLabels) === 0);
+
+// Regression: every render asked S3 whether each thumbnail exists (one blocking round trip per image)
+$countingDriver = new class implements StorageInterface {
+    public int $existsCalls = 0;
+    public function put(string $key, $sourcePathOrStream, array $opts = []): bool { return true; }
+    public function getStream(string $key) { return null; }
+    public function delete(string $key): bool { return true; }
+    public function exists(string $key): bool { $this->existsCalls++; return false; }
+    public function copy(string $src, string $dst): bool { return true; }
+    public function publicUrl(string $key): string { return "https://cdn.example.test/{$key}"; }
+    public function signedUrl(string $key, int $ttlSeconds = 3600): string { return $this->publicUrl($key); }
+    public function presignedUpload(string $key, string $contentType, int $ttlSeconds = 3600): array { return []; }
+    public function getProviderName(): string { return 's3'; }
+};
+$withDriver = static function (StorageInterface $driver) use ($cfgLocal): StorageManager {
+    $m = new StorageManager($cfgLocal, db());
+    (new ReflectionProperty(StorageManager::class, 'primaryDriver'))->setValue($m, $driver);
+    return $m;
+};
+$s3Row = ['provider' => 's3', 'purpose' => 'product', 'visibility' => 'public', 'storage_key' => 'product/2026/12/lookup-' . bin2hex(random_bytes(4)) . '.webp'];
+$request1 = $withDriver($countingDriver);
+for ($i = 0; $i < 5; $i++) {
+    $lookupUrl = $request1->getUrl($s3Row, ['size' => 'thumbnail']);
+}
+assert_test("Missing variant falls back to the original image", $lookupUrl === 'https://cdn.example.test/' . $s3Row['storage_key']);
+assert_test("Repeated lookups in one request hit storage once", $countingDriver->existsCalls === 1, "calls: {$countingDriver->existsCalls}");
+$withDriver($countingDriver)->getUrl($s3Row, ['size' => 'thumbnail']);
+assert_test("The next request reuses the cached lookup", $countingDriver->existsCalls === 1, "calls: {$countingDriver->existsCalls}");
 
 // -------------------------------------------------------------
 // TEST SUITE 6: Backwards Compatibility URL Helpers

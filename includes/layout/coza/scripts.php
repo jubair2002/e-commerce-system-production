@@ -1,11 +1,10 @@
 <!--===============================================================================================-->	
 	<script src="<?= htmlspecialchars(url('assets/coza/vendor/jquery/jquery-3.2.1.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 <!--===============================================================================================-->
-	<script src="<?= htmlspecialchars(url('assets/coza/vendor/animsition/js/animsition.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
-<!--===============================================================================================-->
 	<script src="<?= htmlspecialchars(url('assets/coza/vendor/bootstrap/js/popper.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 	<script src="<?= htmlspecialchars(url('assets/coza/vendor/bootstrap/js/bootstrap.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 <!--===============================================================================================-->
+	<?php if (route_is('product')): ?>
 	<script src="<?= htmlspecialchars(url('assets/coza/vendor/select2/select2.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 	<script>
 		$(".js-select2").each(function(){
@@ -15,20 +14,12 @@
 			});
 		});
 	</script>
-<!--===============================================================================================-->
-	<script src="<?= htmlspecialchars(url('assets/coza/vendor/daterangepicker/moment.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
-	<script src="<?= htmlspecialchars(url('assets/coza/vendor/daterangepicker/daterangepicker.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+	<?php endif; ?>
 <!--===============================================================================================-->
 	<script src="<?= htmlspecialchars(url('assets/coza/vendor/slick/slick.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 	<script src="<?= htmlspecialchars(url('assets/coza/js/slick-custom.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 <!--===============================================================================================-->
-	<script src="<?= htmlspecialchars(url('assets/coza/vendor/parallax100/parallax100.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
-	<script>
-        if (typeof $('.parallax100').parallax100 === 'function') {
-            $('.parallax100').parallax100();
-        }
-	</script>
-<!--===============================================================================================-->
+	<?php if (route_is('product')): ?>
 	<script src="<?= htmlspecialchars(url('assets/coza/vendor/MagnificPopup/jquery.magnific-popup.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 	<script>
 		$('.gallery-lb').each(function() {
@@ -40,6 +31,7 @@
 		    });
 		});
 	</script>
+	<?php endif; ?>
 <!--===============================================================================================-->
 	<script defer src="<?= htmlspecialchars(url('assets/coza/vendor/isotope/isotope.pkgd.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 <!--===============================================================================================-->

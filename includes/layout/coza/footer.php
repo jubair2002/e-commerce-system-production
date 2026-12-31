@@ -212,23 +212,23 @@ try {
 			<div class="p-t-40">
 				<div class="flex-c-m flex-w p-b-18">
 					<span class="m-all-1">
-						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-01.png'), ENT_QUOTES, 'UTF-8') ?>" alt="ICON-PAY">
+						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-01.png'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="35" height="23" loading="lazy">
 					</span>
 					<span class="m-all-1">
-						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-02.png'), ENT_QUOTES, 'UTF-8') ?>" alt="ICON-PAY">
+						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-02.png'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="35" height="23" loading="lazy">
 					</span>
 					<span class="m-all-1">
-						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-03.png'), ENT_QUOTES, 'UTF-8') ?>" alt="ICON-PAY">
+						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-03.png'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="35" height="23" loading="lazy">
 					</span>
 					<span class="m-all-1">
-						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-04.png'), ENT_QUOTES, 'UTF-8') ?>" alt="ICON-PAY">
+						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-04.png'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="35" height="23" loading="lazy">
 					</span>
 					<span class="m-all-1">
-						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-05.png'), ENT_QUOTES, 'UTF-8') ?>" alt="ICON-PAY">
+						<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-pay-05.png'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="35" height="23" loading="lazy">
 					</span>
 				</div>
 
-				<p class="stext-107 cl6 txt-center">
+				<p class="stext-107 cl7 txt-center">
 					Copyright &copy;<?= date('Y') ?> <?= htmlspecialchars(setting('site_name', APP_NAME), ENT_QUOTES, 'UTF-8') ?>. All rights reserved.
 				</p>
 			</div>

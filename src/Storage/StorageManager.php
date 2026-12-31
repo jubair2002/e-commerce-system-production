@@ -35,6 +35,20 @@ class StorageManager
         'document' => ['application/pdf', 'application/json', 'text/csv', 'text/plain'],
     ];
 
+    // Responsive WebP variants generated per purpose: label => target width in px
+    public const VARIANT_SIZES = [
+        'product'  => ['thumb' => 300, 'card' => 600, 'detail' => 1200],
+        'banner'   => ['mobile' => 800, 'desktop' => 1600],
+        'branding' => ['thumb' => 300],
+    ];
+
+    // How long a variant lookup is remembered, so page renders do not query storage per image
+    private const VARIANT_FOUND_TTL   = 30 * 86400;
+    private const VARIANT_MISSING_TTL = 86400;
+
+    /** @var array<string, bool> Variant lookups already resolved during this request */
+    private array $variantExists = [];
+
     public const MIME_EXTENSIONS = [
         'image/jpeg'               => 'jpg',
         'image/pjpeg'              => 'jpg',
@@ -327,11 +341,10 @@ class StorageManager
         }
 
         // If storage failed on all drivers, clean up temp file and throw
-        if ($tempCleanup && file_exists($tempCleanup)) {
-            @unlink($tempCleanup);
-        }
-
         if (!$putSuccess) {
+            if ($tempCleanup && file_exists($tempCleanup)) {
+                @unlink($tempCleanup);
+            }
             throw new RuntimeException("Storage failure: unable to write file to primary or fallback storage providers.");
         }
 
@@ -376,9 +389,12 @@ class StorageManager
 
         $fileId = (int)$pdo->lastInsertId();
 
-        // 9. Generate responsive variants for products if applicable
-        if ($purpose === 'product' && $isImage && $fileId) {
-            $this->generateResponsiveVariants($fileId, $storageKey, $sourceToStore, $activeProvider);
+        // 9. Generate responsive variants if applicable, then drop the processed temp file they are built from
+        if ($isImage && $fileId) {
+            $this->generateResponsiveVariants($purpose, $storageKey, $sourceToStore, $activeProvider);
+        }
+        if ($tempCleanup && file_exists($tempCleanup)) {
+            @unlink($tempCleanup);
         }
 
         $activeDriver = $this->getDriver($activeProvider);
@@ -402,32 +418,116 @@ class StorageManager
     }
 
     /**
-     * Generate responsive WebP variants for a stored product image.
+     * Generate responsive WebP variants for a stored image. Returns the number stored.
      */
-    private function generateResponsiveVariants(int $parentFileId, string $parentKey, string $sourcePath, string $provider): void
+    private function generateResponsiveVariants(string $purpose, string $parentKey, string $sourcePath, string $provider): int
     {
-        $sizes = [
-            'thumb'  => 300,
-            'card'   => 600,
-            'detail' => 1200,
-        ];
-
         $driver = $this->getDriver($provider);
-        $pathInfo = pathinfo($parentKey);
-        $dir = $pathInfo['dirname'];
-        $filename = $pathInfo['filename'];
+        $stored = 0;
 
-        foreach ($sizes as $label => $targetW) {
+        foreach (self::VARIANT_SIZES[$purpose] ?? [] as $label => $targetW) {
             $variant = ImageProcessor::generateVariant($sourcePath, $targetW, 82);
-            if ($variant) {
-                $variantKey = "{$dir}/{$filename}_{$label}.webp";
-                $driver->put($variantKey, $variant['temp_path'], [
-                    'mime_type'  => 'image/webp',
-                    'visibility' => 'public',
-                ]);
-                @unlink($variant['temp_path']);
+            if (!$variant) {
+                continue;
+            }
+            $variantKey = self::variantKey($parentKey, $label);
+            $ok = $driver->put($variantKey, $variant['temp_path'], [
+                'mime_type'  => 'image/webp',
+                'visibility' => 'public',
+            ]);
+            @unlink($variant['temp_path']);
+            if ($ok) {
+                $this->rememberVariant($provider, $variantKey, true);
+                $stored++;
             }
         }
+
+        return $stored;
+    }
+
+    /**
+     * Create the variants an already-stored image is missing (used by bin/backfill-image-variants.php).
+     *
+     * @param array $row Row from the `files` table
+     * @return array{missing: string[], created: int}
+     */
+    public function backfillVariants(array $row, bool $dryRun = false): array
+    {
+        $purpose  = (string)$row['purpose'];
+        $provider = (string)$row['provider'];
+        $key      = (string)$row['storage_key'];
+        $driver   = $this->getDriver($provider);
+
+        $missing = [];
+        foreach (array_keys(self::VARIANT_SIZES[$purpose] ?? []) as $label) {
+            $variantKey = self::variantKey($key, $label);
+            $exists = $driver->exists($variantKey);
+            if ($exists) {
+                $this->rememberVariant($provider, $variantKey, true);
+            } else {
+                $missing[] = $label;
+            }
+        }
+        if ($dryRun || empty($missing)) {
+            return ['missing' => $missing, 'created' => 0];
+        }
+
+        $stream = $driver->getStream($key);
+        if (!is_resource($stream)) {
+            throw new RuntimeException("Could not read original image '{$key}' from {$provider}.");
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'backfill_');
+        try {
+            file_put_contents($tmp, $stream);
+            return ['missing' => $missing, 'created' => $this->generateResponsiveVariants($purpose, $key, $tmp, $provider)];
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+            @unlink($tmp);
+        }
+    }
+
+    private static function variantKey(string $parentKey, string $label): string
+    {
+        $pathInfo = pathinfo($parentKey);
+        return "{$pathInfo['dirname']}/{$pathInfo['filename']}_{$label}.webp";
+    }
+
+    private static function variantCacheKey(string $provider, string $variantKey): string
+    {
+        return "storage:variant:{$provider}:" . md5($variantKey);
+    }
+
+    private function rememberVariant(string $provider, string $variantKey, bool $exists): void
+    {
+        $cacheKey = self::variantCacheKey($provider, $variantKey);
+        $this->variantExists[$cacheKey] = $exists;
+        if (class_exists('\\FileCache')) {
+            \FileCache::set($cacheKey, $exists ? 1 : 0, $exists ? self::VARIANT_FOUND_TTL : self::VARIANT_MISSING_TTL);
+        }
+    }
+
+    /**
+     * Whether a variant exists, remembered across requests. On S3 every uncached lookup is a
+     * blocking network round trip, and listing pages need one per product image.
+     */
+    private function variantExists(StorageInterface $driver, string $variantKey): bool
+    {
+        $provider = $driver->getProviderName();
+        $cacheKey = self::variantCacheKey($provider, $variantKey);
+        if (isset($this->variantExists[$cacheKey])) {
+            return $this->variantExists[$cacheKey];
+        }
+
+        $cached = class_exists('\\FileCache') ? \FileCache::get($cacheKey) : null;
+        if ($cached !== null) {
+            return $this->variantExists[$cacheKey] = ((int)$cached === 1);
+        }
+
+        $exists = $driver->exists($variantKey);
+        $this->rememberVariant($provider, $variantKey, $exists);
+        return $exists;
     }
 
     /**
@@ -453,14 +553,11 @@ class StorageManager
                 $driver = $this->getDriver($row['provider']);
                 $driver->delete($row['storage_key']);
 
-                // Delete responsive variants if product
-                if ($row['purpose'] === 'product') {
-                    $pathInfo = pathinfo($row['storage_key']);
-                    $dir = $pathInfo['dirname'];
-                    $fn  = $pathInfo['filename'];
-                    foreach (['thumb', 'card', 'detail'] as $sizeLabel) {
-                        $driver->delete("{$dir}/{$fn}_{$sizeLabel}.webp");
-                    }
+                // Delete responsive variants
+                foreach (array_keys(self::VARIANT_SIZES[$row['purpose']] ?? []) as $sizeLabel) {
+                    $variantKey = self::variantKey($row['storage_key'], $sizeLabel);
+                    $driver->delete($variantKey);
+                    $this->rememberVariant($row['provider'], $variantKey, false);
                 }
             } catch (Throwable $e) {
                 error_log("[StorageManager::deleteFile] Error purging object from storage: " . $e->getMessage());
@@ -531,13 +628,12 @@ class StorageManager
         $driver = $this->getDriver($row['provider']);
         $key = $row['storage_key'];
 
-        // If specific responsive size requested for product image
-        if (!empty($opts['size']) && in_array($opts['size'], ['thumb', 'thumbnail', 'card', 'detail'], true)) {
-            $sizeLabel = ($opts['size'] === 'thumbnail') ? 'thumb' : $opts['size'];
-            $pathInfo = pathinfo($key);
-            $variantKey = "{$pathInfo['dirname']}/{$pathInfo['filename']}_{$sizeLabel}.webp";
+        // If specific responsive size requested
+        $sizeLabel = (($opts['size'] ?? '') === 'thumbnail') ? 'thumb' : (string)($opts['size'] ?? '');
+        if (isset(self::VARIANT_SIZES[$row['purpose'] ?? ''][$sizeLabel])) {
             // Only use variant key if it actually exists in storage; otherwise fall back safely to original key
-            if ($driver->exists($variantKey)) {
+            $variantKey = self::variantKey($key, $sizeLabel);
+            if ($this->variantExists($driver, $variantKey)) {
                 $key = $variantKey;
             }
         }

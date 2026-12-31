@@ -40,12 +40,21 @@ if ($showCategories) {
 
 $promoBanners = storefront_banners_get('promo_strip');
 
-$bannerHasCustomFont = false;
+// Google Fonts to load: only families a visible banner actually uses
+$bannerFontSpecs = [
+    'Hind Siliguri'    => 'Hind+Siliguri:wght@500;700',
+    'Lora'             => 'Lora:wght@600;700',
+    'Montserrat'       => 'Montserrat:wght@600;700',
+    'Oswald'           => 'Oswald:wght@500;700',
+    'Playfair Display' => 'Playfair+Display:wght@600;700',
+    'Poppins'          => 'Poppins:wght@500;700',
+    'Space Grotesk'    => 'Space+Grotesk:wght@500;700',
+];
+$bannerFontFamilies = [];
 foreach (array_merge($heroBanners, $categoryBanners, $promoBanners) as $bFontCheck) {
-    $tf = trim((string)($bFontCheck['title_font'] ?? ''));
-    if ($tf !== '' && $tf !== 'inherit') {
-        $bannerHasCustomFont = true;
-        break;
+    $family = trim(explode(',', (string)($bFontCheck['title_font'] ?? ''))[0], " '\"");
+    if (isset($bannerFontSpecs[$family])) {
+        $bannerFontFamilies[$family] = $bannerFontSpecs[$family];
     }
 }
 
@@ -219,10 +228,11 @@ include __DIR__ . '/includes/partials/header.php';
 ?>
 
 <!-- =================== HERO SLIDER =================== -->
-<?php if ($bannerHasCustomFont): ?>
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<?php if (!empty($bannerFontFamilies)):
+	$bannerFontHref = 'https://fonts.googleapis.com/css2?family=' . implode('&family=', $bannerFontFamilies) . '&display=swap';
+?>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;700&family=Lora:wght@600;700&family=Montserrat:wght@600;700&family=Oswald:wght@500;700&family=Playfair+Display:wght@600;700&family=Poppins:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="<?= htmlspecialchars($bannerFontHref, ENT_QUOTES, 'UTF-8') ?>" media="print" onload="this.onload=null;this.media='all'">
 <?php endif; ?>
 <?php if ($showHero): ?>
 <section class="section-slide">
@@ -258,7 +268,8 @@ include __DIR__ . '/includes/partials/header.php';
 							<source src="<?= htmlspecialchars($vidUrl, ENT_QUOTES, 'UTF-8') ?>" type="<?= str_ends_with(strtolower($vidUrl), '.webm') ? 'video/webm' : 'video/mp4' ?>">
 						</video>
 					<?php elseif ($bgImg !== ''): ?>
-						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; object-fit: cover; object-position: center;">
+						<?php $bgSet = image_variant_srcset($b['image'], ['mobile' => 800, 'desktop' => 1600]); ?>
+						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" <?php if ($bgSet !== ''): ?>srcset="<?= htmlspecialchars($bgSet, ENT_QUOTES, 'UTF-8') ?>" sizes="100vw"<?php endif; ?> <?= $idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"' ?> alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; object-fit: cover; object-position: center;">
 					<?php endif; ?>
 
 					<div class="<?= $hasMedia ? 'd-flex align-items-center' : 'container h-full' ?>" style="<?= $hasMedia ? 'position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; z-index: 2; background: linear-gradient(90deg, rgba(15,23,42,0.58) 0%, rgba(15,23,42,0.18) 65%, transparent 100%);' : '' ?>">
@@ -511,7 +522,8 @@ include __DIR__ . '/includes/partials/header.php';
 			?>
 			<a href="<?= htmlspecialchars($pBtnUrl, ENT_QUOTES, 'UTF-8') ?>" class="jp-promo-card" style="<?= $pImg === '' ? 'background: ' . $fallbackBg . ';' : 'background: #0f172a;' ?>">
 				<?php if ($pImg !== ''): ?>
-					<img src="<?= htmlspecialchars($pImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($pTitle, ENT_QUOTES, 'UTF-8') ?>" class="jp-promo-bg" loading="lazy">
+					<?php $pSet = image_variant_srcset($pb['image'], ['mobile' => 800, 'desktop' => 1600]); ?>
+					<img src="<?= htmlspecialchars($pImg, ENT_QUOTES, 'UTF-8') ?>" <?php if ($pSet !== ''): ?>srcset="<?= htmlspecialchars($pSet, ENT_QUOTES, 'UTF-8') ?>" sizes="(max-width: 767px) 100vw, 575px"<?php endif; ?> alt="<?= htmlspecialchars($pTitle, ENT_QUOTES, 'UTF-8') ?>" class="jp-promo-bg" loading="lazy">
 					<div class="jp-promo-overlay"></div>
 				<?php endif; ?>
 				<div class="jp-promo-content">
@@ -574,7 +586,7 @@ include __DIR__ . '/includes/partials/header.php';
 			<!-- Search product -->
 			<div class="dis-none panel-search w-full p-t-10 p-b-15">
 				<form action="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>" method="GET" class="bor8 dis-flex p-l-15">
-					<button type="submit" class="size-113 flex-c-m fs-16 cl2 hov-cl1 trans-04">
+					<button type="submit" class="size-113 flex-c-m fs-16 cl2 hov-cl1 trans-04" aria-label="Search">
 						<i class="zmdi zmdi-search"></i>
 					</button>
 

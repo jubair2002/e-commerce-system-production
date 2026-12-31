@@ -93,6 +93,15 @@ if ($topBarYiq >= 145) {
 		})();
 	</script>
 
+	<?php
+	// Open the connection to the image host (S3 / CDN) early; the TLS handshake is slow on mobile
+	$mediaUrl  = (string)(store_logo_url() ?? '');
+	$mediaHost = parse_url($mediaUrl, PHP_URL_HOST);
+	if ($mediaHost && $mediaHost !== explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]):
+	?>
+	<link rel="preconnect" href="<?= htmlspecialchars((parse_url($mediaUrl, PHP_URL_SCHEME) ?: 'https') . '://' . $mediaHost, ENT_QUOTES, 'UTF-8') ?>">
+	<?php endif; ?>
+
 	<?php if ($favUrl): ?>
 	<link rel="icon" type="image/png" href="<?= htmlspecialchars($favUrl, ENT_QUOTES, 'UTF-8') ?>">
 	<?php else: ?>
@@ -102,25 +111,25 @@ if ($topBarYiq >= 145) {
 <!--===============================================================================================-->
 	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/bootstrap/css/bootstrap.min.css'), ENT_QUOTES, 'UTF-8') ?>">
 <!--===============================================================================================-->
-	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/fonts/font-awesome-4.7.0/css/font-awesome.min.css'), ENT_QUOTES, 'UTF-8') ?>">
-<!--===============================================================================================-->
-	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/fonts/iconic/css/material-design-iconic-font.min.css'), ENT_QUOTES, 'UTF-8') ?>">
-<!--===============================================================================================-->
-	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/fonts/linearicons-v1.0.0/icon-font.min.css'), ENT_QUOTES, 'UTF-8') ?>">
-<!--===============================================================================================-->
-	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/animate/animate.css'), ENT_QUOTES, 'UTF-8') ?>">
+	<!-- Icon fonts and entrance animations: not needed for first paint, so they must not block it.
+	     Keep them above the site CSS: util.css has to win over the icon fonts' display rules. -->
+	<?php foreach ([
+		'assets/coza/fonts/font-awesome-4.7.0/css/font-awesome.min.css',
+		'assets/coza/fonts/iconic/css/material-design-iconic-font.min.css',
+		'assets/coza/vendor/animate/animate.css',
+	] as $deferredCss): $deferredHref = htmlspecialchars(url($deferredCss), ENT_QUOTES, 'UTF-8'); ?>
+	<link rel="stylesheet" href="<?= $deferredHref ?>" media="print" onload="this.onload=null;this.media='all'">
+	<noscript><link rel="stylesheet" href="<?= $deferredHref ?>"></noscript>
+	<?php endforeach; ?>
 <!--===============================================================================================-->
 	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/css-hamburgers/hamburgers.min.css'), ENT_QUOTES, 'UTF-8') ?>">
 <!--===============================================================================================-->
-	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/animsition/css/animsition.min.css'), ENT_QUOTES, 'UTF-8') ?>">
-<!--===============================================================================================-->
+	<?php if (route_is('product')): ?>
 	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/select2/select2.min.css'), ENT_QUOTES, 'UTF-8') ?>">
-<!--===============================================================================================-->
-	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/daterangepicker/daterangepicker.css'), ENT_QUOTES, 'UTF-8') ?>">
+	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/MagnificPopup/magnific-popup.css'), ENT_QUOTES, 'UTF-8') ?>">
+	<?php endif; ?>
 <!--===============================================================================================-->
 	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/slick/slick.css'), ENT_QUOTES, 'UTF-8') ?>">
-<!--===============================================================================================-->
-	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/MagnificPopup/magnific-popup.css'), ENT_QUOTES, 'UTF-8') ?>">
 <!--===============================================================================================-->
 	<link rel="stylesheet" type="text/css" href="<?= htmlspecialchars(url('assets/coza/vendor/perfect-scrollbar/perfect-scrollbar.css'), ENT_QUOTES, 'UTF-8') ?>">
 <!--===============================================================================================-->
@@ -137,16 +146,6 @@ if ($topBarYiq >= 145) {
 		window.CUSTOMER_LOGGED_IN = <?= (function_exists('customer_current') && customer_current() !== null) ? 'true' : 'false' ?>;
 	</script>
 	<style>
-		/* Progressive enhancement: Instant paint, prevent white flash */
-		body.animsition, .animsition {
-			opacity: 1 !important;
-			-webkit-animation: none !important;
-			animation: none !important;
-		}
-		.animsition-loading-1 {
-			display: none !important;
-		}
-
 		/* Dynamic Theme Accent & Top Bar Colors */
 		:root {
 			--theme-accent: <?= htmlspecialchars($themeAccent, ENT_QUOTES, 'UTF-8') ?>;
@@ -278,4 +277,4 @@ if ($topBarYiq >= 145) {
 		}
 	</style>
 </head>
-<body class="animsition">
+<body>

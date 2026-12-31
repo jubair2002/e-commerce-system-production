@@ -20,6 +20,10 @@ $fullImg      = product_image_url($p['image'] ?? null, 'full', $pid);
 $secondImgRaw = !empty($p['second_image']) ? $p['second_image'] : (function_exists('product_second_image') ? product_second_image($pid) : null);
 $secondImg    = !empty($secondImgRaw) ? ((function_exists('image_get_variant') ? image_get_variant((string)$secondImgRaw, 400, 'webp') : null) ?: product_image_url($secondImgRaw, 'thumbnail', $pid)) : null;
 $secondFull   = !empty($secondImgRaw) ? product_image_url($secondImgRaw, 'full', $pid) : null;
+$cardWidths   = ['thumbnail' => 300, 'card' => 600];
+$cardSizes    = '(max-width: 767px) 50vw, (max-width: 991px) 33vw, 270px';
+$primarySet   = image_variant_srcset($p['image'] ?? null, $cardWidths);
+$secondSet    = image_variant_srcset($secondImgRaw, $cardWidths);
 $productUrl   = route('product', ['slug' => $p['slug']]);
 $catSlug     = !empty($p['category_slug']) ? $p['category_slug'] : 'all';
 $itemCol     = !empty($productCardCol) ? $productCardCol : 'col-6 col-md-4 col-lg-3';
@@ -31,20 +35,26 @@ $extraClass  = !empty($productCardExtraClass) ? ' ' . $productCardExtraClass : '
 		<div class="block2-pic hov-img0 pos-relative">
 			<a href="<?= htmlspecialchars($productUrl, ENT_QUOTES, 'UTF-8') ?>" class="dis-block" title="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>">
 				<img src="<?= htmlspecialchars($primaryImg, ENT_QUOTES, 'UTF-8') ?>"
+				     <?php if ($primarySet !== ''): ?>srcset="<?= htmlspecialchars($primarySet, ENT_QUOTES, 'UTF-8') ?>" sizes="<?= $cardSizes ?>"<?php endif; ?>
 				     alt="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?>"
 				     class="block2-img-primary dis-block w-full trans-04"
 				     width="400" height="400"
 				     loading="lazy" decoding="async"
-				     style="width: 100%; aspect-ratio: 1/1; object-fit: cover;"
-				     onerror="if(!this.dataset.fallback){this.dataset.fallback='1';this.src='<?= htmlspecialchars($fullImg, ENT_QUOTES, 'UTF-8') ?>';}">
+				     style="width: 100%; height: auto; aspect-ratio: 1/1; object-fit: cover;"
+				     onerror="if(!this.dataset.fallback){this.dataset.fallback='1';this.removeAttribute('srcset');this.src='<?= htmlspecialchars($fullImg, ENT_QUOTES, 'UTF-8') ?>';}">
 				<?php if ($secondImg): ?>
+				<picture>
+				<!-- Touch screens cannot hover, so do not download the hover photo there -->
+				<source media="(hover: none)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
 				<img src="<?= htmlspecialchars($secondImg, ENT_QUOTES, 'UTF-8') ?>"
+				     <?php if ($secondSet !== ''): ?>srcset="<?= htmlspecialchars($secondSet, ENT_QUOTES, 'UTF-8') ?>" sizes="<?= $cardSizes ?>"<?php endif; ?>
 				     alt="<?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?> - alternate"
 				     class="block2-img-hover pos-absolute ab-t-l dis-block w-full h-full trans-04"
 				     width="400" height="400"
 				     loading="lazy" decoding="async"
 				     style="width: 100%; aspect-ratio: 1/1; object-fit: cover;"
-				     onerror="if(!this.dataset.fallback && '<?= htmlspecialchars($secondFull, ENT_QUOTES, 'UTF-8') ?>'){this.dataset.fallback='1';this.src='<?= htmlspecialchars($secondFull, ENT_QUOTES, 'UTF-8') ?>';}">
+				     onerror="if(!this.dataset.fallback && '<?= htmlspecialchars($secondFull, ENT_QUOTES, 'UTF-8') ?>'){this.dataset.fallback='1';this.removeAttribute('srcset');this.src='<?= htmlspecialchars($secondFull, ENT_QUOTES, 'UTF-8') ?>';}">
+				</picture>
 				<?php endif; ?>
 			</a>
 
@@ -105,9 +115,9 @@ $extraClass  = !empty($productCardExtraClass) ? ' ' . $productCardExtraClass : '
 			</div>
 
 			<div class="block2-txt-child2 flex-r p-t-3">
-				<a href="#" class="btn-addwish-b2 dis-block pos-relative js-addwish-b2" onclick="window.cozaToggleWishlist(<?= $pid ?>, this); return false;" title="Save to wishlist">
-					<img class="icon-heart1 dis-block trans-04" src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-heart-01.png'), ENT_QUOTES, 'UTF-8') ?>" alt="ICON">
-					<img class="icon-heart2 dis-block trans-04 ab-t-l" src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-heart-02.png'), ENT_QUOTES, 'UTF-8') ?>" alt="ICON">
+				<a href="#" class="btn-addwish-b2 dis-block pos-relative js-addwish-b2" onclick="window.cozaToggleWishlist(<?= $pid ?>, this); return false;" title="Save to wishlist" aria-label="Save <?= htmlspecialchars($p['name'], ENT_QUOTES, 'UTF-8') ?> to wishlist">
+					<img class="icon-heart1 dis-block trans-04" src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-heart-01.png'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="19" height="16">
+					<img class="icon-heart2 dis-block trans-04 ab-t-l" src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-heart-02.png'), ENT_QUOTES, 'UTF-8') ?>" alt="" width="19" height="16">
 				</a>
 			</div>
 		</div>

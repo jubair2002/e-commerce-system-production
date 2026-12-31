@@ -8,7 +8,7 @@ $siteBrand = trim((string)setting('site_name', ''));
 if ($siteBrand === '' || $siteBrand === 'PHP Admin Panel' || $siteBrand === 'Store') {
     $siteBrand = 'Jinish Potro';
 }
-$storeLogoUrl = store_logo_url();
+$storeLogoUrl = store_logo_url(null, 'thumb');
 $announcementText = trim((string)setting('announcement_bar_text', ''));
 $announcementEnabled = (int)setting('announcement_bar_enabled', '0') === 1 && $announcementText !== '';
 
@@ -279,11 +279,11 @@ if (!function_exists('coza_category_contains_slug')) {
 		<div class="modal-search-header flex-c-m trans-04 js-hide-modal-search">
 			<div class="container-search-header">
 				<button type="button" class="flex-c-m btn-hide-modal-search trans-04 js-hide-modal-search">
-					<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-close2.png'), ENT_QUOTES, 'UTF-8') ?>" alt="CLOSE">
+					<img src="<?= htmlspecialchars(url('assets/coza/images/icons/icon-close2.png'), ENT_QUOTES, 'UTF-8') ?>" alt="Close search" width="20" height="20" loading="lazy">
 				</button>
 
 				<form action="<?= htmlspecialchars(route('shop'), ENT_QUOTES, 'UTF-8') ?>" method="get" class="wrap-search-header flex-w p-l-15">
-					<button type="submit" class="flex-c-m trans-04">
+					<button type="submit" class="flex-c-m trans-04" aria-label="Search">
 						<i class="zmdi zmdi-search"></i>
 					</button>
 					<input class="plh3" type="text" name="q" placeholder="Search products..." value="<?= htmlspecialchars($_GET['q'] ?? '', ENT_QUOTES, 'UTF-8') ?>" autocomplete="off">

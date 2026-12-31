@@ -2052,6 +2052,18 @@ svg.i {
   transform: scale(1.05);
 }
 
+/* Wishlist heart: 31x32px tap area around the 19x16px icon */
+.block2 .btn-addwish-b2 {
+  box-sizing: content-box;
+  padding: 8px 6px;
+  margin: -8px -6px;
+}
+
+.block2 .btn-addwish-b2 .icon-heart2 {
+  top: 8px;
+  left: 6px;
+}
+
 .block2:hover .block2-pic .block2-img-primary,
 .block2-pic:hover .block2-img-primary {
   transform: scale(1.05);

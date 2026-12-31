@@ -977,8 +977,32 @@ function product_image_url(?string $image, string $size = 'full', ?int $productI
     );
 }
 
-/** Return URL to store logo (or null if none exists). */
-function store_logo_url(?string $logo = null): ?string
+/**
+ * Build a srcset from the stored variants of an image, e.g. ['thumbnail' => 300, 'card' => 600].
+ * Returns '' when the variants do not exist, so callers fall back to the plain src.
+ */
+function image_variant_srcset(?string $image, array $widths): string
+{
+    if (empty($image) || preg_match('#^(?:https?:|data:)#', $image) || !function_exists('storage')) {
+        return '';
+    }
+    try {
+        $original = storage()->getUrl($image);
+        $parts = [];
+        foreach ($widths as $size => $width) {
+            $variantUrl = storage()->getUrl($image, ['size' => $size]);
+            if ($variantUrl !== '' && $variantUrl !== $original) {
+                $parts[] = str_replace([' ', ','], ['%20', '%2C'], $variantUrl) . ' ' . (int)$width . 'w';
+            }
+        }
+        return implode(', ', $parts);
+    } catch (Throwable $e) {
+        return '';
+    }
+}
+
+/** Return URL to store logo (or null if none exists), optionally as a smaller stored variant. */
+function store_logo_url(?string $logo = null, ?string $size = null): ?string
 {
     $logo = $logo ?? (function_exists('setting') ? setting('store_logo') : null);
     if (empty($logo)) return null;
@@ -987,8 +1011,9 @@ function store_logo_url(?string $logo = null): ?string
     }
     if (function_exists('storage')) {
         try {
-            $storageUrl = storage()->getUrl($logo);
-            if (!empty($storageUrl) && str_starts_with($storageUrl, 'http')) {
+            $storageUrl = storage()->getUrl($logo, $size !== null ? ['size' => $size] : []);
+            $isVariant  = $size !== null && $storageUrl !== '' && $storageUrl !== storage()->getUrl($logo);
+            if (!empty($storageUrl) && ($isVariant || str_starts_with($storageUrl, 'http'))) {
                 return $storageUrl;
             }
         } catch (Throwable $e) {}
