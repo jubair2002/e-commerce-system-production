@@ -1702,10 +1702,28 @@ svg.i {
 }
 
 .item-slick1.jp-hero-has-media {
-  aspect-ratio: 3 / 1;
+  aspect-ratio: 12 / 5;
   height: auto !important;
-  min-height: 300px !important;
-  max-height: 600px !important;
+  min-height: 380px !important;
+  max-height: min(640px, 72vh) !important;
+}
+
+.jp-hero-media {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.jp-hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.58) 0%, rgba(15, 23, 42, 0.18) 65%, transparent 100%);
 }
 
 @media (max-width: 991px) {
@@ -1715,10 +1733,10 @@ svg.i {
     height: 50vh !important;
   }
   .item-slick1.jp-hero-has-media {
-    aspect-ratio: 16 / 7;
+    aspect-ratio: 2 / 1;
     height: auto !important;
-    min-height: 260px !important;
-    max-height: 440px !important;
+    min-height: 300px !important;
+    max-height: 460px !important;
   }
 }
 
@@ -1747,9 +1765,22 @@ svg.i {
 
 @media (max-width: 767px) {
   .item-slick1.jp-hero-has-media {
-    aspect-ratio: 16 / 9;
-    min-height: 210px !important;
-    max-height: 300px !important;
+    aspect-ratio: 5 / 4;
+    min-height: 290px !important;
+    max-height: 420px !important;
+  }
+  /* The photo is cropped at the sides here: favour the right, where banner subjects sit,
+     and move the text to the bottom so it does not cover them. */
+  .jp-hero-media {
+    object-position: 72% center;
+  }
+  .jp-hero-scrim .jp-hero-content {
+    justify-content: flex-end;
+    max-width: 100%;
+    padding-bottom: 22px !important;
+  }
+  .jp-hero-scrim {
+    background: linear-gradient(0deg, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.28) 48%, transparent 80%);
   }
   .jp-hero-content {
     padding-top: 16px !important;
@@ -1776,6 +1807,16 @@ svg.i {
 }
 
 /* Promo Strip Cards (Viable-inspired rounded dual/single promo cards) */
+.jp-promo-strip-sec {
+  padding-top: 40px;
+}
+
+@media (max-width: 767.98px) {
+  .jp-promo-strip-sec {
+    padding-top: 24px;
+  }
+}
+
 .jp-promo-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1837,6 +1878,8 @@ svg.i {
 }
 
 .jp-promo-eyebrow {
+  font-family: Poppins-SemiBold, sans-serif;
+  font-synthesis: none;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 1.8px;
@@ -1845,6 +1888,8 @@ svg.i {
 
 .jp-promo-title {
   margin: 0;
+  font-family: Poppins-Bold, sans-serif;
+  font-synthesis: none;
   font-size: 28px;
   font-weight: 800;
   line-height: 1.15;
@@ -1852,6 +1897,8 @@ svg.i {
 }
 
 .jp-promo-btn {
+  font-family: Poppins-SemiBold, sans-serif;
+  font-synthesis: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2017,12 +2064,30 @@ svg.i {
 }
 
 /* 3. Product Cards Typography, Image Hover & High Contrast */
+.block2 {
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #ffffff;
+  border: 1px solid #e8ebf0;
+  border-radius: 14px;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.block2:hover {
+  border-color: #d9dee6;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+}
+
+.block2-pic > span.pos-absolute {
+  border-radius: 6px !important;
+}
+
 .block2-pic {
   position: relative;
   overflow: hidden;
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
   background-color: #f8fafc;
 }
 
@@ -2183,6 +2248,7 @@ svg.i {
 
 .block2-txt {
   min-height: 44px;
+  padding: 12px 14px 14px !important;
 }
 
 .block2-txt .js-name-b2 {
@@ -2224,14 +2290,18 @@ svg.i {
     padding-bottom: 14px !important;
   }
 
-  .block2-pic {
-    aspect-ratio: 1 / 1;
-    border-radius: 2px !important;
-    overflow: hidden;
+  /* Line the cards up with the banners and headings */
+  .row:has(> .isotope-item) {
+    margin-left: -6px;
+    margin-right: -6px;
+  }
+
+  .block2 {
+    border-radius: 12px;
   }
 
   .block2-txt {
-    padding-top: 6px !important;
+    padding: 9px 10px 11px !important;
     min-height: 38px !important;
   }
 
@@ -2687,6 +2757,16 @@ svg.i {
 }
 
 /* Dark Product Cards */
+[data-theme="dark"] .block2 {
+  background-color: #111827;
+  border-color: #1f2937;
+}
+
+[data-theme="dark"] .block2:hover {
+  border-color: #334155;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
 [data-theme="dark"] .block2-txt .js-name-b2 {
   color: #f8fafc !important;
 }

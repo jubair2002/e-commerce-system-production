@@ -287,6 +287,7 @@ include __DIR__ . '/includes/header.php';
                   </option>
                 <?php endforeach; ?>
               </select>
+              <div class="form-text">Applies to this banner's title only. Store Default is Playfair Display on the hero slider and Poppins on other banners.</div>
             </div>
           </div>
 
@@ -374,7 +375,7 @@ include __DIR__ . '/includes/header.php';
               <input type="file" name="image" id="bannerImageInput" class="form-control" accept="image/png,image/jpeg,image/webp" onchange="onBannerImageSelected(this)">
               <input type="hidden" name="remove_image" id="removeBannerImageInput" value="0">
               <div class="form-text" id="bannerSizeHint">
-                Recommended sizes — <strong>Hero Slider:</strong> <code>1920 × 640 px</code> (3:1 wide) · <strong>Promo Strip:</strong> <code>1200 × 480 px</code> (5:2 landscape) · <strong>Category Showcase:</strong> <code>800 × 800 px</code> (1:1 square). Formats: JPG, PNG, WebP.
+                Recommended sizes — <strong>Hero Slider:</strong> <code>1920 × 800 px</code> (12:5 wide, main subject right of centre; phones crop the sides) · <strong>Promo Strip:</strong> <code>1200 × 480 px</code> (5:2 landscape) · <strong>Category Showcase:</strong> <code>800 × 800 px</code> (1:1 square). Formats: JPG, PNG, WebP.
               </div>
               <?php $bannerUrl = !empty($banner['image']) ? banner_image_url($banner['image']) : null; ?>
               <div id="bannerCurrentImageBox" class="mt-2 p-2 bg-white rounded border align-items-center gap-2 <?= $bannerUrl ? 'd-inline-flex' : 'd-none' ?>">
@@ -503,7 +504,9 @@ include __DIR__ . '/includes/header.php';
                 prevTitle.textContent = titleInput.value.trim() || 'Banner Title';
               }
               if (prevTitle && fontSelect) {
-                prevTitle.style.fontFamily = fontSelect.value || 'inherit';
+                // "Store Default" is not one font: the storefront uses a serif on the main banner
+                var storeDefault = placementSelect && placementSelect.value === 'hero' ? "'Playfair Display', Georgia, serif" : "'Poppins', sans-serif";
+                prevTitle.style.fontFamily = (!fontSelect.value || fontSelect.value === 'inherit') ? storeDefault : fontSelect.value;
               }
               if (prevTitle && titleColor) {
                 prevTitle.style.color = titleColor.value;

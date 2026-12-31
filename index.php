@@ -264,15 +264,15 @@ include __DIR__ . '/includes/partials/header.php';
 				?>
 				<div class="item-slick1 <?= $hasMedia ? 'jp-hero-has-media' : '' ?>" style="position: relative; overflow: hidden; <?= $hasMedia ? 'background: #0f172a;' : 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%);' ?>">
 					<?php if ($mediaType === 'video' && $vidUrl !== ''): ?>
-						<video autoplay muted loop playsinline style="position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; object-fit: cover; object-position: center;">
+						<video autoplay muted loop playsinline class="jp-hero-media">
 							<source src="<?= htmlspecialchars($vidUrl, ENT_QUOTES, 'UTF-8') ?>" type="<?= str_ends_with(strtolower($vidUrl), '.webm') ? 'video/webm' : 'video/mp4' ?>">
 						</video>
 					<?php elseif ($bgImg !== ''): ?>
 						<?php $bgSet = image_variant_srcset($b['image'], ['mobile' => 800, 'desktop' => 1600]); ?>
-						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" <?php if ($bgSet !== ''): ?>srcset="<?= htmlspecialchars($bgSet, ENT_QUOTES, 'UTF-8') ?>" sizes="100vw"<?php endif; ?> <?= $idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"' ?> alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" style="position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; object-fit: cover; object-position: center;">
+						<img src="<?= htmlspecialchars($bgImg, ENT_QUOTES, 'UTF-8') ?>" <?php if ($bgSet !== ''): ?>srcset="<?= htmlspecialchars($bgSet, ENT_QUOTES, 'UTF-8') ?>" sizes="100vw"<?php endif; ?> <?= $idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"' ?> alt="<?= htmlspecialchars($bTitle, ENT_QUOTES, 'UTF-8') ?>" class="jp-hero-media">
 					<?php endif; ?>
 
-					<div class="<?= $hasMedia ? 'd-flex align-items-center' : 'container h-full' ?>" style="<?= $hasMedia ? 'position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; z-index: 2; background: linear-gradient(90deg, rgba(15,23,42,0.58) 0%, rgba(15,23,42,0.18) 65%, transparent 100%);' : '' ?>">
+					<div class="<?= $hasMedia ? 'jp-hero-scrim d-flex align-items-center' : 'container h-full' ?>">
 						<div class="container h-full">
 							<div class="flex-col-l-m h-full jp-hero-content respon5">
 								<div class="layer-slick1 animated visible-false" data-appear="<?= $anim[0] ?>" data-delay="0">
@@ -501,7 +501,7 @@ include __DIR__ . '/includes/partials/header.php';
 
 <!-- =================== PROMO STRIP CARDS =================== -->
 <?php if (!empty($promoBanners)): ?>
-<section class="jp-promo-strip-sec bg0 p-t-10 p-b-40">
+<section class="jp-promo-strip-sec bg0 p-b-40">
 	<div class="container">
 		<div class="jp-promo-grid <?= count($promoBanners) === 1 ? 'jp-promo-grid-single' : '' ?>">
 			<?php foreach ($promoBanners as $pIdx => $pb):
