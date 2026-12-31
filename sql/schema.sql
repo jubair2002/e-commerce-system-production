@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `status`            ENUM('pending','processing','shipped','completed','cancelled')
                       NOT NULL DEFAULT 'pending',
   `notes`             TEXT          DEFAULT NULL,
+  `shipping_method_id` INT UNSIGNED DEFAULT NULL,
   `created_at`        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
