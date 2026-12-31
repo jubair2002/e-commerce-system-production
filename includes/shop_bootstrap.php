@@ -15,6 +15,7 @@ require_once __DIR__ . '/crypto.php';
 require_once __DIR__ . '/hooks.php';
 require_once __DIR__ . '/catalog.php';
 require_once __DIR__ . '/inventory.php';
+require_once __DIR__ . '/orders.php';
 require_once __DIR__ . '/mailer.php';
 require_once __DIR__ . '/customer_auth.php';
 require_once __DIR__ . '/images.php';

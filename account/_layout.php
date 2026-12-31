@@ -118,6 +118,7 @@ function account_layout_start(string $activeTab, string $title, ?array $customer
 
           <!-- Main Content Area -->
           <div class="col-lg-9">
+            <?php include __DIR__ . '/../includes/partials/flash_alerts.php'; ?>
     <?php
 }
 

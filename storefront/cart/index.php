@@ -33,7 +33,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $qty = (int)($_POST['quantity'] ?? $_POST['qty'] ?? 1);
 
         if ($qty < 1) $qty = 1;
-        if ($qty > 99) $qty = 99;
+        if ($qty > 999) $qty = 999; // same limit as the product page
 
         if ($pid <= 0) {
             if ($isAjax) $respondJson(false, 'Invalid product.');
@@ -218,14 +218,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 	<div class="container">
 
 		<!-- Flashes & Cart Notice Alerts -->
-		<?php foreach (get_flashes() as $f): ?>
-			<div class="alert alert-<?= htmlspecialchars($f['type'], ENT_QUOTES, 'UTF-8') ?> alert-dismissible fade show p-lr-20 p-tb-12 m-b-20" role="alert" style="border-radius: 10px;">
-				<?= htmlspecialchars($f['message'], ENT_QUOTES, 'UTF-8') ?>
-				<button type="button" class="close" data-dismiss="alert" aria-label="Close">
-					<span aria-hidden="true">&times;</span>
-				</button>
-			</div>
-		<?php endforeach; ?>
+		<?php include __DIR__ . '/../../includes/partials/flash_alerts.php'; ?>
 
 		<!-- Kept current by assets/coza/js/cart.js -->
 		<div id="cartPageRegion">

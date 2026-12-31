@@ -80,9 +80,11 @@
 						if (typeof callback === 'function') callback(msg);
 					}
 				},
-				error: function() {
-					swal('Error', 'Network or server error while adding to cart.', 'error');
-					if (typeof callback === 'function') callback('Network error');
+				error: function(xhr) {
+					// A refusal (e.g. not enough stock) also ends up here, with its reason
+					var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'Network or server error while adding to cart.';
+					swal('Notice', msg, 'error');
+					if (typeof callback === 'function') callback(msg);
 				}
 			});
 		};

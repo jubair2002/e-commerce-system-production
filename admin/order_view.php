@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_permission('orders.view', 'orders.manage');
 
+preorder_ensure_columns();
 $id = (int)($_GET['id'] ?? 0);
 
 $stmt = db()->prepare('SELECT * FROM orders WHERE id = :id LIMIT 1');
@@ -14,15 +15,6 @@ if (!$order) {
 }
 
 $pageTitle = 'Order ' . $order['order_number'];
-
-// Valid status transitions map
-$validTransitions = [
-    'pending'    => ['processing', 'cancelled'],
-    'processing' => ['shipped', 'cancelled'],
-    'shipped'    => ['completed', 'cancelled'],
-    'completed'  => ['cancelled'], // return / refund
-    'cancelled'  => [], // terminal
-];
 
 // ----- POST Actions: Status update & Shipping/Tracking details -----
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -54,8 +46,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'update_status') {
         $newStatus = trim((string)($_POST['status'] ?? ''));
         $note = trim((string)($_POST['note'] ?? ''));
-        $allowedTargetStatuses = $validTransitions[$order['status']] ?? [];
-
         $blockedByVendorReceipt = false;
         if ($newStatus === 'shipped') {
             $unrecCount = (int)db()->query("SELECT COUNT(*) FROM vendor_orders WHERE order_id = {$id} AND fulfillment_status <> 'cancelled' AND received_at IS NULL")->fetchColumn();
@@ -73,72 +63,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Do not transition
         } elseif ($newStatus === $order['status']) {
             flash('info', 'Status remains unchanged.');
-        } elseif (!in_array($newStatus, $allowedTargetStatuses, true)) {
-            flash('danger', 'Invalid status transition from ' . ucfirst($order['status']) . ' to ' . ucfirst($newStatus) . '.');
+        } elseif (($error = order_change_status($id, $newStatus, $note, $_SESSION['user']['id'] ?? null)) !== null) {
+            flash('danger', $error);
         } else {
-            $pdo = db();
-            $pdo->beginTransaction();
-            try {
-                $oldStatus = $order['status'];
-
-                $updateSql = "UPDATE orders SET status = :status";
-                $updateParams = [':status' => $newStatus, ':id' => $id];
-
-                // Auto-mark payment as paid when completed for COD
-                if ($newStatus === 'completed' && $order['payment_method'] === 'cod') {
-                    $updateSql .= ", payment_status = 'paid'";
-                }
-
-                $updateSql .= " WHERE id = :id";
-                $pdo->prepare($updateSql)->execute($updateParams);
-
-                // If cancelled -> atomic stock restore
-                if ($newStatus === 'cancelled') {
-                    stock_restore_for_order($id);
-                }
-
-                \App\Domain\Order\OrderSplitService::syncOrderStatus($pdo, $id, $newStatus);
-
-                // Update product_sales_summary in same transaction
-                if ($newStatus === 'completed' && $oldStatus !== 'completed') {
-                    product_sales_summary_record_order($id, $pdo);
-                } elseif ($newStatus === 'cancelled' && $oldStatus === 'completed') {
-                    product_sales_summary_reverse_order($id, $pdo);
-                }
-
-                // Insert into order_status_history
-                $uid = $_SESSION['user']['id'] ?? null;
-                $historyNote = $note ?: ('Status changed from ' . ucfirst($oldStatus) . ' to ' . ucfirst($newStatus));
-                $stmtHist = $pdo->prepare(
-                    "INSERT INTO order_status_history (order_id, status, note, user_id)
-                     VALUES (:oid, :st, :note, :uid)"
-                );
-                $stmtHist->execute([
-                    ':oid'  => $id,
-                    ':st'   => $newStatus,
-                    ':note' => $historyNote,
-                    ':uid'  => $uid,
-                ]);
-
-                $pdo->commit();
-
-                // Fire order.status_changed hook
-                hook_fire('order.status_changed', [
-                    'order_id'   => $id,
-                    'old_status' => $oldStatus,
-                    'new_status' => $newStatus,
-                    'note'       => $historyNote,
-                ]);
-
-                log_activity('order.status', "Order {$order['order_number']} status updated: {$oldStatus} -> {$newStatus}");
-                flash('success', "Order status successfully updated to " . ucfirst($newStatus) . ".");
-
-            } catch (Throwable $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
-                }
-                flash('danger', 'Error updating status: ' . $e->getMessage());
-            }
+            log_activity('order.status', "Order {$order['order_number']} status updated: {$order['status']} -> {$newStatus}");
+            flash('success', "Order status successfully updated to " . ucfirst($newStatus) . ".");
         }
         admin_redirect('order_view.php?id=' . $id);
     }
@@ -149,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $paymentStatus = trim((string)($_POST['payment_status'] ?? $order['payment_status']));
         $notes = trim((string)($_POST['notes'] ?? ''));
 
-        $allowedPay = ['unpaid', 'paid', 'refunded'];
+        $allowedPay = ['unpaid', 'partial', 'paid', 'refunded'];
         if (!in_array($paymentStatus, $allowedPay, true)) {
             $paymentStatus = $order['payment_status'];
         }
@@ -196,7 +125,7 @@ $statusBadge = [
     'cancelled'  => 'text-bg-secondary',
 ];
 
-$possibleTransitions = $validTransitions[$order['status']] ?? [];
+$possibleTransitions = order_next_statuses($order);
 
 $showPageTitle = false; // page renders its own heading block
 
@@ -316,7 +245,7 @@ include __DIR__ . '/includes/header.php';
         </div>
         <?php if ($order['payment_method'] === 'cod'): ?>
           <div class="small text-muted bg-light p-2 rounded border mt-2">
-            <i class="bi bi-info-circle text-primary"></i> Collect <strong><?= e(price($order['total'])) ?></strong> on delivery.
+            <i class="bi bi-info-circle text-primary"></i> Collect <strong><?= e(price(order_amount_due($order))) ?></strong> on delivery.
           </div>
         <?php endif; ?>
       </div>
@@ -589,6 +518,7 @@ $orderEmails = db()->query("SELECT id, template_slug, to_email, subject, status,
             <label class="form-label small fw-semibold text-muted">Payment Status</label>
             <select name="payment_status" class="form-select form-select-sm">
               <option value="unpaid" <?= $order['payment_status'] === 'unpaid' ? 'selected' : '' ?>>Unpaid</option>
+              <option value="partial" <?= $order['payment_status'] === 'partial' ? 'selected' : '' ?>>Partial (advance paid)</option>
               <option value="paid" <?= $order['payment_status'] === 'paid' ? 'selected' : '' ?>>Paid</option>
               <option value="refunded" <?= $order['payment_status'] === 'refunded' ? 'selected' : '' ?>>Refunded</option>
             </select>

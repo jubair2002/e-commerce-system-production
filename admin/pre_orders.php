@@ -1,7 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_permission('orders.view', 'orders.manage');
-require_once dirname(__DIR__) . '/includes/preorder.php';
 
 preorder_ensure_columns();
 $pageTitle = 'Pre-Orders';
@@ -13,7 +12,7 @@ $q            = trim((string)($_GET['q'] ?? ''));
 $allowed      = ['pending', 'processing', 'shipped', 'completed', 'cancelled'];
 
 $where = [
-    "(o.is_preorder = 1 OR EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND p.is_preorder = 1))"
+    'o.is_preorder = 1'
 ];
 $params = [];
 
@@ -33,7 +32,9 @@ $sqlWhere = implode(' AND ', $where);
 $st = $pdo->prepare(
     "SELECT o.*,
             (SELECT GROUP_CONCAT(CONCAT(oi.product_name, ' (x', oi.quantity, ')') SEPARATOR ', ')
-             FROM order_items oi WHERE oi.order_id = o.id) AS items_summary
+             FROM order_items oi WHERE oi.order_id = o.id) AS items_summary,
+            (SELECT SUM(oi.quantity) FROM order_items oi WHERE oi.order_id = o.id) AS units,
+            (SELECT -SUM(m.change_qty) FROM inventory_movements m WHERE m.order_id = o.id AND m.reason = 'order') AS units_reserved
      FROM orders o
      WHERE {$sqlWhere}
      ORDER BY o.id DESC
@@ -48,7 +49,7 @@ try {
     $cRows = $pdo->query(
         "SELECT o.status, COUNT(*) AS cnt
          FROM orders o
-         WHERE (o.is_preorder = 1 OR EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND p.is_preorder = 1))
+         WHERE o.is_preorder = 1
          GROUP BY o.status"
     )->fetchAll(PDO::FETCH_ASSOC) ?: [];
     foreach ($cRows as $cr) {
@@ -73,7 +74,7 @@ include __DIR__ . '/includes/header.php';
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
   <div>
     <h4 class="fw-bold mb-1">Pre-Orders</h4>
-    <div class="text-muted small">Dedicated fulfillment for pre-orders: partial advance payments (e.g. ৳500), extended sourcing stages, and tracking updates.</div>
+    <div class="text-muted small">Dedicated fulfillment for pre-orders: <?= PREORDER_ADVANCE_PERCENT ?>% advance payments, units reserved from new stock, sourcing stages, and tracking updates.</div>
   </div>
   <a href="<?= e(admin_url('orders.php?order_type=regular')) ?>" class="btn btn-outline-secondary btn-sm">
     <i class="bi bi-receipt me-1"></i> Regular Orders
@@ -129,7 +130,7 @@ include __DIR__ . '/includes/header.php';
         <?php foreach ($preOrders as $po):
           $adv = (float)($po['advance_paid'] ?? 0);
           $tot = (float)$po['total'];
-          $due = max(0, $tot - $adv);
+          $due = order_amount_due($po);
           $stgKey = $po['preorder_stage'] ?: 'awaiting_advance';
           $stgMeta = $stages[$stgKey] ?? ['label' => ucfirst(str_replace('_', ' ', $stgKey)), 'badge' => 'bg-secondary'];
         ?>
@@ -142,10 +143,15 @@ include __DIR__ . '/includes/header.php';
               <div class="fw-semibold"><?= e($po['customer_name']) ?></div>
               <div class="text-muted" style="font-size:0.72rem;"><?= e($po['customer_phone'] ?: $po['customer_email']) ?></div>
             </td>
-            <td class="text-muted" style="max-width:240px;"><?= e($po['items_summary'] ?? '—') ?></td>
+            <td class="text-muted" style="max-width:240px;">
+              <?= e($po['items_summary'] ?? '—') ?>
+              <?php if (in_array($po['status'], ['pending', 'processing'], true)): $has = (int)$po['units_reserved']; ?>
+                <div style="font-size:0.72rem;" class="<?= $has >= (int)$po['units'] ? 'text-success fw-semibold' : '' ?>"><?= $has ?> of <?= (int)$po['units'] ?> unit(s) reserved</div>
+              <?php endif; ?>
+            </td>
             <td class="text-end text-nowrap">
               <div class="fw-bold">৳<?= number_format($tot, 0) ?></div>
-              <div class="text-muted" style="font-size:0.72rem;">Paid: ৳<?= number_format($adv, 0) ?> · Due: ৳<?= number_format($due, 0) ?></div>
+              <div class="text-muted" style="font-size:0.72rem;">Advance: ৳<?= number_format($adv, 0) ?><?= (float)$po['advance_required'] > 0 ? ' of ৳' . number_format((float)$po['advance_required'], 0) : '' ?> · Due: ৳<?= number_format($due, 0) ?></div>
             </td>
             <td class="text-center">
               <span class="badge <?= $po['payment_status'] === 'paid' ? 'bg-success' : ($po['payment_status'] === 'partial' ? 'bg-info text-dark' : ($po['payment_status'] === 'refunded' ? 'bg-danger' : 'bg-warning text-dark')) ?>">

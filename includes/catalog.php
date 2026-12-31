@@ -266,15 +266,32 @@ function variant_effective_price(array $variant, array $product): float
     return (float)($product['price'] ?? 0.0);
 }
 
+/** Products shoppers may order without limit: pre-orders, back orders and products whose stock is not tracked. */
+function product_sells_without_stock(array $product): bool
+{
+    return !empty($product['is_preorder'])
+        || !empty($product['allow_backorder'])
+        || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0);
+}
+
+/** What shoppers are told: 'preorder', 'in_stock', 'backorder' or 'sold_out'. */
+function product_sale_state(array $product, int $stock): string
+{
+    if (!empty($product['is_preorder'])) {
+        return 'preorder';
+    }
+    if ($stock > 0 || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0)) {
+        return 'in_stock';
+    }
+    return !empty($product['allow_backorder']) ? 'backorder' : 'sold_out';
+}
+
 /**
- * Available quantity for a variant, honoring track_inventory and allow_backorder.
+ * Available quantity for a variant.
  */
 function variant_available_qty(array $variant, array $product): int
 {
-    if (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0) {
-        return 999999;
-    }
-    if (!empty($product['allow_backorder']) || !empty($product['is_preorder'])) {
+    if (product_sells_without_stock($product)) {
         return 999999;
     }
     return max(0, (int)($variant['stock'] ?? 0));
@@ -289,7 +306,7 @@ function product_available_qty(int $productId): int
     if (!$p) {
         return 0;
     }
-    if (!empty($p['allow_backorder']) || !empty($p['is_preorder'])) {
+    if (product_sells_without_stock($p)) {
         return 999999;
     }
 
@@ -553,12 +570,17 @@ function products_attach_card_data(array &$products): void
     // Attach accurate variant stock totals from v_product_stock
     $stockData = [];
     try {
-        $st = db()->prepare("SELECT product_id, total_stock, variant_count FROM v_product_stock WHERE product_id IN ($in)");
+        $st = db()->prepare(
+            "SELECT s.product_id, s.total_stock, s.variant_count, p.is_preorder
+             FROM v_product_stock s JOIN products p ON p.id = s.product_id
+             WHERE s.product_id IN ($in)"
+        );
         $st->execute($ids);
         foreach ($st->fetchAll() as $r) {
             $stockData[(int)$r['product_id']] = [
                 'total_stock'   => (int)$r['total_stock'],
                 'variant_count' => (int)$r['variant_count'],
+                'is_preorder'   => (int)$r['is_preorder'],
             ];
         }
     } catch (Throwable $e) {}
@@ -573,6 +595,7 @@ function products_attach_card_data(array &$products): void
         if (isset($stockData[$pid])) {
             $p['calculated_stock'] = $stockData[$pid]['total_stock'];
             $p['variant_count']    = $stockData[$pid]['variant_count'];
+            $p['is_preorder']      = $stockData[$pid]['is_preorder'];
         } else {
             $p['calculated_stock'] = (int)($p['stock'] ?? 0);
             $p['variant_count']    = 0;

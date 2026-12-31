@@ -1,6 +1,5 @@
 <?php
 require_once __DIR__ . '/../../includes/shop_bootstrap.php';
-require_once __DIR__ . '/../../includes/preorder.php';
 require_once __DIR__ . '/../../includes/RateLimiter.php';
 preorder_ensure_columns();
 if (session_status() === PHP_SESSION_NONE) {
@@ -257,7 +256,7 @@ include __DIR__ . '/../../includes/partials/header.php';
           <?php if ($isPreorderOrd):
             $advPaid = (float)($order['advance_paid'] ?? 0);
             $ordTot  = (float)($order['total'] ?? 0);
-            $dueBal  = max(0, $ordTot - $advPaid);
+            $dueBal  = order_amount_due($order);
           ?>
             <div class="alert alert-info py-2 px-3 small mb-3">
               <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -266,6 +265,9 @@ include __DIR__ . '/../../includes/partials/header.php';
                 <span><strong>Advance Paid:</strong> <?= e(price($advPaid)) ?></span>
                 <span><strong>Remaining Due:</strong> <?= e(price($dueBal)) ?></span>
               </div>
+              <?php if (($advanceDue = order_advance_due($order)) > 0): ?>
+                <div class="mt-1 pt-1 border-top border-info-subtle"><strong>Advance to pay now: <?= e(price($advanceDue)) ?></strong><br><?= nl2br(e(preorder_payment_text())) ?></div>
+              <?php endif; ?>
               <?php if (!empty($order['preorder_note'])): ?>
                 <div class="mt-1 pt-1 border-top border-info-subtle"><strong>Update:</strong> <?= e($order['preorder_note']) ?></div>
               <?php endif; ?>

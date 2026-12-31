@@ -16,12 +16,20 @@ require_once __DIR__ . '/../../includes/crypto.php';
 require_once __DIR__ . '/../../includes/hooks.php';
 require_once __DIR__ . '/../../includes/catalog.php';
 require_once __DIR__ . '/../../includes/inventory.php';
+require_once __DIR__ . '/../../includes/orders.php';
 require_once __DIR__ . '/../../includes/mailer.php';
 require_once __DIR__ . '/../../includes/analytics.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 if (current_panel() !== 'admin') {
     require_once __DIR__ . '/../../includes/customer_auth.php';
 }
+
+// Whichever screen the stock was added on, say why the figure is lower than entered
+hook_on('stock.reserved', function (array $e): void {
+    $name = (string)(product_get($e['product_id'])['name'] ?? 'Product');
+    $option = $e['variant_id'] ? (string)(variant_get($e['variant_id'])['label'] ?? '') : '';
+    flash('info', "{$name}" . ($option !== '' ? " ({$option})" : '') . ": {$e['units']} unit(s) reserved for waiting pre-orders. {$e['stock']} left to sell.");
+});
 
 function attempt_login(string $email, string $password): bool
 {

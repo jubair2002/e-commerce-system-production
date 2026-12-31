@@ -63,45 +63,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$canCancel) {
             flash('danger', 'This order can no longer be cancelled.');
         } else {
-            $pdo->beginTransaction();
-            try {
-                $stmtCancel = $pdo->prepare(
-                    "UPDATE orders
-                     SET status = 'cancelled', updated_at = NOW()
-                     WHERE id = :id AND customer_id = :cid AND status = 'pending'"
-                );
-                $stmtCancel->execute([':id' => $orderId, ':cid' => $cid]);
-
-                if ($stmtCancel->rowCount() === 1) {
-                    // Restore stock for cancelled order lines
-                    if (function_exists('stock_restore_for_order')) {
-                        stock_restore_for_order($orderId);
-                    }
-
-                    // Record status history
-                    $stmtH = $pdo->prepare(
-                        "INSERT INTO order_status_history (order_id, status, note, user_id, created_at)
-                         VALUES (:oid, 'cancelled', 'Cancelled by customer', NULL, NOW())"
-                    );
-                    $stmtH->execute([':oid' => $orderId]);
-
-                    $pdo->commit();
-
-                    hook_fire('order.status_changed', [
-                        'order_id'   => $orderId,
-                        'old_status' => 'pending',
-                        'new_status' => 'cancelled',
-                        'note'       => 'Cancelled by customer',
-                    ]);
-
-                    flash('success', 'Order #' . $orderNumber . ' has been cancelled successfully.');
-                } else {
-                    $pdo->rollBack();
-                    flash('danger', 'Order cancellation failed. The status may have already changed.');
-                }
-            } catch (Throwable $e) {
-                $pdo->rollBack();
-                flash('danger', 'An error occurred while cancelling your order.');
+            $error = order_change_status($orderId, 'cancelled', 'Cancelled by customer', null, 'pending');
+            if ($error === null) {
+                flash('success', 'Order #' . $orderNumber . ' has been cancelled successfully.');
+            } else {
+                flash('danger', 'Order cancellation failed. The status may have already changed.');
             }
         }
         header('Location: ' . shop_url('account/order.php?o=' . urlencode($orderNumber)));
@@ -123,36 +89,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $desiredQty = max(1, (int)$it['quantity']);
 
             $p = product_get($productId);
-            if (!$p || ($p['status'] ?? '') !== 'published' || !empty($p['deleted_at'])) {
+            if (!product_is_publicly_visible($p)) {
                 $skipped[] = $it['product_name'] . ' (No longer available)';
                 continue;
             }
 
-            $availableStock = null;
-            if ($variantId) {
-                $v = variant_get($variantId);
-                if (!$v || empty($v['is_active'])) {
+            if (($p['product_type'] ?? 'simple') === 'variable') {
+                $v = $variantId ? variant_get($variantId) : null;
+                if (!$v || (int)$v['product_id'] !== $productId || $v['status'] !== 'active') {
                     $skipped[] = $it['product_name'] . ' - ' . ($it['variant_label'] ?: 'Option') . ' (Unavailable)';
                     continue;
                 }
-                $availableStock = (int)$v['stock_quantity'];
+                $available = variant_available_qty($v, $p);
             } else {
-                if (!empty($p['manage_stock'])) {
-                    $availableStock = (int)$p['stock_quantity'];
-                }
+                $variantId = null;
+                $available = product_available_qty($productId);
             }
 
-            if ($availableStock !== null) {
-                if ($availableStock <= 0) {
-                    $skipped[] = $it['product_name'] . ' (Out of stock)';
-                    continue;
-                }
-                if ($desiredQty > $availableStock) {
-                    $qtyToAdd = $availableStock;
-                    cart_add($productId, $variantId, $qtyToAdd);
-                    $added[] = $it['product_name'] . " ({$qtyToAdd} added, stock limited)";
-                    continue;
-                }
+            // Leave out what is already in the cart
+            $available -= (int)(cart_raw()[cart_key($productId, $variantId)] ?? 0);
+            if ($available <= 0) {
+                $skipped[] = $it['product_name'] . ' (Out of stock)';
+                continue;
+            }
+            if ($desiredQty > $available) {
+                cart_add($productId, $variantId, $available);
+                $added[] = $it['product_name'] . " ({$available} added, stock limited)";
+                continue;
             }
 
             cart_add($productId, $variantId, $desiredQty);
@@ -370,6 +333,21 @@ account_layout_start('orders', 'Order ' . $order['order_number'], $customer);
         <span>Total</span>
         <span class="text-primary"><?= e(price($order['total'])) ?></span>
       </div>
+      <?php if ((float)($order['advance_paid'] ?? 0) > 0): ?>
+        <div class="d-flex justify-content-between small mb-2">
+          <span>Advance Paid</span>
+          <span class="fw-semibold">-<?= e(price($order['advance_paid'])) ?></span>
+        </div>
+        <div class="d-flex justify-content-between small fw-bold mb-3">
+          <span>Balance Due</span>
+          <span><?= e(price(order_amount_due($order))) ?></span>
+        </div>
+      <?php endif; ?>
+      <?php if (($advanceDue = order_advance_due($order)) > 0): ?>
+        <div class="alert alert-info small mb-3">
+          <strong>Advance to pay now: <?= e(price($advanceDue)) ?></strong><br><?= nl2br(e(preorder_payment_text())) ?>
+        </div>
+      <?php endif; ?>
       <div class="p-2 bg-light rounded text-center small text-muted">
         Payment: <strong><?= strtoupper(e($order['payment_method'])) ?></strong> &bull; Status: <strong class="text-capitalize"><?= e($order['payment_status']) ?></strong>
       </div>

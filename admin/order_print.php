@@ -150,7 +150,7 @@ $storeLogo = setting('store_logo', '');
           <i class="bi bi-cash-stack"></i> CASH ON DELIVERY
         </div>
         <div class="fs-4 fw-bolder text-dark">
-          AMOUNT TO COLLECT: <?= htmlspecialchars(format_price($order['total']), ENT_QUOTES, 'UTF-8') ?>
+          AMOUNT TO COLLECT: <?= htmlspecialchars(format_price(order_amount_due($order)), ENT_QUOTES, 'UTF-8') ?>
         </div>
         <div class="small text-muted mt-1">
           Courier must collect the exact amount before handing over the parcel.
@@ -246,6 +246,16 @@ $storeLogo = setting('store_logo', '');
           <td colspan="5" class="text-end">Grand Total</td>
           <td class="text-end"><?= htmlspecialchars(format_price($order['total']), ENT_QUOTES, 'UTF-8') ?></td>
         </tr>
+        <?php if ((float)($order['advance_paid'] ?? 0) > 0): ?>
+          <tr>
+            <td colspan="5" class="text-end fw-medium">Advance Paid</td>
+            <td class="text-end">-<?= htmlspecialchars(format_price($order['advance_paid']), ENT_QUOTES, 'UTF-8') ?></td>
+          </tr>
+          <tr class="fw-bold">
+            <td colspan="5" class="text-end">Balance Due</td>
+            <td class="text-end"><?= htmlspecialchars(format_price(order_amount_due($order)), ENT_QUOTES, 'UTF-8') ?></td>
+          </tr>
+        <?php endif; ?>
       </tfoot>
     </table>
 

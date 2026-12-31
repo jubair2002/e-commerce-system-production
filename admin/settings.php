@@ -723,6 +723,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'cod_max_order'              => ['type' => 'decimal', 'min' => 0],
             'bank_transfer_enabled'      => ['type' => 'bool'],
             'bank_transfer_instructions' => ['type' => 'text'],
+            'preorder_payment_info'      => ['type' => 'text'],
             'order_number_prefix'        => ['type' => 'text'],
             'antispam_orders_limit'      => ['type' => 'int', 'min' => 1, 'max' => 50],
         ];
@@ -1993,6 +1994,13 @@ include __DIR__ . '/includes/header.php';
               <label class="form-label small fw-semibold">Bank Instructions Text</label>
               <textarea name="bank_transfer_instructions" class="form-control" rows="3" placeholder="Bank name, account number, branch, routing code..."><?= e(setting('bank_transfer_instructions', '')) ?></textarea>
             </div>
+          </div>
+
+          <h6 class="fw-bold border-bottom pb-2 mb-3">Pre-Order Advance (<?= PREORDER_ADVANCE_PERCENT ?>%)</h6>
+          <div class="mb-4">
+            <label class="form-label small fw-semibold" for="preorderPaymentInfo">How to Pay the Advance</label>
+            <textarea name="preorder_payment_info" id="preorderPaymentInfo" class="form-control" rows="3" placeholder="bKash / Nagad: 01XXXXXXXXX (Personal). Use your order number as reference."><?= e(setting('preorder_payment_info', '')) ?></textarea>
+            <div class="form-text">Shown to the customer after a pre-order and in the confirmation email. Leave it empty and they are told that you will contact them.</div>
           </div>
 
           <button type="submit" class="btn btn-primary px-4">

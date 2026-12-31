@@ -61,8 +61,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stP->execute([':m' => $mult]);
                 }
                 if ($bulkStock !== '' && is_numeric($bulkStock) && (int)$bulkStock >= 0) {
-                    $stS = db()->prepare("UPDATE products SET stock = :stk WHERE id IN ($inClause) AND product_type = 'simple' AND deleted_at IS NULL");
-                    $stS->execute([':stk' => (int)$bulkStock]);
+                    $simple = db()->query("SELECT id, stock FROM products WHERE id IN ($inClause) AND product_type = 'simple' AND deleted_at IS NULL")->fetchAll(PDO::FETCH_KEY_PAIR);
+                    foreach ($simple as $pid => $current) {
+                        stock_adjust((int)$pid, null, (int)$bulkStock - (int)$current, 'manual_adjust', null, 'Bulk stock update');
+                    }
                 }
                 log_activity('product.bulk_edit', 'Bulk edited ' . count($selectedIds) . ' products');
                 flash('success', count($selectedIds) . ' product(s) updated.');
@@ -617,6 +619,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                     const totalEl = document.getElementById('modal_total_stock');
                     if (totalEl) totalEl.textContent = updateRes.total_stock;
+
+                    if (updateRes.notice) alert(updateRes.notice);
 
                     // Update row badge in main table
                     const badgeCol = document.getElementById(`stock_badge_col_${pid}`);

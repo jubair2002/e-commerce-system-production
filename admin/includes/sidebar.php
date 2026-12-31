@@ -185,7 +185,7 @@ $canSeeConfig = has_permission(
                   <?php
                     try {
                       $pendingPreCount = (int) db()->query(
-                        "SELECT COUNT(*) FROM orders o WHERE o.status = 'pending' AND EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND p.is_preorder = 1)"
+                        "SELECT COUNT(*) FROM orders WHERE status = 'pending' AND is_preorder = 1"
                       )->fetchColumn();
                     } catch (Throwable $e) { $pendingPreCount = 0; }
                   ?>

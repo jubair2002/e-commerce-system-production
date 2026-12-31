@@ -89,7 +89,7 @@ foreach ($categoryIds as $idx => $cidVal) {
 $where  = [\App\Domain\Catalog\Visibility::publicSql('p'), 'p.category_id IN (' . implode(', ', $catPlaceholders) . ')'];
 
 if ($inStockOnly === '1') {
-    $where[] = '(p.track_inventory = 0 OR p.allow_backorder = 1 OR COALESCE(vps.total_stock, p.stock) > 0)';
+    $where[] = '(p.track_inventory = 0 OR p.allow_backorder = 1 OR p.is_preorder = 1 OR COALESCE(vps.total_stock, p.stock) > 0)';
 }
 if ($onSaleOnly === '1') {
     $where[] = '(p.sale_price IS NOT NULL AND p.sale_price > 0 AND p.sale_price < p.price)';

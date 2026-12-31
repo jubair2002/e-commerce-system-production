@@ -4,19 +4,7 @@ require_permission('orders.view', 'orders.manage');
 
 $pageTitle = 'Orders';
 
-// Helper for allowed status transitions
-function is_valid_status_transition(string $from, string $to): bool
-{
-    if ($from === $to) return true;
-    $validTransitions = [
-        'pending'    => ['processing', 'cancelled'],
-        'processing' => ['shipped', 'cancelled'],
-        'shipped'    => ['completed', 'cancelled'],
-        'completed'  => ['cancelled'], // return / refund
-        'cancelled'  => [], // terminal
-    ];
-    return in_array($to, $validTransitions[$from] ?? [], true);
-}
+preorder_ensure_columns();
 
 // ----- POST Actions: Single delete, Bulk status update -----
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -26,9 +14,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'delete') {
         require_permission('orders.delete');
         $id = (int)($_POST['id'] ?? 0);
-        $stmt = db()->prepare('SELECT order_number FROM orders WHERE id = :id');
+        $stmt = db()->prepare('SELECT order_number, status FROM orders WHERE id = :id');
         $stmt->execute([':id' => $id]);
         if ($o = $stmt->fetch()) {
+            // Goods that never left go back into stock
+            if (in_array($o['status'], ['pending', 'processing'], true)) {
+                stock_restore_for_order($id);
+            }
             db()->prepare('DELETE FROM orders WHERE id = :id')->execute([':id' => $id]);
             log_activity('order.delete', 'Deleted order ' . $o['order_number']);
             flash('success', 'Order ' . $o['order_number'] . ' deleted.');
@@ -54,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             admin_redirect('orders.php');
         }
 
-        $pdo = db();
+        $current = db()->prepare('SELECT status FROM orders WHERE id = ?');
         $updatedCount = 0;
         $skippedCount = 0;
 
@@ -62,81 +54,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $oid = (int)$rawId;
             if ($oid <= 0) continue;
 
-            $pdo->beginTransaction();
-            try {
-                $stmt = $pdo->prepare("SELECT id, order_number, status, payment_method, payment_status, stock_restored FROM orders WHERE id = :id FOR UPDATE");
-                $stmt->execute([':id' => $oid]);
-                $ord = $stmt->fetch();
+            $current->execute([$oid]);
+            if ($current->fetchColumn() === $targetStatus) continue;
 
-                if (!$ord) {
-                    $pdo->rollBack();
-                    $skippedCount++;
-                    continue;
-                }
-
-                $oldStatus = $ord['status'];
-                if ($oldStatus === $targetStatus) {
-                    $pdo->rollBack();
-                    continue;
-                }
-
-                if (!is_valid_status_transition($oldStatus, $targetStatus)) {
-                    $pdo->rollBack();
-                    $skippedCount++;
-                    continue;
-                }
-
-                // Update order status
-                $updateSql = "UPDATE orders SET status = :status";
-                $updateParams = [':status' => $targetStatus, ':id' => $oid];
-
-                if ($targetStatus === 'completed' && $ord['payment_method'] === 'cod') {
-                    $updateSql .= ", payment_status = 'paid'";
-                }
-
-                $updateSql .= " WHERE id = :id";
-                $pdo->prepare($updateSql)->execute($updateParams);
-
-                // If cancelled -> stock restore once
-                if ($targetStatus === 'cancelled') {
-                    stock_restore_for_order($oid);
-                }
-
-                \App\Domain\Order\OrderSplitService::syncOrderStatus($pdo, $oid, $targetStatus);
-
-                // Update product_sales_summary in same transaction
-                if ($targetStatus === 'completed' && $oldStatus !== 'completed') {
-                    product_sales_summary_record_order($oid, $pdo);
-                } elseif ($targetStatus === 'cancelled' && $oldStatus === 'completed') {
-                    product_sales_summary_reverse_order($oid, $pdo);
-                }
-
-                // Order status history
-                $uid = $_SESSION['user']['id'] ?? null;
-                $pdo->prepare(
-                    "INSERT INTO order_status_history (order_id, status, note, user_id)
-                     VALUES (:oid, :st, :note, :uid)"
-                )->execute([
-                    ':oid'  => $oid,
-                    ':st'   => $targetStatus,
-                    ':note' => "Bulk status updated to {$targetStatus} by admin",
-                    ':uid'  => $uid,
-                ]);
-
-                $pdo->commit();
+            if (order_change_status($oid, $targetStatus, "Bulk status updated to {$targetStatus} by admin", current_user()['id'] ?? null) === null) {
                 $updatedCount++;
-
-                hook_fire('order.status_changed', [
-                    'order_id'   => $oid,
-                    'old_status' => $oldStatus,
-                    'new_status' => $targetStatus,
-                    'note'       => 'Bulk update',
-                ]);
-
-            } catch (Throwable $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
-                }
+            } else {
                 $skippedCount++;
             }
         }
@@ -178,9 +101,9 @@ if (in_array($payStatus, $allowedPayStatuses, true)) {
     $params[':pst'] = $payStatus;
 }
 if ($orderType === 'preorder') {
-    $where[] = "EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = orders.id AND p.is_preorder = 1)";
+    $where[] = 'is_preorder = 1';
 } elseif ($orderType === 'regular') {
-    $where[] = "NOT EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = orders.id AND p.is_preorder = 1)";
+    $where[] = 'is_preorder = 0';
 }
 if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
     $where[] = 'created_at >= :df';
@@ -261,7 +184,7 @@ $pages = max(1, (int) ceil($total / $perPage));
 
 $stmt = db()->prepare(
     "SELECT o.id, o.order_number, o.customer_name, o.customer_email, o.customer_phone, o.total,
-            o.status, o.payment_status, o.payment_method, o.created_at
+            o.status, o.payment_status, o.payment_method, o.created_at, o.is_preorder
      FROM orders o
      $whereSql
      ORDER BY o.created_at DESC
@@ -273,8 +196,7 @@ $stmt->bindValue(':off', $offset,  PDO::PARAM_INT);
 $stmt->execute();
 $rows = $stmt->fetchAll() ?: [];
 
-// Batch load item counts and pre-order flags for current page orders
-$preorderMap = [];
+// Batch load item counts for current page orders
 if (!empty($rows)) {
     $orderIds = array_column($rows, 'id');
     $inClause = implode(',', array_map('intval', $orderIds));
@@ -283,14 +205,6 @@ if (!empty($rows)) {
     while ($cRow = $cntStmt->fetch()) {
         $counts[$cRow['order_id']] = (int)$cRow['cnt'];
     }
-    try {
-        $preStmt = db()->query(
-            "SELECT DISTINCT oi.order_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id IN ($inClause) AND p.is_preorder = 1"
-        );
-        while ($pr = $preStmt->fetch(PDO::FETCH_ASSOC)) {
-            $preorderMap[(int)$pr['order_id']] = true;
-        }
-    } catch (Throwable $e) {}
     foreach ($rows as &$r) {
         $r['item_count'] = $counts[$r['id']] ?? 0;
     }
@@ -517,7 +431,7 @@ try {
                   <input type="checkbox" name="selected_orders[]" value="<?= (int)$r['id'] ?>" class="form-check-input order-select">
                 </td>
                 <td>
-                  <?php $isPre = !empty($preorderMap[(int)$r['id']]); ?>
+                  <?php $isPre = !empty($r['is_preorder']); ?>
                   <a href="<?= e(admin_url(($isPre ? 'pre_order_view.php?id=' : 'order_view.php?id=') . $r['id'])) ?>" class="fw-bold text-decoration-none">
                     <?= e($r['order_number']) ?>
                   </a>

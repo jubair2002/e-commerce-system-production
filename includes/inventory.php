@@ -67,6 +67,19 @@ function stock_adjust(
 
         $stockAfter = 0;
 
+        // A pre-order only takes what is on the shelf, often nothing. Record that
+        // amount, so cancelling gives back exactly what was taken.
+        if ($delta < 0 && $isPreorder) {
+            $stmtHand = $variantId !== null
+                ? $pdo->prepare("SELECT stock FROM product_variants WHERE id = ? FOR UPDATE")
+                : $pdo->prepare("SELECT stock FROM products WHERE id = ? FOR UPDATE");
+            $stmtHand->execute([$variantId ?? $productId]);
+            $asked = -$delta;
+            $delta = -min($asked, max(0, (int)$stmtHand->fetchColumn()));
+            $note  = trim((string)$note . ' (pre-order: ' . $asked . ' ordered, ' . -$delta . ' taken from stock)');
+        }
+        $needsStock = $delta < 0 && $trackInventory && !$allowBackorder && !$isPreorder;
+
         if ($variantId !== null) {
             // Check variant existence
             $stmtV = $pdo->prepare(
@@ -81,13 +94,7 @@ function stock_adjust(
             }
 
             // Negative delta requires atomic conditional check when tracking is enabled and backorders are disallowed
-            if ($delta < 0 && $isPreorder) {
-                // Keep variant stock non-negative for pre-order items
-                $stmtUpdateV = $pdo->prepare(
-                    "UPDATE product_variants SET stock = GREATEST(0, stock + :delta) WHERE id = :id"
-                );
-                $stmtUpdateV->execute([':delta' => $delta, ':id' => $variantId]);
-            } elseif ($delta < 0 && $trackInventory && !$allowBackorder) {
+            if ($needsStock) {
                 $stmtUpdate = $pdo->prepare(
                     "UPDATE product_variants
                      SET stock = stock + :delta
@@ -113,12 +120,7 @@ function stock_adjust(
             $stockAfter = (int)$stmtAfter->fetchColumn();
         } else {
             // Simple product
-            if ($delta < 0 && $isPreorder) {
-                $stmtUpdate = $pdo->prepare(
-                    "UPDATE products SET stock = GREATEST(0, stock + :delta) WHERE id = :id"
-                );
-                $stmtUpdate->execute([':delta' => $delta, ':id' => $productId]);
-            } elseif ($delta < 0 && $trackInventory && !$allowBackorder) {
+            if ($needsStock) {
                 $stmtUpdate = $pdo->prepare(
                     "UPDATE products
                      SET stock = stock + :delta
@@ -169,12 +171,23 @@ function stock_adjust(
             ':note'   => $note,
         ]);
 
+        $reserved = $delta > 0 ? stock_reserve_for_preorders($productId, $variantId, $stockAfter) : 0;
+        $stockAfter -= $reserved;
+
         if (!$inTx) {
             $pdo->commit();
         }
+        if ($reserved > 0) {
+            hook_fire('stock.reserved', [
+                'product_id' => $productId,
+                'variant_id' => $variantId,
+                'units'      => $reserved,
+                'stock'      => $stockAfter,
+            ]);
+        }
 
         // Post-adjustment: verify low stock and trigger hooks/notifications
-        stock_check_low($productId, $variantId);
+        stock_check_low($productId, $variantId, $stockAfter);
 
         // Back-in-stock notifications when stock rises above 0
         if ($delta > 0 && $stockAfter > 0 && function_exists('mail_queue')) {
@@ -220,19 +233,87 @@ function stock_adjust(
 }
 
 /**
+ * Set units on hand aside for the pre-orders waiting for them: orders with an advance
+ * first, then the oldest. They are booked like any sale, so the stock figure shows only
+ * what is free to sell, and cancelling the order releases them again.
+ * Runs inside the transaction of stock_adjust().
+ *
+ * @return int Units set aside
+ */
+function stock_reserve_for_preorders(int $productId, ?int $variantId, int $onHand): int
+{
+    if ($onHand <= 0) {
+        return 0;
+    }
+    $pdo = db();
+    try {
+        // An order that is being changed right now is skipped, not waited for
+        $st = $pdo->prepare(
+            "SELECT o.id, o.order_number, oi.quantity
+             FROM orders o JOIN order_items oi ON oi.order_id = o.id
+             WHERE oi.product_id = ? AND oi.variant_id <=> ?
+               AND o.is_preorder = 1 AND o.stock_restored = 0 AND o.status IN ('pending', 'processing')
+             ORDER BY (o.advance_paid > 0 OR o.payment_status = 'paid') DESC, o.id
+             FOR UPDATE OF o SKIP LOCKED"
+        );
+        $st->execute([$productId, $variantId]);
+        $waiting = $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        if ($e->getCode() !== '42S22') {
+            throw $e;
+        }
+        // The pre-order columns do not exist yet, so nobody is waiting
+        error_log('stock_reserve_for_preorders: ' . $e->getMessage());
+        return 0;
+    }
+
+    // FOR SHARE reads the latest ledger, not the one from when the transaction began
+    $stTaken = $pdo->prepare(
+        "SELECT COALESCE(-SUM(change_qty), 0) FROM inventory_movements
+         WHERE order_id = ? AND product_id = ? AND variant_id <=> ? AND reason = 'order' FOR SHARE"
+    );
+    $stBook = $pdo->prepare(
+        "INSERT INTO inventory_movements (product_id, variant_id, change_qty, stock_after, reason, order_id, user_id, actor_type, note)
+         VALUES (?, ?, ?, ?, 'order', ?, ?, 'system', ?)"
+    );
+    $left = $onHand;
+    foreach ($waiting as $order) {
+        $stTaken->execute([$order['id'], $productId, $variantId]);
+        $units = min($left, (int)$order['quantity'] - (int)$stTaken->fetchColumn());
+        if ($units <= 0) {
+            continue;
+        }
+        $left -= $units;
+        $stBook->execute([
+            $productId, $variantId, -$units, $left, $order['id'],
+            $_SESSION['user']['id'] ?? null, "Reserved for pre-order {$order['order_number']}",
+        ]);
+        if ($left === 0) {
+            break;
+        }
+    }
+
+    $reserved = $onHand - $left;
+    if ($reserved > 0) {
+        $table = $variantId !== null ? 'product_variants' : 'products';
+        $pdo->prepare("UPDATE {$table} SET stock = stock - ? WHERE id = ?")->execute([$reserved, $variantId ?? $productId]);
+    }
+    return $reserved;
+}
+
+/**
  * Check if product/variant stock is at or below threshold.
  * Fires 'stock.low' hook and queues low_stock_admin email if mailer exists.
  */
-function stock_check_low(int $productId, ?int $variantId): void
+function stock_check_low(int $productId, ?int $variantId, int $currentStock): void
 {
     try {
         $product = product_get($productId);
-        if (!\App\Domain\Catalog\Visibility::isPubliclyVisible($product, db()) || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0)) {
+        if (!\App\Domain\Catalog\Visibility::isPubliclyVisible($product, db()) || (isset($product['track_inventory']) && (int)$product['track_inventory'] === 0) || !empty($product['is_preorder'])) {
             return;
         }
 
         $threshold = isset($product['low_stock_threshold']) ? (int)$product['low_stock_threshold'] : 5;
-        $currentStock = 0;
         $label = $product['name'];
 
         if ($variantId !== null) {
@@ -240,10 +321,7 @@ function stock_check_low(int $productId, ?int $variantId): void
             if (!$variant) {
                 return;
             }
-            $currentStock = (int)$variant['stock'];
             $label .= ' (' . $variant['label'] . ')';
-        } else {
-            $currentStock = (int)($product['stock'] ?? 0);
         }
 
         if ($currentStock <= $threshold) {
@@ -335,15 +413,31 @@ function stock_restore_for_order(int $orderId): bool
             return false;
         }
 
+        // Marked first, so the returned units are not set aside for this same order again
+        $pdo->prepare("UPDATE orders SET stock_restored = 1 WHERE id = :id")->execute([':id' => $orderId]);
+
         // Fetch all items from order_items
         $stmtItems = $pdo->prepare("SELECT product_id, variant_id, quantity FROM order_items WHERE order_id = :oid");
         $stmtItems->execute([':oid' => $orderId]);
         $items = $stmtItems->fetchAll();
+        $stmtTaken = $pdo->prepare(
+            "SELECT -SUM(change_qty) FROM inventory_movements
+             WHERE order_id = ? AND product_id = ? AND variant_id <=> ? AND reason = 'order'"
+        );
+        $stmtSold = $pdo->prepare("UPDATE products SET sold_count = IF(sold_count > ?, sold_count - ?, 0) WHERE id = ?");
 
         foreach ($items as $item) {
             $pid = (int)$item['product_id'];
             $vid = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
             $qty = (int)$item['quantity'];
+            $stmtSold->execute([$qty, $qty, $pid]);
+
+            // Give back what the order really took: a pre-order may have taken nothing
+            $stmtTaken->execute([$orderId, $pid, $vid]);
+            $taken = $stmtTaken->fetchColumn();
+            if ($taken !== null) {
+                $qty = min($qty, (int)$taken);
+            }
 
             if ($qty > 0) {
                 stock_adjust(
@@ -356,9 +450,6 @@ function stock_restore_for_order(int $orderId): bool
                 );
             }
         }
-
-        // Mark stock_restored = 1
-        $pdo->prepare("UPDATE orders SET stock_restored = 1 WHERE id = :id")->execute([':id' => $orderId]);
 
         if (!$inTx) {
             $pdo->commit();

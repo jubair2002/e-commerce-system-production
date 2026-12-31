@@ -119,13 +119,18 @@ account_layout_start('wishlist', 'Saved Wishlist', $customer);
       <?php
       $isVariable = (($p['product_type'] ?? '') === 'variable');
       $cardData = $p['card_data'] ?? [];
-      $stock = isset($cardData['stock']) ? (int)$cardData['stock'] : (int)($p['stock'] ?? 0);
+      $stock = (int)($p['calculated_stock'] ?? $p['stock'] ?? 0);
+      $saleState = product_sale_state($p, $stock);
       $imageUrl = $cardData['image_url'] ?? (!empty($p['featured_image']) ? product_image_url($p['featured_image']) : (!empty($p['image']) ? product_image_url($p['image']) : ''));
       $priceHtml = $cardData['price_html'] ?? price($p['price']);
 
       // Live availability status badge
       $stockBadge = '';
-      if ($stock <= 0 && (!empty($p['track_inventory']) || $isVariable)) {
+      if ($saleState === 'preorder') {
+          $stockBadge = '<span class="badge" style="background:#0284c7;color:#fff;">Pre-Order</span>';
+      } elseif ($saleState === 'backorder') {
+          $stockBadge = '<span class="badge" style="background:#d97706;color:#fff;">Backorder</span>';
+      } elseif ($saleState === 'sold_out') {
           $stockBadge = '<span class="badge badge-secondary" style="background:#64748b;color:#fff;">Sold Out</span>';
       } elseif ($stock > 0 && $stock <= 5 && !empty($p['track_inventory'])) {
           $stockBadge = '<span class="badge badge-warning" style="background:#fef3c7;color:#92400e;">Only ' . $stock . ' left</span>';
@@ -184,7 +189,7 @@ account_layout_start('wishlist', 'Saved Wishlist', $customer);
                 <a href="<?= e(shop_url('product.php?slug=' . urlencode($p['slug']))) ?>" class="btn btn-outline-dark btn-sm w-100">
                   <?= icon('filter', 'i-sm me-1') ?> Choose Options
                 </a>
-              <?php elseif ($stock <= 0 && !empty($p['manage_stock'])): ?>
+              <?php elseif ($saleState === 'sold_out'): ?>
                 <button type="button" class="btn btn-secondary btn-sm w-100" disabled>
                   Sold Out
                 </button>

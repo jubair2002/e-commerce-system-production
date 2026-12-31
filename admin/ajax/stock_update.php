@@ -108,6 +108,7 @@ try {
             'delta'       => $delta,
             'new_stock'   => $newStock,
             'total_stock' => $updatedTotal,
+            'notice'      => implode("\n", array_column(get_flashes(), 'message')), // e.g. units reserved for pre-orders
         ]);
         exit;
     }

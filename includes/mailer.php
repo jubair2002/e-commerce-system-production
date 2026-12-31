@@ -596,6 +596,12 @@ hook_register('order.placed', function (array $data) {
         $items = $stmtItems->fetchAll();
 
         $itemsTableHtml = items_table($items);
+        require_once __DIR__ . '/orders.php';
+        $advanceDue = order_advance_due($order);
+        // Added to the items block, so it also shows in templates edited by the store
+        $advanceNote = fn(string $title, string $text): string => $advanceDue <= 0 ? '' :
+            '<p><strong>' . $title . ': ' . htmlspecialchars(format_price($advanceDue), ENT_QUOTES, 'UTF-8') . '</strong><br>'
+            . nl2br(htmlspecialchars($text, ENT_QUOTES, 'UTF-8')) . '</p>';
         $trackContact = (string)($order['customer_phone'] ?: ($order['customer_email'] ?? ''));
         $trackUrl = mail_route_url('track', [
             'order_number' => (string)$order['order_number'],
@@ -626,13 +632,15 @@ hook_register('order.placed', function (array $data) {
 
         // Send to Customer
         if (!empty($order['customer_email'])) {
-            mail_queue_template('order_placed_customer', $order['customer_email'], $order['customer_name'], $vars, [
+            $customerVars = ['items_table' => $itemsTableHtml . $advanceNote('Pre-order advance to pay', preorder_payment_text())] + $vars;
+            mail_queue_template('order_placed_customer', $order['customer_email'], $order['customer_name'], $customerVars, [
                 'related_type' => 'order',
                 'related_id'   => $order['id'],
             ]);
         }
 
         // Send to Admin
+        $vars['items_table'] .= $advanceNote('Pre-order advance to collect', 'Contact the customer to arrange the payment.');
         $cfg = mail_config();
         if ($cfg['admin_notify'] && !empty($cfg['admin_recipients'])) {
             $recipients = array_filter(array_map('trim', explode(',', $cfg['admin_recipients'])));
@@ -677,13 +685,15 @@ hook_register('order.status_changed', function (array $data) {
             'order_number' => (string)$order['order_number'],
             'phone'        => $trackContact,
         ]);
+        require_once __DIR__ . '/orders.php';
 
         $vars = [
             'order_number'    => $order['order_number'],
             'customer_name'   => $order['customer_name'],
             'courier'         => $order['courier'] ?: 'Courier',
             'tracking_number' => $order['tracking_number'] ?: 'N/A',
-            'total'           => format_price($order['total']),
+            // "Keep {{total}} ready for Cash on Delivery": without the advance already paid
+            'total'           => format_price($newStatus === 'shipped' ? order_amount_due($order) : $order['total']),
             'track_url'       => $trackUrl,
         ];
 

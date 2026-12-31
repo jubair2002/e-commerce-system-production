@@ -165,6 +165,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    // Stock ran short since the page was opened: let the shopper see the new cart before ordering
+    if (!empty($cart['alerts'])) {
+        $errors[] = 'Your cart has just changed. Please check your order below and place it again.';
+    }
+
     // 1. Anti-spam: Honeypot check
     if (!empty($_POST['website_url'])) {
         $errors[] = 'Spam submission detected.';
@@ -262,6 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // 8. Execute Order Transaction if no errors
     if (!$errors) {
+        preorder_ensure_columns();
         $pdo = db();
         $pdo->beginTransaction();
 
@@ -288,6 +294,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $aKey <=> $bKey;
             });
 
+            // Saved on the order, so it stays a pre-order whatever happens to the product later
+            $isPreorderOrder = false;
+            foreach ($orderLines as $line) {
+                $isPreorderOrder = $isPreorderOrder || !empty($line['product']['is_preorder']);
+            }
+
             // Generate unique order number with retry on duplicate key
             $orderNumber = null;
             $orderId = null;
@@ -307,13 +319,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        shipping_address, shipping_city, shipping_zip, shipping_country,
                        subtotal, shipping_fee, discount_total, cod_fee, total,
                        payment_method, payment_status, shipping_method_id, shipping_method_name,
-                       coupon_code, ip_address, notes, status, stock_restored)
+                       coupon_code, ip_address, notes, status, stock_restored, is_preorder, preorder_stage, advance_required)
                      VALUES
                       (:order_number, :customer_id, :name, :email, :phone,
                        :address, :city, :zip, 'Bangladesh',
                        :subtotal, :shipping_fee, :discount_total, :cod_fee, :total,
                        :payment_method, 'unpaid', :shipping_method_id, :shipping_method_name,
-                       :coupon_code, :ip, :notes, 'pending', 0)"
+                       :coupon_code, :ip, :notes, 'pending', 0, :is_preorder, :preorder_stage, :advance_required)"
                 );
 
                 try {
@@ -337,6 +349,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ':coupon_code'          => $recomputedTotals['coupon']['code'] ?? null,
                         ':ip'                   => $clientIp,
                         ':notes'                => $old['notes'],
+                        ':is_preorder'          => $isPreorderOrder ? 1 : 0,
+                        ':preorder_stage'       => $isPreorderOrder ? 'awaiting_advance' : null,
+                        ':advance_required'     => preorder_advance($orderLines, (float)$recomputedTotals['subtotal'], (float)$recomputedTotals['discount']),
                     ]);
                     $orderId = (int)$pdo->lastInsertId();
                     $orderNumber = $candidateNumber;
@@ -418,7 +433,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
 
                 // Atomic stock decrement
-                                $adjusted = stock_adjust($pid, $vid, -$qty, 'order', $orderId, "Order {$orderNumber} placed");
+                $adjusted = stock_adjust($pid, $vid, -$qty, 'order', $orderId, "Order {$orderNumber} placed");
                 if (!$adjusted) {
                     throw new Exception("Unable to reserve stock for \"{$line['product_name']}\". It may have just sold out.");
                 }
@@ -529,6 +544,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 <section class="sec-checkout">
   <div class="container">
 
+    <?php include __DIR__ . '/../../includes/partials/flash_alerts.php'; ?>
     <?php if ($errors): ?>
       <div class="alert alert-danger alert-dismissible fade show mb-4" style="border-radius: 10px;">
         <strong><i class="zmdi zmdi-alert-circle m-r-6 fs-18"></i> Please check the following:</strong>
@@ -801,21 +817,26 @@ include __DIR__ . '/../../includes/partials/header.php';
             </div>
 
             <?php
-              $hasPreorderInCart = false;
-              $cartPids = array_values(array_unique(array_filter(array_map(fn($ci) => (int)($ci['product_id'] ?? 0), $cart['items']))));
-              if (!empty($cartPids)) {
-                  try {
-                      $ph = implode(',', array_fill(0, count($cartPids), '?'));
-                      $stPre = db()->prepare("SELECT COUNT(*) FROM products WHERE id IN ({$ph}) AND is_preorder = 1");
-                      $stPre->execute($cartPids);
-                      $hasPreorderInCart = (int)$stPre->fetchColumn() > 0;
-                  } catch (Throwable $e) {}
+              $hasPreorderInCart = $hasBackorderInCart = false;
+              foreach ($cart['items'] as $ci) {
+                  $onHand = (int)($ci['variant']['stock'] ?? $ci['product']['stock']);
+                  $state  = product_sale_state($ci['product'], $onHand);
+                  $hasPreorderInCart  = $hasPreorderInCart || $state === 'preorder';
+                  $hasBackorderInCart = $hasBackorderInCart || $state === 'backorder'
+                      || ($state === 'in_stock' && !empty($ci['product']['allow_backorder']) && !empty($ci['product']['track_inventory']) && $ci['qty'] > $onHand);
               }
             ?>
             <?php if ($hasPreorderInCart): ?>
               <div class="mb-3 p-3 rounded border" style="background:#e0f2fe; border-color:#bae6fd !important; color:#0369a1; font-size:12.5px; line-height:1.5;">
                 <strong><i class="zmdi zmdi-time-restore m-r-4"></i> Pre-Order Procedure:</strong>
-                Your order includes a pre-order item. Please send <strong>৳500 advance</strong> after placing the order so our team can confirm, source, and ship it. Remaining balance is paid on delivery.
+                Your order includes a pre-order item. After you place it, we ask for an advance of <strong><?= e(price(preorder_advance($cart['items'], (float)$totals['subtotal'], (float)$totals['discount']))) ?></strong> (<?= PREORDER_ADVANCE_PERCENT ?>% of the pre-order price) to source it. The rest is paid on delivery.
+              </div>
+            <?php endif; ?>
+
+            <?php if ($hasBackorderInCart): ?>
+              <div class="mb-3 p-3 rounded border" style="background:#fef3c7; border-color:#fde68a !important; color:#92400e; font-size:12.5px; line-height:1.5;">
+                <strong><i class="zmdi zmdi-time m-r-4"></i> Backorder Notice:</strong>
+                Part of your order is on backorder and ships when it is back in stock. Please send the delivery charge in advance to confirm the order.
               </div>
             <?php endif; ?>
 
@@ -895,7 +916,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 
               <div class="checkout-trust-note">
                 <i class="zmdi zmdi-shield-check text-success fs-16"></i>
-                <span>100% Cash on Delivery &bull; Zero prepayment required</span>
+                <span>100% Cash on Delivery<?= ($hasPreorderInCart || $hasBackorderInCart) ? '' : ' &bull; Zero prepayment required' ?></span>
               </div>
             </div>
           </div>

@@ -73,6 +73,7 @@ $variants   = $isVariable ? variants_get($productId, true) : [];
 if (!empty($variants)) {
     foreach ($variants as &$vItem) {
         $vItem['image_url'] = !empty($vItem['image']) ? product_image_url($vItem['image']) : null;
+        unset($vItem['cost_price']); // printed in the page source below
     }
     unset($vItem);
 }
@@ -126,12 +127,13 @@ try {
 } catch (Throwable $e) {}
 
 $currentStock   = $stockCount;
-$isPreorder     = !empty($product['is_preorder']);
-$allowBackorder = !empty($product['allow_backorder']);
-$inStock        = $currentStock > 0;
-$isBackorder    = (!$isPreorder && !$inStock && $allowBackorder);
-$isSoldOut      = (!$isPreorder && !$inStock && !$allowBackorder);
-$canPurchase    = ($inStock || $isPreorder || $allowBackorder);
+$saleState      = product_sale_state($product, $currentStock);
+$isPreorder     = $saleState === 'preorder';
+$inStock        = $saleState === 'in_stock';
+$isBackorder    = $saleState === 'backorder';
+$canPurchase    = $saleState !== 'sold_out';
+$noStockLimit   = product_sells_without_stock($product);
+$tracksStock    = !isset($product['track_inventory']) || (int)$product['track_inventory'] === 1;
 $deliveryEst    = shipping_delivery_estimate();
 
 // Reviews Data
@@ -205,7 +207,7 @@ include __DIR__ . '/../../includes/partials/header.php';
     "url": <?= json_encode(route('product', ['slug' => $product['slug']])) ?>,
     "priceCurrency": "BDT",
     "price": <?= json_encode((float)($onSale ? $product['sale_price'] : $product['price'])) ?>,
-    "availability": "<?= $inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' ?>",
+    "availability": "https://schema.org/<?= ['preorder' => 'PreOrder', 'in_stock' => 'InStock', 'backorder' => 'BackOrder', 'sold_out' => 'OutOfStock'][$saleState] ?>",
     "itemCondition": "https://schema.org/NewCondition"
   }
   <?php if ($totalReviews > 0): ?>,
@@ -247,6 +249,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 <!-- =================== CLEAN & MODERN PRODUCT DETAIL SHOWCASE =================== -->
 <section class="sec-product-detail bg0 p-t-20 p-b-60">
 	<div class="container">
+		<?php include __DIR__ . '/../../includes/partials/flash_alerts.php'; ?>
 		<div class="row">
 			<!-- Gallery Column (Left) -->
 			<div class="col-lg-6 p-b-30">
@@ -310,7 +313,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 							</span>
 						<?php elseif ($inStock): ?>
 							<span class="pdp-stock-badge in-stock" id="pdpStockBadge">
-								<i class="zmdi zmdi-check-circle m-r-4"></i> In Stock: <?= (int)$currentStock ?>
+								<i class="zmdi zmdi-check-circle m-r-4"></i> In Stock<?= $tracksStock ? ': ' . (int)$currentStock : '' ?>
 							</span>
 						<?php elseif ($isBackorder): ?>
 							<span class="pdp-stock-badge backorder" id="pdpStockBadge" style="background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a;">
@@ -342,12 +345,12 @@ include __DIR__ . '/../../includes/partials/header.php';
 					<div id="pdpOrderNotice" class="m-b-16" style="display: <?= ($isPreorder || $isBackorder) ? 'block' : 'none' ?>; padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.55; <?= $isPreorder ? 'background-color: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;' : ($isBackorder ? 'background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a;' : '') ?>">
 						<?php if ($isPreorder): ?>
 							<div class="fw-bold m-b-4"><i class="zmdi zmdi-info-outline m-r-6"></i> Pre-Order Procedure</div>
-							<div>Please send <strong>৳500 advance</strong> to confirm your pre-order.</div>
+							<div>A <strong><?= PREORDER_ADVANCE_PERCENT ?>% advance</strong> confirms your pre-order.</div>
 							<ol class="m-t-6 m-b-0 p-l-18" style="font-size: 12.5px;">
-								<li>Click <strong>Pre-Order</strong> below to proceed to checkout.</li>
-								<li>Submit your delivery details and pay the ৳500 advance (bKash/Nagad/Bank).</li>
-								<li>Our team confirms your order, sources the item, and ships to your address.</li>
-								<li>Pay the remaining balance upon delivery.</li>
+								<li>Click <strong>Pre-Order</strong> below and place your order.</li>
+								<li>We give you the payment details for the <?= PREORDER_ADVANCE_PERCENT ?>% advance.</li>
+								<li>Once we have it, we source the item and ship it to you.</li>
+								<li>Pay the rest on delivery.</li>
 							</ol>
 						<?php elseif ($isBackorder): ?>
 							<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Backorder Notice:</strong> Please send the delivery charge in advance to confirm the order.
@@ -462,7 +465,7 @@ include __DIR__ . '/../../includes/partials/header.php';
 										<i class="fs-16 zmdi zmdi-minus"></i>
 									</button>
 
-									<input class="num-product pdp-qty-val" type="number" name="quantity" id="pdpQtyInput" value="1" min="1" max="<?= max(1, $currentStock) ?>">
+									<input class="num-product pdp-qty-val" type="number" name="quantity" id="pdpQtyInput" value="1" min="1"<?= $noStockLimit ? '' : ' max="' . max(1, $currentStock) . '"' ?>>
 
 									<button type="button" class="btn-num-product-up pdp-qty-btn" aria-label="Increase quantity">
 										<i class="fs-16 zmdi zmdi-plus"></i>
@@ -756,6 +759,13 @@ document.addEventListener('DOMContentLoaded', function() {
 	var upBtn = document.querySelector('.btn-num-product-up');
 	var qtyInput = document.getElementById('pdpQtyInput');
 
+	// A stock limit applies only while the box has a max: pre-orders, back orders and untracked products have none
+	function warnStockLimit(max, icon) {
+		if (qtyInput.max && typeof swal === 'function') {
+			swal('Stock Limit', 'Only ' + max + ' units available in stock.', icon);
+		}
+	}
+
 	function validatePdpQty() {
 		if (!qtyInput) return;
 		var val = parseInt(qtyInput.value, 10);
@@ -765,9 +775,11 @@ document.addEventListener('DOMContentLoaded', function() {
 			qtyInput.value = min;
 		} else if (val > max) {
 			qtyInput.value = max;
-			if (typeof swal === 'function') {
-				swal('Stock Limit', 'Only ' + max + ' units available in stock.', 'warning');
-			}
+			warnStockLimit(max, 'warning');
+		}
+		// Ordering more than is on the shelf of a back order product
+		if (allowBackorder && !isProductPreorder && tracksStock && backorderStock > 0) {
+			updateOrderNotice(parseInt(qtyInput.value, 10) > backorderStock ? 'backorder' : 'none');
 		}
 	}
 
@@ -802,9 +814,7 @@ document.addEventListener('DOMContentLoaded', function() {
 				qtyInput.dispatchEvent(new Event('input', { bubbles: true }));
 				qtyInput.dispatchEvent(new Event('change', { bubbles: true }));
 			} else {
-				if (typeof swal === 'function') {
-					swal('Stock Limit', 'Only ' + max + ' units available in stock.', 'info');
-				}
+				warnStockLimit(max, 'info');
 			}
 		});
 	}
@@ -891,7 +901,9 @@ document.addEventListener('DOMContentLoaded', function() {
 	var totalOptionsCount = <?= count($options ?? []) ?>;
 	var allowBackorder = <?= !empty($product['allow_backorder']) ? 'true' : 'false' ?>;
 	var isProductPreorder = <?= !empty($product['is_preorder']) ? 'true' : 'false' ?>;
+	var tracksStock = <?= $tracksStock ? 'true' : 'false' ?>;
 	var defaultStock = <?= (int)$currentStock ?>;
+	var backorderStock = <?= $isVariable ? 0 : (int)$currentStock ?>;
 	var defaultPriceFormatted = <?= json_encode(price((float)($product['sale_price'] ?? $product['price'] ?? 0))) ?>;
 	var defaultOldPriceFormatted = <?= (!empty($product['sale_price']) && (float)$product['sale_price'] < (float)$product['price']) ? json_encode(price((float)$product['price'])) : 'null' ?>;
 	var defaultMainImgUrl = <?= json_encode($mainImgUrl) ?>;
@@ -937,7 +949,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			notice.style.backgroundColor = '#e0f2fe';
 			notice.style.color = '#0369a1';
 			notice.style.border = '1px solid #bae6fd';
-			notice.innerHTML = '<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Pre-Order Notice:</strong> Please send 500 taka in advance to confirm the order.';
+			notice.innerHTML = '<i class="zmdi zmdi-info-outline m-r-6"></i> <strong>Pre-Order Notice:</strong> A <?= PREORDER_ADVANCE_PERCENT ?>% advance confirms your order. We give you the payment details after you place it.';
 		} else if (state === 'backorder') {
 			notice.style.display = 'block';
 			notice.style.backgroundColor = '#fef3c7';
@@ -1033,6 +1045,7 @@ document.addEventListener('DOMContentLoaded', function() {
 					}
 
 					var vStock = parseInt(match.stock, 10);
+					backorderStock = vStock;
 					if (isProductPreorder) {
 						if (stockBadge) {
 							stockBadge.className = 'pdp-stock-badge in-stock pre-order';
@@ -1045,18 +1058,22 @@ document.addEventListener('DOMContentLoaded', function() {
 						if (addBtn) addBtn.disabled = false;
 						if (buyBtn) buyBtn.disabled = false;
 						if (qtyInput) qtyInput.removeAttribute('max');
-					} else if (vStock > 0) {
+					} else if (vStock > 0 || !tracksStock) {
 						if (stockBadge) {
 							stockBadge.className = 'pdp-stock-badge in-stock';
 							stockBadge.style.backgroundColor = '#ecfdf5';
 							stockBadge.style.color = '#065f46';
 							stockBadge.style.borderColor = '#a7f3d0';
-							stockBadge.innerHTML = '<i class="zmdi zmdi-check-circle m-r-4"></i> In Stock: ' + vStock;
+							stockBadge.innerHTML = '<i class="zmdi zmdi-check-circle m-r-4"></i> In Stock' + (tracksStock ? ': ' + vStock : '');
 						}
 						updateOrderNotice('none');
 						if (addBtn) addBtn.disabled = false;
 						if (buyBtn) buyBtn.disabled = false;
-						if (qtyInput) qtyInput.max = vStock;
+						if (qtyInput) {
+							if (allowBackorder || !tracksStock) qtyInput.removeAttribute('max');
+							else qtyInput.max = vStock;
+							validatePdpQty();
+						}
 					} else if (allowBackorder) {
 						if (stockBadge) {
 							stockBadge.className = 'pdp-stock-badge backorder';
@@ -1134,12 +1151,12 @@ document.addEventListener('DOMContentLoaded', function() {
 							stockBadge.style.borderColor = '#bae6fd';
 							stockBadge.innerHTML = '<i class="zmdi zmdi-time-restore m-r-4"></i> Pre-Order';
 							updateOrderNotice('preorder');
-						} else if (defaultStock > 0) {
+						} else if (defaultStock > 0 || !tracksStock) {
 							stockBadge.className = 'pdp-stock-badge in-stock';
 							stockBadge.style.backgroundColor = '#ecfdf5';
 							stockBadge.style.color = '#065f46';
 							stockBadge.style.borderColor = '#a7f3d0';
-							stockBadge.innerHTML = '<i class="zmdi zmdi-check-circle m-r-4"></i> In Stock: ' + defaultStock;
+							stockBadge.innerHTML = '<i class="zmdi zmdi-check-circle m-r-4"></i> In Stock' + (tracksStock ? ': ' + defaultStock : '');
 							updateOrderNotice('none');
 						} else if (allowBackorder) {
 							stockBadge.className = 'pdp-stock-badge backorder';

@@ -139,7 +139,7 @@ $storeLogo    = setting('store_logo', '');
       <div class="cod-collect-banner">
         <div class="fs-5 fw-bold text-ink d-flex align-items-center">
           <?= icon('cash', 'i-md text-warning me-2') ?>
-          Cash on Delivery Amount: <?= e(price($order['total'])) ?>
+          Cash on Delivery Amount: <?= e(price(order_amount_due($order))) ?>
         </div>
         <div class="text-muted small mt-1">Please keep this amount ready to hand to the delivery courier.</div>
       </div>
@@ -227,6 +227,16 @@ $storeLogo    = setting('store_logo', '');
           <td colspan="4" class="text-end">Total</td>
           <td class="text-end text-primary"><?= e(price($order['total'])) ?></td>
         </tr>
+        <?php if ((float)($order['advance_paid'] ?? 0) > 0): ?>
+          <tr>
+            <td colspan="4" class="text-end text-muted">Advance Paid</td>
+            <td class="text-end fw-semibold">-<?= e(price($order['advance_paid'])) ?></td>
+          </tr>
+          <tr class="fw-bold">
+            <td colspan="4" class="text-end">Balance Due</td>
+            <td class="text-end"><?= e(price(order_amount_due($order))) ?></td>
+          </tr>
+        <?php endif; ?>
       </tfoot>
     </table>
 

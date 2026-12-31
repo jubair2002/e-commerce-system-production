@@ -177,6 +177,8 @@ function shipments_apply_receiving_to_inventory(int $shipmentId, int $adminId): 
     $items = $pdo->query("SELECT * FROM shipment_items WHERE shipment_id = " . (int)$shipmentId)->fetchAll(PDO::FETCH_ASSOC) ?: [];
     $appliedCount = 0;
     $totalUnits   = 0;
+    $withOptions  = [];
+    $stType       = $pdo->prepare('SELECT product_type FROM products WHERE id = ?');
 
     $pdo->beginTransaction();
     try {
@@ -184,6 +186,12 @@ function shipments_apply_receiving_to_inventory(int $shipmentId, int $adminId): 
             $qty = (int)$it['qty_received'];
             $pid = (int)($it['product_id'] ?? 0);
             if ($pid > 0 && $qty > 0 && (int)$it['inventory_applied'] === 0) {
+                // Stock of a product with options belongs to one option, which a shipment line does not name
+                $stType->execute([$pid]);
+                if ($stType->fetchColumn() === 'variable') {
+                    $withOptions[] = "{$it['item_label']} ({$qty})";
+                    continue;
+                }
                 $ok = stock_adjust($pid, null, $qty, 'restock', null, "BD Receiving: {$shp['shipment_code']}");
                 if ($ok) {
                     $pdo->prepare("UPDATE shipment_items SET inventory_applied = 1, applied_at = NOW(), applied_by = ? WHERE id = ?")
@@ -205,5 +213,9 @@ function shipments_apply_receiving_to_inventory(int $shipmentId, int $adminId): 
     if (function_exists('log_activity')) {
         log_activity('shipment.receive', "Applied BD receiving for {$shp['shipment_code']}: {$appliedCount} line(s), {$totalUnits} units added to stock.");
     }
-    return ['ok' => true, 'message' => "Receiving approved: {$appliedCount} product line(s) (+{$totalUnits} units) updated in inventory."];
+    $message = "Receiving approved: {$appliedCount} product line(s) (+{$totalUnits} units) updated in inventory.";
+    if ($withOptions) {
+        $message .= ' Not added, because these products have options: ' . implode(', ', $withOptions) . '. Add their units to the right option on the Inventory page.';
+    }
+    return ['ok' => true, 'message' => $message];
 }

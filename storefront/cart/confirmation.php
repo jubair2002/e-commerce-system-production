@@ -173,6 +173,19 @@ include __DIR__ . '/../../includes/partials/header.php';
         </div>
       </div>
 
+      <?php $advanceDue = order_advance_due($order); ?>
+      <?php if ($advanceDue > 0): ?>
+        <div class="card mb-4 shadow-sm" style="background-color: #e0f2fe !important; border: 1px solid #bae6fd !important; border-radius: 12px; color: #0369a1 !important;">
+          <div class="card-body p-4">
+            <h5 class="fw-bold mb-2" style="color: #075985 !important;"><?= icon('clock', 'me-2') ?> Next step: your advance payment</h5>
+            <p class="mb-0" style="color: #0c4a6e !important;">
+              Your order includes a pre-order item. We source it once we have your advance of <strong><?= e(price($advanceDue)) ?></strong>, which is taken off what you pay on delivery.<br>
+              <strong><?= nl2br(e(preorder_payment_text())) ?></strong>
+            </p>
+          </div>
+        </div>
+      <?php endif; ?>
+
       <?php if ($order['payment_method'] === 'cod'): ?>
         <!-- COD Amount to prepare callout -->
         <div class="card mb-4 shadow-sm" style="background-color: #fffbeb !important; border: 1px solid #fde68a !important; border-radius: 12px; color: #78350f !important;">
@@ -183,7 +196,7 @@ include __DIR__ . '/../../includes/partials/header.php';
             <div>
               <h5 class="fw-bold mb-1" style="color: #92400e !important;">Cash on Delivery Reminder</h5>
               <p class="mb-0" style="color: #78350f !important;">
-                Please keep <strong style="color: #111827 !important;"><?= e(price($order['total'])) ?></strong> in cash ready to hand over to the delivery courier when your parcel arrives.
+                Please keep <strong style="color: #111827 !important;"><?= e(price(order_amount_due($order) - $advanceDue)) ?></strong><?= $advanceDue > 0 ? ' (the rest after your advance)' : '' ?> in cash ready to hand over to the delivery courier when your parcel arrives.
               </p>
             </div>
           </div>
