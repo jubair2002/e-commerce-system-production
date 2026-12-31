@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $turnstileToken = (string)($_POST['cf-turnstile-response'] ?? '');
 
     $ip = get_client_ip();
-    if (function_exists('auth_is_rate_limited') && auth_is_rate_limited('login', $email, $ip)) {
+    if (function_exists('auth_is_rate_limited') && auth_is_rate_limited('admin_login', $email, $ip)) {
         $errors[] = 'Too many failed login attempts. Please wait 15 minutes before trying again.';
     } else {
         $captchaOk = true;

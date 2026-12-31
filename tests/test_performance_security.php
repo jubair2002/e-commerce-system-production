@@ -1,8 +1,13 @@
 <?php
+// The seller portal is off by default and its auth file ends the script when it is
+putenv('VENDOR_PORTAL_ENABLED=true');
+$_ENV['VENDOR_PORTAL_ENABLED'] = 'true';
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/FileCache.php';
 require_once __DIR__ . '/../admin/includes/auth.php';
+require_once __DIR__ . '/../includes/customer_auth.php';
+require_once __DIR__ . '/../seller/includes/auth.php';
 
 echo "=== Running Security & Performance Verification ===\n";
 
@@ -55,14 +60,27 @@ $testAdminEmail = 'rate_limit_test_' . time() . '@example.com';
 $fakeIp = '198.51.100.99';
 $_SERVER['REMOTE_ADDR'] = $fakeIp;
 
-// 5 failed attempts
-for ($i = 0; $i < 5; $i++) {
-    attempt_login($testAdminEmail, 'wrong_pass_' . $i);
+$bruteForce = [
+    'admin_login'  => static fn(int $i) => attempt_login($testAdminEmail, 'wrong_pass_' . $i),
+    'vendor_login' => static fn(int $i) => vendor_attempt_login($testAdminEmail, 'wrong_pass_' . $i),
+    'verify_otp'   => static fn(int $i) => customer_verify_otp($testAdminEmail, '00000' . $i),
+];
+foreach ($bruteForce as $scope => $try) {
+    for ($i = 0; $i < 4; $i++) {
+        $try($i);
+    }
+    assert(auth_is_rate_limited($scope, $testAdminEmail, $fakeIp) === false, "{$scope} must not be limited after 4 failed attempts");
+    $try(4);
+    assert(auth_is_rate_limited($scope, $testAdminEmail, $fakeIp) === true, "{$scope} must be rate limited after 5 failed attempts");
+    assert(auth_is_rate_limited($scope, 'someone_else@example.com', '198.51.100.98') === false, "{$scope} must not limit other people");
+    echo "[PASS] {$scope} brute force rate limiting confirmed.\n";
 }
-assert(auth_is_rate_limited('login', $testAdminEmail, $fakeIp) === true, 'Admin login must be rate limited after 5 failed attempts');
-echo "[PASS] Admin brute force rate limiting confirmed.\n";
 
 // Clean up test attempts
+foreach (array_keys($bruteForce) as $scope) {
+    RateLimiter::clear("auth:{$scope}:id:{$testAdminEmail}");
+    RateLimiter::clear("auth:{$scope}:ip:{$fakeIp}");
+}
 db()->prepare("DELETE FROM auth_attempts WHERE ip = :ip")->execute([':ip' => $fakeIp]);
 
 // 4. Catalog & Cart Memoization Test

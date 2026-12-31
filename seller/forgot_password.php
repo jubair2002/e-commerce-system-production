@@ -23,7 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (function_exists('auth_is_rate_limited') && auth_is_rate_limited('vendor_forgot', $email, $ip)) {
         $error = t('auth.rate_limited');
     } else {
-        vendor_auth_attempt_log('vendor_forgot', $email, $ip, true);
+        // Logged as a failure so that every request counts towards the limit
+        vendor_auth_attempt_log('vendor_forgot', $email, $ip, false);
         if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $stmt = db()->prepare(
                 'SELECT vu.id, vu.name, vu.email, vu.status AS user_status, v.status AS vendor_status

@@ -121,17 +121,18 @@ final class RateLimiter
 if (!function_exists('auth_is_rate_limited')) {
     /**
      * Check whether an authentication attempt should be rate-limited.
+     *
+     * RateLimiter picks Redis or files itself, so its counters are read for every driver. The
+     * auth_attempts table alone is not enough: it has no scope for admin, seller or OTP attempts.
      */
     function auth_is_rate_limited(string $scope, string $identifier, string $ip): bool
     {
-        $driver = strtolower((string)(function_exists('env') ? env('RATE_LIMIT_DRIVER', 'file') : (getenv('RATE_LIMIT_DRIVER') ?: 'file')));
-        if ($driver === 'redis') {
-            if ($identifier !== '' && RateLimiter::tooManyAttempts("auth:{$scope}:id:" . strtolower($identifier), 5, 900)) {
-                return true;
-            }
-            if ($ip !== '' && RateLimiter::tooManyAttempts("auth:{$scope}:ip:{$ip}", 20, 900)) {
-                return true;
-            }
+        $identifier = strtolower(trim($identifier));
+        if ($identifier !== '' && RateLimiter::tooManyAttempts("auth:{$scope}:id:{$identifier}", 5, 900)) {
+            return true;
+        }
+        if ($ip !== '' && RateLimiter::tooManyAttempts("auth:{$scope}:ip:{$ip}", 20, 900)) {
+            return true;
         }
         if (function_exists('auth_rate_limited')) {
             return auth_rate_limited($scope, $identifier, $ip);

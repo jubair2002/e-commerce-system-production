@@ -1282,7 +1282,7 @@ function customer_verify_otp(string $email, string $otp): array
         return ['ok' => false, 'error' => 'Please enter a valid email and 6-digit verification code.'];
     }
 
-    if (auth_rate_limited('verify_otp', $email, $ip)) {
+    if (auth_is_rate_limited('verify_otp', $email, $ip)) {
         return ['ok' => false, 'error' => 'Too many invalid attempts. Please wait a few minutes and request a new code.'];
     }
 
