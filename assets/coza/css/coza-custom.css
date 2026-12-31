@@ -211,8 +211,18 @@ svg.i {
   gap: 12px;
 }
 
+.limiter-menu-desktop .logo {
+  flex-shrink: 0;
+  margin-right: 32px;
+}
+
+.limiter-menu-desktop .wrap-icon-header {
+  flex-grow: 0;
+}
+
+/* Takes only the space left between the logo and icons, whatever the menu holds */
 .menu-desktop {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -229,14 +239,80 @@ svg.i {
   flex-shrink: 0 !important;
 }
 
-.main-menu>li>a {
+.main-menu>li>a,
+.jp-nav-more>button {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
   font-size: 14.5px !important;
   font-weight: 600 !important;
   color: #0f172a !important;
   padding: 8px 12px !important;
   white-space: nowrap !important;
-  transition: all 0.2s ease !important;
+  transition: color 0.2s ease !important;
+}
+
+@media (max-width: 1599.98px) {
+  .main-menu>li>a,
+  .jp-nav-more>button {
+    padding: 8px !important;
+  }
+}
+
+/* "More" dropdown for categories that do not fit */
+.jp-nav-more[hidden] {
+  display: none;
+}
+
+.jp-nav-more>button {
+  position: relative;
+  margin: -8px 0;
+  line-height: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.jp-nav-more>button .fa {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.main-menu>.jp-nav-more>.sub-menu {
+  left: auto;
+  right: 0;
+}
+
+/* The script opens and closes it, because a tap leaves :hover stuck on touch screens */
+.main-menu>.jp-nav-more:not(.is-open)>.sub-menu {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.main-menu>.jp-nav-more.is-open>.sub-menu {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* A long plain list scrolls; with nested lists it must not, or they would be cut off */
+.main-menu>.jp-nav-more>.sub-menu:not(:has(.sub-menu)) {
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+}
+
+/* Nested lists open to the left, away from the edge of the screen */
+.jp-nav-more .sub-menu .sub-menu {
+  left: auto;
+  right: 100%;
+}
+
+.jp-nav-more .sub-menu>li>a>.fa-angle-down {
+  float: right;
+  margin-top: 4px;
+  transform: rotate(90deg);
+}
+
+.jp-nav-more .sub-menu>li.active-menu>a {
+  color: #0f172a !important;
+  font-weight: 700 !important;
 }
 
 .wrap-icon-header {
@@ -415,17 +491,20 @@ svg.i {
   color: #f8fafc;
 }
 
-.main-menu>li>a:hover {
+.main-menu>li>a:hover,
+.jp-nav-more>button:hover {
   color: #ef4444 !important;
 }
 
-.main-menu>li.active-menu>a {
+.main-menu>li.active-menu>a,
+.main-menu>li.active-menu>button {
   color: #0f172a !important;
   font-weight: 700 !important;
   position: relative;
 }
 
-.main-menu>li.active-menu>a::after {
+.main-menu>li.active-menu>a::after,
+.main-menu>li.active-menu>button::after {
   content: "";
   display: block;
   position: absolute;
@@ -2695,19 +2774,24 @@ svg.i {
   color: #ef4444 !important;
 }
 
-[data-theme="dark"] .main-menu>li>a {
+[data-theme="dark"] .main-menu>li>a,
+[data-theme="dark"] .jp-nav-more>button {
   color: #f1f5f9 !important;
 }
 
-[data-theme="dark"] .main-menu>li>a:hover {
+[data-theme="dark"] .main-menu>li>a:hover,
+[data-theme="dark"] .jp-nav-more>button:hover {
   color: #ef4444 !important;
 }
 
-[data-theme="dark"] .main-menu>li.active-menu>a {
+[data-theme="dark"] .main-menu>li.active-menu>a,
+[data-theme="dark"] .main-menu>li.active-menu>button,
+[data-theme="dark"] .jp-nav-more .sub-menu>li.active-menu>a {
   color: #ffffff !important;
 }
 
-[data-theme="dark"] .main-menu>li.active-menu>a::after {
+[data-theme="dark"] .main-menu>li.active-menu>a::after,
+[data-theme="dark"] .main-menu>li.active-menu>button::after {
   background-color: #ffffff !important;
 }
 

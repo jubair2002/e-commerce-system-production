@@ -148,6 +148,11 @@ if (!function_exists('coza_category_contains_slug')) {
 									<?php if ($hasChildren) { coza_render_desktop_submenu($topCat, true); } ?>
 								</li>
 							<?php endforeach; ?>
+							<!-- Categories that do not fit are moved in here by the script below -->
+							<li class="jp-nav-more" hidden>
+								<button type="button" aria-expanded="false" aria-controls="jpNavMoreList">More <i class="fa fa-angle-down m-l-4" aria-hidden="true"></i></button>
+								<ul class="sub-menu" id="jpNavMoreList"></ul>
+							</li>
 						</ul>
 					</div>	
 
@@ -177,6 +182,56 @@ if (!function_exists('coza_category_contains_slug')) {
 						<?php endif; ?>
 					</div>
 				</nav>
+				<script>
+				// Runs before the first paint so the menu never shows overlapping the icons
+				(function () {
+					var box = document.querySelector('.menu-desktop');
+					var more = box && box.querySelector('.jp-nav-more');
+					if (!more) return;
+					var menu = more.parentNode, btn = more.querySelector('button'), list = more.querySelector('.sub-menu');
+					var cats = Array.prototype.slice.call(menu.children, 2, -1); // Home and Explore always stay
+					var mouseInside = false;
+
+					function setOpen(open) {
+						more.classList.toggle('is-open', open);
+						btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+					}
+
+					function fit() {
+						if (!box.clientWidth || !cats.length) return; // the mobile header is showing
+						cats.forEach(function (li) { menu.insertBefore(li, more); });
+						more.hidden = false;
+						var limit = box.getBoundingClientRect().right;
+						var rights = cats.map(function (li) { return li.getBoundingClientRect().right; });
+						var last = rights[rights.length - 1];
+						var moreWidth = more.getBoundingClientRect().right - last;
+						var keep = cats.length;
+						if (last > limit) {
+							while (keep > 0 && rights[keep - 1] + moreWidth > limit) keep--;
+						}
+						cats.slice(keep).forEach(function (li) { list.appendChild(li); });
+						more.hidden = keep === cats.length;
+						more.classList.toggle('active-menu', !!list.querySelector('.active-menu'));
+						if (more.hidden) setOpen(false);
+					}
+
+					more.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { mouseInside = true; setOpen(true); } });
+					more.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { mouseInside = false; setOpen(false); } });
+					btn.addEventListener('click', function () { setOpen(mouseInside || !more.classList.contains('is-open')); });
+					more.addEventListener('focusout', function (e) { if (!mouseInside && e.relatedTarget && !more.contains(e.relatedTarget)) setOpen(false); });
+					document.addEventListener('click', function (e) { if (!more.contains(e.target)) setOpen(false); });
+					document.addEventListener('keydown', function (e) {
+						if (e.key !== 'Escape' || !more.classList.contains('is-open')) return;
+						if (more.contains(document.activeElement)) btn.focus();
+						setOpen(false);
+					});
+
+					fit();
+					// Refit when the window changes size or the logo finishes loading
+					if (window.ResizeObserver) new ResizeObserver(fit).observe(box);
+					else window.addEventListener('resize', fit);
+				})();
+				</script>
 			</div>	
 		</div>
 
