@@ -70,18 +70,20 @@ $thrown = function (callable $call) {
         return get_class($e);
     }
 };
-$together = function (array $calls): array {
+$start = function (array $calls): array {
     $running = [];
     foreach ($calls as [$key, $quantities, $details]) {
         $process = proc_open([PHP_BINARY, __FILE__, '--place', $key, json_encode($quantities), json_encode($details)], [1 => ['pipe', 'w']], $pipes);
         $running[] = [$process, $pipes[1]];
     }
-    return array_map(function (array $run) {
-        $out = json_decode((string)stream_get_contents($run[1]), true);
-        proc_close($run[0]);
-        return $out;
-    }, $running);
+    return $running;
 };
+$finish = fn(array $running): array => array_map(function (array $run) {
+    $out = json_decode((string)stream_get_contents($run[1]), true);
+    proc_close($run[0]);
+    return $out;
+}, $running);
+$together = fn(array $calls): array => $finish($start($calls));
 
 $settings = [
     'require_phone' => 1, 'require_email' => 0, 'cod_enabled' => 1, 'cod_fee' => 10, 'cod_min_order' => 0, 'cod_max_order' => 0,
@@ -164,7 +166,65 @@ try {
     $e = $product(3);
     $results = $together(array_map(fn(int $i): array => ["test:{$tag}:many{$i}", ["{$e}:0" => 1], $details], range(1, 10)));
     $rejected = count(array_keys(array_column($results, 0), 'rejected', true));
-    okPl($orders($e) >= 1 && $orders($e) + $stock($e) === 3 && $rejected === 10 - $orders($e), 'Ten requests for three units: never oversold, and every other request is rejected cleanly', $results);
+    okPl($orders($e) === 3 && $stock($e) === 0 && $rejected === 7, 'Ten requests for three units: three orders, seven rejections', $results);
+    $f = $product(50);
+    $results = $together(array_map(fn(int $i): array => ["test:{$tag}:crowd{$i}", ["{$f}:0" => 1], $details], range(1, 10)));
+    okPl($orders($f) === 10 && $stock($f) === 40, 'Ten requests and enough for all: ten orders', $results);
+
+    // Carts that share products, options and a coupon, listed in different orders
+    $g = $product(50);
+    $shirt = $product(0);
+    $pdo->prepare("UPDATE products SET product_type = 'variable' WHERE id = ?")->execute([$shirt]);
+    foreach (['S', 'M'] as $size) {
+        $pdo->prepare('INSERT INTO product_variants (product_id, option_hash, sku, stock) VALUES (?, ?, ?, 50)')->execute([$shirt, md5($tag . $size), "{$size}-{$tag}"]);
+        $sizes[] = (int)$pdo->lastInsertId();
+    }
+    $pdo->prepare("INSERT INTO coupons (code, type, value) VALUES (?, 'fixed', 10)")->execute([strtoupper($tag)]);
+    $carts = [
+        ["{$f}:0" => 1, "{$shirt}:{$sizes[1]}" => 1],
+        ["{$shirt}:{$sizes[0]}" => 1, "{$shirt}:{$sizes[1]}" => 1, "{$g}:0" => 1],
+        ["{$g}:0" => 1, "{$f}:0" => 1],
+        ["{$shirt}:{$sizes[0]}" => 1, "{$f}:0" => 1],
+    ];
+    $results = $together(array_map(fn(int $i): array => ["test:{$tag}:mixed{$i}", $carts[$i % 4], ['coupon_code' => strtoupper($tag)] + $details], range(0, 11)));
+    $left = [$stock($f), $stock($g), (int)$one('SELECT stock FROM product_variants WHERE id = ?', [$sizes[0]]), (int)$one('SELECT stock FROM product_variants WHERE id = ?', [$sizes[1]])];
+    $uses = (int)$one('SELECT used_count FROM coupons WHERE code = ?', [strtoupper($tag)]);
+    okPl($left === [31, 44, 44, 44] && $uses === 12, 'Twelve overlapping carts at once: twelve orders', [$left, $uses, $results]);
+
+    // This process changes $h and then $g, while an order has locked $g and waits for this
+    // process: a deadlock. The database undoes the one that wrote less, which is the order.
+    $h = $product(5);
+    $probe = new PDO('mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';dbname=' . DB_NAME, DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $cross = function (string $name, array $quantities, string $alsoLock = '') use ($pdo, $probe, $start, $finish, $tag, $details, $g, $h): array {
+        $pdo->beginTransaction();
+        for ($i = 0; $i < 20; $i++) {
+            $pdo->exec("UPDATE products SET sold_count = sold_count + 1 WHERE id = {$h}");
+        }
+        if ($alsoLock !== '') {
+            $pdo->query($alsoLock)->fetchAll();
+        }
+        $running = $start([["test:{$tag}:{$name}", $quantities, $details]]);
+        $locked = false;
+        for ($i = 0; $i < 200 && !$locked; $i++) {
+            usleep(50000);
+            $probe->beginTransaction();
+            $locked = !$probe->query("SELECT id FROM products WHERE id = {$g} FOR UPDATE SKIP LOCKED")->fetchColumn();
+            $probe->rollBack();
+        }
+        try {
+            $pdo->exec("UPDATE products SET sold_count = sold_count + 1 WHERE id = {$g}");
+            $pdo->commit();
+        } catch (PDOException $e) {
+            $locked = $e->getMessage();
+            $pdo->inTransaction() && $pdo->rollBack();
+        }
+        return [$locked, $finish($running)[0]];
+    };
+    $result = $cross('crossed', ["{$g}:0" => 1, "{$h}:0" => 1]);
+    okPl($result[0] === true && $orders($h) === 1 && $stock($h) === 4 && $stock($g) === 43, 'An order undone by the database while it locks the stock is placed after all', $result);
+    // Cancelling an order holds back new ones in this way
+    $result = $cross('held', ["{$g}:0" => 1], 'SELECT id FROM orders WHERE id > ' . (int)$one('SELECT MAX(id) FROM orders') . ' FOR UPDATE');
+    okPl($result[0] === true && $orders($g) === 8 && $stock($g) === 42, 'So is one undone while it is being saved', $result);
 } finally {
     $in = implode(',', $products ?: [0]);
     $ids = $pdo->query("SELECT id FROM orders WHERE order_number LIKE 'PLT-%'")->fetchAll(PDO::FETCH_COLUMN);
@@ -175,6 +235,7 @@ try {
     $pdo->prepare('DELETE FROM order_requests WHERE idempotency_key LIKE ?')->execute(["test:{$tag}:%"]);
     $pdo->exec("DELETE FROM orders WHERE id IN ({$orderIds})");
     $pdo->exec("DELETE FROM products WHERE id IN ({$in})");
+    $pdo->prepare('DELETE FROM coupons WHERE code = ?')->execute([strtoupper($tag)]);
     $pdo->prepare('DELETE FROM shipping_methods WHERE id = ?')->execute([$shipping]);
     foreach ($savedSettings as $key => $value) {
         update_setting($key, (string)$value);

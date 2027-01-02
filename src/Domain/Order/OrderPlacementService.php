@@ -39,6 +39,8 @@ final class OrderPlacementService
         'save_address'       => false, // add the address to the customer's address book
     ];
 
+    private const DEADLOCK = 1213; // MySQL's error number
+
     public function __construct(private PDO $pdo)
     {
     }
@@ -270,11 +272,29 @@ final class OrderPlacementService
         }
 
         preorder_ensure_columns(); // may alter tables, which would end a transaction
+
+        // An order and, say, a cancellation can each wait for the other. The database then
+        // undoes one of them completely, so it is safe to start that one again.
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $this->writeOnce($cart, $details, $method, $requestKey, $requestHash);
+            } catch (PDOException $e) {
+                if ($attempt === 5 || ($e->errorInfo[1] ?? 0) !== self::DEADLOCK) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    /** @return array<string, mixed> see place() */
+    private function writeOnce(array $cart, array $details, array $method, ?string $requestKey, string $requestHash): array
+    {
         $this->pdo->beginTransaction();
         try {
+            $this->lockStock($cart['items']);
             $totals = cart_totals($cart, (int)$method['id'], $details['coupon_code'], $details['payment_method']);
 
-            // Sort lines by variant_id / product_id ascending to prevent deadlocks
+            // Lines are saved by variant_id / product_id ascending
             $lines = $cart['items'];
             usort($lines, static function (array $a, array $b): int {
                 $aKey = ($a['variant_id'] ?? 0) ? (int)$a['variant_id'] : ((int)$a['product_id'] + 1000000);
@@ -324,6 +344,24 @@ final class OrderPlacementService
             'vendor_orders'  => $vendorOrders,
             'replayed'       => false,
         ];
+    }
+
+    /**
+     * Lock the stock of every line before anything else, so that orders for the same product
+     * wait for each other. Without this, each of them shares the product row when it saves
+     * its line, none can then take the stock, and the database cancels all but one.
+     *
+     * Products come before variants, as when an order is cancelled or a product is edited.
+     */
+    private function lockStock(array $lines): void
+    {
+        foreach (['products' => 'product_id', 'product_variants' => 'variant_id'] as $table => $column) {
+            $ids = array_unique(array_filter(array_map(intval(...), array_column($lines, $column))));
+            sort($ids);
+            foreach ($ids as $id) {
+                $this->value("SELECT id FROM {$table} WHERE id = ? FOR UPDATE", [$id]);
+            }
+        }
     }
 
     /** @return array{0: int, 1: string} order id and number */
