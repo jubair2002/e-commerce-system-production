@@ -499,50 +499,36 @@ function cart_count(): int
 }
 
 /**
- * Hydrate the cart with fresh product and variant data directly from DB.
- * Revalidates stock and prices on every call to prevent overselling.
+ * Check and price cart lines against the database. Does not touch the session, so it
+ * also works for callers that are not a shopper's browser.
  *
- * Returns: [
+ * @param array $quantities ["productId:variantId" => qty]
+ * @return array [
  *   'items'    => [
  *      ['cart_key' => '12:5', 'product_id' => 12, 'variant_id' => 5,
  *       'product' => row, 'variant' => row|null,
  *       'qty' => n, 'unit_price' => x, 'line_total' => y, 'available_qty' => a,
  *       'product_name' => str, 'variant_label' => str, 'sku' => str, 'image' => str], ...
  *   ],
- *   'subtotal' => float,
- *   'alerts'   => string[],
- *   'warnings' => string[], // alias of alerts
+ *   'subtotal'   => float,
+ *   'alerts'     => string[], // lines that were dropped or reduced, and why
+ *   'quantities' => array,    // $quantities without the dropped lines, reduced to what is available
  * ]
  */
-function cart_load(bool $forceReload = false): array
+function cart_price_items(array $quantities): array
 {
-    static $staticMemo = null;
-    static $staticMemoHash = null;
-
-    $rawCart = cart_raw();
-    if (!$rawCart) {
-        $staticMemo = null;
-        $staticMemoHash = null;
-        return ['items' => [], 'subtotal' => 0.0, 'alerts' => [], 'warnings' => []];
-    }
-
-    $cartHash = md5(serialize($rawCart));
-    if (!$forceReload && $staticMemo !== null && $staticMemoHash === $cartHash) {
-        return $staticMemo;
-    }
-
     $parsedItems = [];
     $pids = [];
     $vids = [];
 
-    foreach ($rawCart as $cartKey => $qty) {
+    foreach ($quantities as $cartKey => $qty) {
         $parsed = cart_parse_key((string)$cartKey);
         $pid    = $parsed['product_id'];
         $vid    = $parsed['variant_id'];
         $qty    = (int)$qty;
 
         if ($qty < 1 || $pid <= 0) {
-            unset($_SESSION['cart'][$cartKey]);
+            unset($quantities[$cartKey]);
             continue;
         }
 
@@ -559,7 +545,7 @@ function cart_load(bool $forceReload = false): array
     }
 
     if (!$parsedItems) {
-        return ['items' => [], 'subtotal' => 0.0, 'alerts' => [], 'warnings' => []];
+        return ['items' => [], 'subtotal' => 0.0, 'alerts' => [], 'quantities' => []];
     }
 
     $pids = array_values(array_unique($pids));
@@ -632,7 +618,7 @@ function cart_load(bool $forceReload = false): array
 
         $product = $productsById[$pid] ?? null;
         if (!product_is_publicly_visible($product)) {
-            unset($_SESSION['cart'][$cartKey]);
+            unset($quantities[$cartKey]);
             $alerts[] = 'An item in your cart is no longer available and was removed.';
             continue;
         }
@@ -640,13 +626,13 @@ function cart_load(bool $forceReload = false): array
         // Variable product validation
         if (($product['product_type'] ?? 'simple') === 'variable') {
             if ($vid === null || $vid <= 0) {
-                unset($_SESSION['cart'][$cartKey]);
+                unset($quantities[$cartKey]);
                 $alerts[] = '"' . $product['name'] . '" requires an option selection and was removed.';
                 continue;
             }
             $variant = $variantsById[$vid] ?? null;
             if (!$variant || (int)$variant['product_id'] !== $pid || $variant['status'] !== 'active') {
-                unset($_SESSION['cart'][$cartKey]);
+                unset($quantities[$cartKey]);
                 $alerts[] = 'The selected combination for "' . $product['name'] . '" is no longer available and was removed.';
                 continue;
             }
@@ -660,7 +646,7 @@ function cart_load(bool $forceReload = false): array
             : product_available_qty($pid);
 
         if ($availQty <= 0) {
-            unset($_SESSION['cart'][$cartKey]);
+            unset($quantities[$cartKey]);
             $label = $product['name'] . ($variant ? ' (' . $variant['label'] . ')' : '');
             $alerts[] = '"' . $label . '" is currently out of stock and was removed from your cart.';
             continue;
@@ -668,7 +654,7 @@ function cart_load(bool $forceReload = false): array
 
         if ($qty > $availQty) {
             $qty = $availQty;
-            $_SESSION['cart'][$cartKey] = $qty;
+            $quantities[$cartKey] = $qty;
             $label = $product['name'] . ($variant ? ' (' . $variant['label'] . ')' : '');
             $alerts[] = 'Only ' . $availQty . ' units of "' . $label . '" are available. Cart quantity updated.';
         }
@@ -699,16 +685,51 @@ function cart_load(bool $forceReload = false): array
 
     $subtotal = round($subtotal, 2);
 
+    return [
+        'items'      => $items,
+        'subtotal'   => $subtotal,
+        'alerts'     => $alerts,
+        'quantities' => $quantities,
+    ];
+}
+
+/**
+ * The shopper's cart with fresh product and variant data directly from DB.
+ * Revalidates stock and prices on every call to prevent overselling, and drops or
+ * reduces lines in the session to match.
+ *
+ * Returns 'items', 'subtotal' and 'alerts' of cart_price_items(), and 'warnings', an alias of 'alerts'.
+ */
+function cart_load(bool $forceReload = false): array
+{
+    static $staticMemo = null;
+    static $staticMemoHash = null;
+
+    $rawCart = cart_raw();
+    if (!$rawCart) {
+        $staticMemo = null;
+        $staticMemoHash = null;
+        return ['items' => [], 'subtotal' => 0.0, 'alerts' => [], 'warnings' => []];
+    }
+
+    $cartHash = md5(serialize($rawCart));
+    if (!$forceReload && $staticMemo !== null && $staticMemoHash === $cartHash) {
+        return $staticMemo;
+    }
+
+    $priced = cart_price_items($rawCart);
+    $_SESSION['cart'] = $priced['quantities'];
+
     // Lines were dropped or reduced above: save that too, or they come back later
-    if ($alerts) {
+    if ($priced['alerts']) {
         cart_persist_db();
     }
 
     $staticMemo = [
-        'items'    => $items,
-        'subtotal' => $subtotal,
-        'alerts'   => $alerts,
-        'warnings' => $alerts,
+        'items'    => $priced['items'],
+        'subtotal' => $priced['subtotal'],
+        'alerts'   => $priced['alerts'],
+        'warnings' => $priced['alerts'],
     ];
     $staticMemoHash = $cartHash;
 
