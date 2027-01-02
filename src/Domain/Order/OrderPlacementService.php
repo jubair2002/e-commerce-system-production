@@ -37,6 +37,8 @@ final class OrderPlacementService
         'notes'              => '',
         'ip_address'         => '',
         'save_address'       => false, // add the address to the customer's address book
+        'placed_through'     => '', // name of the system that sent the order, for the order history
+        'confirmation_id'    => '', // what that system gives as proof that the customer agreed, kept by placeOnce()
     ];
 
     private const DEADLOCK = 1213; // MySQL's error number
@@ -56,6 +58,39 @@ final class OrderPlacementService
     {
         $details = self::normalize($details);
         return $this->check($cart, $details, $this->shippingMethod($details['shipping_method_id']));
+    }
+
+    /**
+     * What an order would cost now. Writes nothing and sets no stock aside. Unlike checkout,
+     * which leaves it off, a coupon that cannot be used is a reason to reject.
+     *
+     * @param array<string, int> $quantities see placeOnce()
+     * @param array<string, mixed> $details
+     * @return array{items: array<int, array<string, mixed>>, totals: array<string, mixed>, advance_required: float, price_hash: string}
+     *               price_hash stands for every amount in the quote, for placeOnce()
+     * @throws OrderRejectedException
+     */
+    public function quote(array $quantities, array $details): array
+    {
+        self::requireQuantities($quantities);
+        $details = self::normalize($details);
+        $cart = cart_price_items($quantities);
+        $method = $this->requireAcceptable($cart, $details);
+        foreach ($cart['items'] as $line) {
+            if ($line['variant_id'] && !$line['variant']) {
+                throw new OrderRejectedException(["\"{$line['product_name']}\" has no options to choose from."]);
+            }
+        }
+        $totals = cart_totals($cart, (int)$method['id'], $details['coupon_code'], $details['payment_method']);
+        if ($details['coupon_code'] !== '' && !$totals['coupon']) {
+            throw new OrderRejectedException([$totals['coupon_error'] ?: 'This coupon cannot be used.']);
+        }
+        return [
+            'items'            => $cart['items'],
+            'totals'           => $totals,
+            'advance_required' => preorder_advance($cart['items'], (float)$totals['subtotal'], (float)$totals['discount']),
+            'price_hash'       => self::priceHash($cart['items'], $totals),
+        ];
     }
 
     /**
@@ -86,22 +121,20 @@ final class OrderPlacementService
      *                    so that two callers cannot use the same one.
      * @param array<string, int> $quantities ["productId:variantId" => quantity], variant 0 for simple products
      * @param array<string, mixed> $details
+     * @param string|null $agreedPrice The price_hash of the quote() the customer agreed to. The
+     *                                 order is rejected if any amount is different by now.
      * @return array<string, mixed> see place()
      * @throws OrderRejectedException
      */
-    public function placeOnce(string $key, array $quantities, array $details): array
+    public function placeOnce(string $key, array $quantities, array $details, ?string $agreedPrice = null): array
     {
         if (!preg_match('/^[\x21-\x7E]{8,100}$/D', $key)) {
             throw new InvalidArgumentException('An order request key has 8 to 100 visible ASCII characters.');
         }
-        foreach ($quantities as $line => $quantity) {
-            if (!preg_match('/^[1-9]\d*:\d+$/D', (string)$line) || !is_int($quantity) || $quantity < 1) {
-                throw new InvalidArgumentException('Quantities look like ["productId:variantId" => 1].');
-            }
-        }
+        self::requireQuantities($quantities);
         $details = self::normalize($details);
         ksort($quantities);
-        $hash = hash('sha256', json_encode([$quantities, array_diff_key($details, ['ip_address' => 1])], JSON_THROW_ON_ERROR));
+        $hash = hash('sha256', json_encode([$quantities, array_diff_key($details, ['ip_address' => 1, 'placed_through' => 1, 'confirmation_id' => 1])], JSON_THROW_ON_ERROR));
 
         // Repeats that arrive together wait here for the first one
         $lock = 'jp_order:' . sha1($key);
@@ -134,10 +167,16 @@ final class OrderPlacementService
                     'replayed'       => true,
                 ];
             }
-            return $this->write(cart_price_items($quantities), $details, $key, $hash);
+            return $this->write(cart_price_items($quantities), $details, $key, $hash, $agreedPrice);
         } finally {
             $this->value('SELECT RELEASE_LOCK(?)', [$lock]);
         }
+    }
+
+    /** Whether placeOnce() has already placed an order with this key. */
+    public function wasPlaced(string $key): bool
+    {
+        return (bool)$this->value('SELECT COUNT(*) FROM order_requests WHERE idempotency_key = ?', [$key]);
     }
 
     /**
@@ -167,6 +206,32 @@ final class OrderPlacementService
             ]);
             OrderSplitService::notifyVendorsNewOrder($this->pdo, $placed['order_number'], $placed['vendor_orders']);
         }
+    }
+
+    /** @param array<string, int> $quantities */
+    private static function requireQuantities(array $quantities): void
+    {
+        foreach ($quantities as $line => $quantity) {
+            if (!preg_match('/^[1-9]\d*:\d+$/D', (string)$line) || !is_int($quantity) || $quantity < 1) {
+                throw new InvalidArgumentException('Quantities look like ["productId:variantId" => 1].');
+            }
+        }
+    }
+
+    /** One value for everything a customer agrees to pay: line prices, discount, fees, total and advance. */
+    private static function priceHash(array $items, array $totals): string
+    {
+        $money = static fn(mixed $amount): string => number_format((float)$amount, 2, '.', '');
+        $lines = [];
+        foreach ($items as $item) {
+            $lines[(int)$item['product_id'] . ':' . (int)$item['variant_id']] = [(int)$item['qty'], $money($item['unit_price']), !empty($item['product']['is_preorder'])];
+        }
+        ksort($lines);
+        $amounts = array_map($money, [
+            $totals['subtotal'], $totals['discount'], $totals['shipping_fee'], $totals['cod_fee'], $totals['total'],
+            preorder_advance($items, (float)$totals['subtotal'], (float)$totals['discount']),
+        ]);
+        return hash('sha256', json_encode([$lines, $amounts], JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -256,8 +321,11 @@ final class OrderPlacementService
         return $errors;
     }
 
-    /** @return array<string, mixed> see place() */
-    private function write(array $cart, array $details, ?string $requestKey = null, string $requestHash = ''): array
+    /**
+     * @return array<string, mixed> the shipping method
+     * @throws OrderRejectedException when this cart cannot be ordered with these details
+     */
+    private function requireAcceptable(array $cart, array $details): array
     {
         // Alerts mean the cart no longer holds what the customer asked for
         if (!empty($cart['alerts'])) {
@@ -270,14 +338,20 @@ final class OrderPlacementService
         if ($errors = $this->check($cart, $details, $method)) {
             throw new OrderRejectedException($errors);
         }
+        return $method;
+    }
 
+    /** @return array<string, mixed> see place() */
+    private function write(array $cart, array $details, ?string $requestKey = null, string $requestHash = '', ?string $agreedPrice = null): array
+    {
+        $method = $this->requireAcceptable($cart, $details);
         preorder_ensure_columns(); // may alter tables, which would end a transaction
 
         // An order and, say, a cancellation can each wait for the other. The database then
         // undoes one of them completely, so it is safe to start that one again.
         for ($attempt = 1; ; $attempt++) {
             try {
-                return $this->writeOnce($cart, $details, $method, $requestKey, $requestHash);
+                return $this->writeOnce($cart, $details, $method, $requestKey, $requestHash, $agreedPrice);
             } catch (PDOException $e) {
                 if ($attempt === 5 || ($e->errorInfo[1] ?? 0) !== self::DEADLOCK) {
                     throw $e;
@@ -287,12 +361,15 @@ final class OrderPlacementService
     }
 
     /** @return array<string, mixed> see place() */
-    private function writeOnce(array $cart, array $details, array $method, ?string $requestKey, string $requestHash): array
+    private function writeOnce(array $cart, array $details, array $method, ?string $requestKey, string $requestHash, ?string $agreedPrice): array
     {
         $this->pdo->beginTransaction();
         try {
             $this->lockStock($cart['items']);
             $totals = cart_totals($cart, (int)$method['id'], $details['coupon_code'], $details['payment_method']);
+            if ($agreedPrice !== null && !hash_equals($agreedPrice, self::priceHash($cart['items'], $totals))) {
+                throw new OrderRejectedException(['The price has changed since the customer agreed to it.'], 'price_changed');
+            }
 
             // Lines are saved by variant_id / product_id ascending
             $lines = $cart['items'];
@@ -310,7 +387,8 @@ final class OrderPlacementService
 
             $this->pdo->prepare("INSERT INTO order_status_history (order_id, status, note) VALUES (:oid, 'pending', :note)")->execute([
                 ':oid'  => $orderId,
-                ':note' => 'Order placed by customer via ' . ($details['payment_method'] === 'cod' ? 'Cash on Delivery' : 'Bank Transfer'),
+                ':note' => 'Order placed by customer via ' . ($details['payment_method'] === 'cod' ? 'Cash on Delivery' : 'Bank Transfer')
+                    . ($details['placed_through'] !== '' ? " (through {$details['placed_through']})" : ''),
             ]);
 
             if (!empty($totals['coupon']['id'])) {
@@ -322,8 +400,8 @@ final class OrderPlacementService
             $vendorOrders = OrderSplitService::splitOrder($this->pdo, $orderId, (float)($totals['discount'] ?? 0));
 
             if ($requestKey !== null) {
-                $this->pdo->prepare('INSERT INTO order_requests (idempotency_key, request_hash, order_id) VALUES (?, ?, ?)')
-                    ->execute([$requestKey, $requestHash, $orderId]);
+                $this->pdo->prepare('INSERT INTO order_requests (idempotency_key, request_hash, order_id, confirmation_id) VALUES (?, ?, ?, ?)')
+                    ->execute([$requestKey, $requestHash, $orderId, $details['confirmation_id'] !== '' ? $details['confirmation_id'] : null]);
             }
 
             $this->pdo->commit();

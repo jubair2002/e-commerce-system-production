@@ -27,7 +27,7 @@ $canSeeContent = has_permission(
 
 $canSeeConfig = has_permission(
     'users.view', 'users.manage', 'settings.general', 'settings.storage',
-    'mail.manage'
+    'settings.api', 'mail.manage'
 ) || has_role('admin');
 ?>
 <aside class="app-sidebar sidebar-dark-primary shadow" id="sidebar">
@@ -574,6 +574,16 @@ $canSeeConfig = has_permission(
                  class="nav-link <?= active_if($current === 'settings.php') ?>">
                 <i class="nav-icon bi bi-gear"></i>
                 <p>Settings</p>
+              </a>
+            </li>
+          <?php endif; ?>
+
+          <?php if (has_permission('settings.api') || has_role('admin')): ?>
+            <li class="nav-item">
+              <a href="<?= e(admin_url('api_access.php')) ?>"
+                 class="nav-link <?= active_if($current === 'api_access.php') ?>">
+                <i class="nav-icon bi bi-key"></i>
+                <p>API Access</p>
               </a>
             </li>
           <?php endif; ?>

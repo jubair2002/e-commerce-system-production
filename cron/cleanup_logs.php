@@ -102,6 +102,10 @@ try {
     $del = batch_delete($pdo, 'email_queue', "status = 'sent' AND sent_at < :t", [':t' => $retentionThresholdMail]);
     echo "  email_queue (sent): deleted {$del} row(s)\n";
 
+    // 10. api_audit_log > 1 year
+    $del = batch_delete($pdo, 'api_audit_log', 'created_at < :t', [':t' => date('Y-m-d H:i:s', strtotime('-1 year'))]);
+    echo "  api_audit_log: deleted {$del} row(s)\n";
+
     $elapsed = round(microtime(true) - $start, 3);
     echo "[" . date('Y-m-d H:i:s') . "] Cleanup finished successfully in {$elapsed}s.\n";
     exit(0);
