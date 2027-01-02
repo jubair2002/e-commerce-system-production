@@ -43,8 +43,6 @@ $bdDistricts = file_exists(__DIR__ . '/../../includes/data/bd_districts.php')
     : [];
 $codEnabled = (int)setting('cod_enabled', '1') === 1;
 $codFee = (float)setting('cod_fee', '0.00');
-$codMin = (float)setting('cod_min_order', '0');
-$codMax = (float)setting('cod_max_order', '0');
 $bankEnabled = (int)setting('bank_transfer_enabled', '0') === 1;
 $bankInstructions = setting('bank_transfer_instructions', '');
 $antispamLimit = (int)setting('antispam_orders_limit', '5');
@@ -203,310 +201,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Continue if IP check query fails
     }
 
-    // 5. Customer field validations
-    if ($old['customer_name'] === '') {
-        $errors[] = 'Full name is required.';
-    }
+    // 5. Customer details, delivery and payment
+    $orderService = new \App\Domain\Order\OrderPlacementService(db());
+    $orderDetails = [
+        'customer_id'        => $currentCustomer ? (int)$currentCustomer['id'] : null,
+        'customer_name'      => $old['customer_name'],
+        'customer_phone'     => $old['customer_phone'],
+        'customer_email'     => $old['customer_email'],
+        'shipping_address'   => $old['shipping_address'],
+        'shipping_city'      => $old['shipping_city'],
+        'shipping_zip'       => $old['shipping_zip'],
+        'shipping_method_id' => $old['shipping_method_id'],
+        'payment_method'     => $old['payment_method'],
+        'coupon_code'        => $appliedCouponCode,
+        'notes'              => $old['notes'],
+        'ip_address'         => $clientIp,
+        'save_address'       => !empty($_POST['save_address'])
+            && (empty($_POST['saved_address_id']) || $_POST['saved_address_id'] === 'new'),
+    ];
+    array_push($errors, ...$orderService->validate($cart, $orderDetails));
 
-    if ($requirePhone) {
-        if ($old['customer_phone'] === '') {
-            $errors[] = 'Phone number is required.';
-        } elseif (!preg_match('/^(\+?88)?01[3-9]\d{8}$/', $old['customer_phone'])) {
-            $errors[] = 'Please enter a valid 11-digit Bangladesh phone number (e.g. 01712345678).';
-        }
-    }
-
-    if ($requireEmail && $old['customer_email'] === '') {
-        $errors[] = 'Email address is required.';
-    } elseif ($old['customer_email'] !== '' && !filter_var($old['customer_email'], FILTER_VALIDATE_EMAIL)) {
-        $errors[] = 'Please enter a valid email address.';
-    }
-
-    if ($old['shipping_address'] === '') {
-        $errors[] = 'Delivery address is required.';
-    }
-    if ($old['shipping_city'] === '') {
-        $errors[] = 'City / District is required.';
-    }
-
-    // 6. Validate Shipping Method
-    $chosenMethod = null;
-    foreach ($shippingMethods as $sm) {
-        if ((int)$sm['id'] === (int)$old['shipping_method_id']) {
-            $chosenMethod = $sm;
-            break;
-        }
-    }
-    if (!$chosenMethod) {
-        $errors[] = 'Please select a valid delivery method.';
-    }
-
-    // 7. Validate Payment Method
-    $allowedPayments = [];
-    if ($codEnabled) $allowedPayments[] = 'cod';
-    if ($bankEnabled) $allowedPayments[] = 'bank_transfer';
-
-    if (!in_array($old['payment_method'], $allowedPayments, true)) {
-        $errors[] = 'Please choose a valid and enabled payment method.';
-    }
-
-    if ($old['payment_method'] === 'cod') {
-        if (!$codEnabled) {
-            $errors[] = 'Cash on Delivery is currently disabled.';
-        }
-        if ($chosenMethod && empty($chosenMethod['cod_allowed'])) {
-            $errors[] = 'The selected shipping method does not support Cash on Delivery.';
-        }
-        if ($codMin > 0 && $totals['subtotal'] < $codMin) {
-            $errors[] = 'Minimum order amount for Cash on Delivery is ' . format_price($codMin) . '.';
-        }
-        if ($codMax > 0 && $totals['subtotal'] > $codMax) {
-            $errors[] = 'Maximum order amount for Cash on Delivery is ' . format_price($codMax) . '.';
-        }
-    }
-
-    // 8. Execute Order Transaction if no errors
+    // 6. Place the order if no errors
     if (!$errors) {
-        preorder_ensure_columns();
-        $pdo = db();
-        $pdo->beginTransaction();
-
         try {
-            // Re-load fresh cart inside transaction to avoid race conditions
-            $freshCart = cart_load();
-            if (empty($freshCart['items'])) {
-                throw new Exception('Your cart is empty.');
-            }
-
-            // Recompute totals strictly from DB
-            $recomputedTotals = cart_totals(
-                $freshCart,
-                $chosenMethod ? (int)$chosenMethod['id'] : null,
-                $appliedCouponCode,
-                $old['payment_method']
-            );
-
-            // Sort lines by variant_id / product_id ascending to prevent deadlocks
-            $orderLines = $freshCart['items'];
-            usort($orderLines, function ($a, $b) {
-                $aKey = ($a['variant_id'] ?? 0) ? (int)$a['variant_id'] : ((int)$a['product_id'] + 1000000);
-                $bKey = ($b['variant_id'] ?? 0) ? (int)$b['variant_id'] : ((int)$b['product_id'] + 1000000);
-                return $aKey <=> $bKey;
-            });
-
-            // Saved on the order, so it stays a pre-order whatever happens to the product later
-            $isPreorderOrder = false;
-            foreach ($orderLines as $line) {
-                $isPreorderOrder = $isPreorderOrder || !empty($line['product']['is_preorder']);
-            }
-
-            // Generate unique order number with retry on duplicate key
-            $orderNumber = null;
-            $orderId = null;
-            $prefixSetting = setting('order_number_prefix', 'ORD') ?: 'ORD';
-            $monthPrefix = $prefixSetting . '-' . date('Ym') . '-';
-
-            // Find current highest sequence with row lock or generate
-            $customerId = $currentCustomer ? (int)$currentCustomer['id'] : null;
-
-            for ($retry = 0; $retry < 5; $retry++) {
-                $randSuffix = str_pad((string)mt_rand(1, 99999), 5, '0', STR_PAD_LEFT);
-                $candidateNumber = $monthPrefix . $randSuffix;
-
-                $stmtInsertOrder = $pdo->prepare(
-                    "INSERT INTO orders
-                      (order_number, customer_id, customer_name, customer_email, customer_phone,
-                       shipping_address, shipping_city, shipping_zip, shipping_country,
-                       subtotal, shipping_fee, discount_total, cod_fee, total,
-                       payment_method, payment_status, shipping_method_id, shipping_method_name,
-                       coupon_code, ip_address, notes, status, stock_restored, is_preorder, preorder_stage, advance_required)
-                     VALUES
-                      (:order_number, :customer_id, :name, :email, :phone,
-                       :address, :city, :zip, 'Bangladesh',
-                       :subtotal, :shipping_fee, :discount_total, :cod_fee, :total,
-                       :payment_method, 'unpaid', :shipping_method_id, :shipping_method_name,
-                       :coupon_code, :ip, :notes, 'pending', 0, :is_preorder, :preorder_stage, :advance_required)"
-                );
-
-                try {
-                    $stmtInsertOrder->execute([
-                        ':order_number'         => $candidateNumber,
-                        ':customer_id'          => $customerId,
-                        ':name'                 => $old['customer_name'],
-                        ':email'                => $old['customer_email'],
-                        ':phone'                => $old['customer_phone'],
-                        ':address'              => $old['shipping_address'],
-                        ':city'                 => $old['shipping_city'],
-                        ':zip'                  => $old['shipping_zip'],
-                        ':subtotal'             => $recomputedTotals['subtotal'],
-                        ':shipping_fee'         => $recomputedTotals['shipping_fee'],
-                        ':discount_total'       => $recomputedTotals['discount'],
-                        ':cod_fee'              => $recomputedTotals['cod_fee'],
-                        ':total'                => $recomputedTotals['total'],
-                        ':payment_method'       => $old['payment_method'],
-                        ':shipping_method_id'   => $chosenMethod['id'] ?? null,
-                        ':shipping_method_name' => $chosenMethod['name'] ?? null,
-                        ':coupon_code'          => $recomputedTotals['coupon']['code'] ?? null,
-                        ':ip'                   => $clientIp,
-                        ':notes'                => $old['notes'],
-                        ':is_preorder'          => $isPreorderOrder ? 1 : 0,
-                        ':preorder_stage'       => $isPreorderOrder ? 'awaiting_advance' : null,
-                        ':advance_required'     => preorder_advance($orderLines, (float)$recomputedTotals['subtotal'], (float)$recomputedTotals['discount']),
-                    ]);
-                    $orderId = (int)$pdo->lastInsertId();
-                    $orderNumber = $candidateNumber;
-                    break;
-                } catch (PDOException $pe) {
-                    if ($pe->getCode() === '23000' && str_contains($pe->getMessage(), 'Duplicate')) {
-                        continue;
-                    }
-                    throw $pe;
-                }
-            }
-
-            if (!$orderId || !$orderNumber) {
-                throw new Exception('Unable to generate unique order number. Please try again.');
-            }
-
-            // Save address to customer address book if logged in and requested
-            if ($customerId && !empty($_POST['save_address']) && (empty($_POST['saved_address_id']) || $_POST['saved_address_id'] === 'new')) {
-                try {
-                    $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM customer_addresses WHERE customer_id = :cid");
-                    $cntStmt->execute([':cid' => $customerId]);
-                    $addrCount = (int)$cntStmt->fetchColumn();
-                    if ($addrCount < 10) {
-                        $isDef = ($addrCount === 0) ? 1 : 0;
-                        $stSave = $pdo->prepare(
-                            "INSERT INTO customer_addresses
-                              (customer_id, label, full_name, phone, address, city, zip, is_default, created_at)
-                             VALUES
-                              (:cid, 'Home', :rname, :phone, :addr, :city, :zip, :def, NOW())"
-                        );
-                        $stSave->execute([
-                            ':cid'   => $customerId,
-                            ':rname' => $old['customer_name'],
-                            ':phone' => $old['customer_phone'],
-                            ':addr'  => $old['shipping_address'],
-                            ':city'  => $old['shipping_city'],
-                            ':zip'   => $old['shipping_zip'] ?: null,
-                            ':def'   => $isDef,
-                        ]);
-                    }
-                } catch (Throwable $e) {}
-            }
-
-            // Insert line items & atomically adjust stock
-            $stmtItem = $pdo->prepare(
-                "INSERT INTO order_items
-                  (order_id, product_id, product_name, product_sku,
-                   variant_id, variant_sku, variant_label,
-                   unit_price, quantity, line_total)
-                 VALUES
-                  (:oid, :pid, :pname, :psku,
-                   :vid, :vsku, :vlabel,
-                   :price, :qty, :total)"
-            );
-
-            $visCheckStmt = $pdo->prepare(
-                "SELECT p.id FROM products p WHERE p.id = :pid AND " . \App\Domain\Catalog\Visibility::publicSql('p') . " LIMIT 1"
-            );
-            foreach ($orderLines as $line) {
-                $pid = (int)$line['product_id'];
-                $visCheckStmt->execute([':pid' => $pid]);
-                if (!$visCheckStmt->fetchColumn()) {
-                    throw new Exception('"' . ($line['product_name'] ?? 'Product') . '" is no longer available.');
-                }
-                $vid = $line['variant_id'] ? (int)$line['variant_id'] : null;
-                $qty = (int)$line['qty'];
-
-                $stmtItem->execute([
-                    ':oid'    => $orderId,
-                    ':pid'    => $pid,
-                    ':pname'  => $line['product_name'],
-                    ':psku'   => $line['product']['sku'] ?? null,
-                    ':vid'    => $vid,
-                    ':vsku'   => $line['sku'] ?? null,
-                    ':vlabel' => $line['variant_label'] ?: null,
-                    ':price'  => $line['unit_price'],
-                    ':qty'    => $qty,
-                    ':total'  => $line['line_total'],
-                ]);
-
-                // Atomic stock decrement
-                $adjusted = stock_adjust($pid, $vid, -$qty, 'order', $orderId, "Order {$orderNumber} placed");
-                if (!$adjusted) {
-                    throw new Exception("Unable to reserve stock for \"{$line['product_name']}\". It may have just sold out.");
-                }
-
-                // Increment sold_count on products
-                $pdo->prepare(
-                    "UPDATE products SET sold_count = sold_count + :q WHERE id = :pid"
-                )->execute([':q' => $qty, ':pid' => $pid]);
-            }
-
-            // Insert order status history
-            $stmtHist = $pdo->prepare(
-                "INSERT INTO order_status_history (order_id, status, note)
-                 VALUES (:oid, 'pending', :note)"
-            );
-            $stmtHist->execute([
-                ':oid'  => $orderId,
-                ':note' => 'Order placed by customer via ' . ($old['payment_method'] === 'cod' ? 'Cash on Delivery' : 'Bank Transfer'),
-            ]);
-
-            // Increment coupon usage
-            if (!empty($recomputedTotals['coupon']['id'])) {
-                $pdo->prepare(
-                    "UPDATE coupons SET used_count = used_count + 1 WHERE id = :cid"
-                )->execute([':cid' => $recomputedTotals['coupon']['id']]);
-            }
-
-            // Split vendor sub-orders atomically inside order transaction (no-op if marketplace_enabled=0 or store-only)
-            $splitVendorOrders = \App\Domain\Order\OrderSplitService::splitOrder(
-                $pdo,
-                $orderId,
-                (float)($recomputedTotals['discount'] ?? 0)
-            );
-
-            // Commit transaction
-            $pdo->commit();
+            $placed = $orderService->place($cart, $orderDetails);
 
             // Clear cart & session coupon
             cart_clear();
             unset($_SESSION['applied_coupon']);
             unset($_SESSION['checkout_token']);
             unset($_SESSION['checkout_started_tracked']);
-            $_SESSION['last_placed_order'] = $orderNumber;
+            $_SESSION['last_placed_order'] = $placed['order_number'];
 
-            // Trigger order.placed hook
-            hook_fire('order.placed', [
-                'order_id'     => $orderId,
-                'order_number' => $orderNumber,
-                'total'        => $recomputedTotals['total'],
-                'customer_name' => $old['customer_name'],
-                'customer_phone' => $old['customer_phone'],
-                'customer_email' => $old['customer_email'],
-            ]);
-
-            if (!empty($splitVendorOrders)) {
-                hook_fire('vendor.order.placed', [
-                    'order_id'      => $orderId,
-                    'order_number'  => $orderNumber,
-                    'vendor_orders' => $splitVendorOrders,
-                ]);
-                \App\Domain\Order\OrderSplitService::notifyVendorsNewOrder($pdo, $orderNumber, $splitVendorOrders);
-            }
+            $orderService->announce($placed);
 
             // Signed HMAC token for confirmation page
             $appKey = defined('APP_KEY') ? APP_KEY : 'secret-key-fallback';
-            $signedToken = hash_hmac('sha256', $orderNumber, $appKey);
+            $signedToken = hash_hmac('sha256', $placed['order_number'], $appKey);
 
-            redirect(route('order_confirmation', ['o' => $orderNumber, 't' => $signedToken]));
+            redirect(route('order_confirmation', ['o' => $placed['order_number'], 't' => $signedToken]));
 
         } catch (Throwable $ex) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
             $errors[] = $ex->getMessage();
         }
     }
