@@ -209,6 +209,10 @@ function admin_permissions_catalog(): array
                     'label'       => 'Storage / AWS S3',
                     'description' => 'Configure cloud S3 storage, credentials, and CloudFront CDN.',
                 ],
+                'settings.api'     => [
+                    'label'       => 'API Access',
+                    'description' => 'Create and revoke keys that let other systems place orders, and read the API log.',
+                ],
                 'mail.manage'      => [
                     'label'       => 'Mail System',
                     'description' => 'Manage SMTP mail settings, email templates, and failed queue items.',

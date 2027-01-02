@@ -23,7 +23,7 @@ require_once __DIR__ . '/i18n_shop.php';
 require_once __DIR__ . '/analytics.php';
 
 // Silently restore customer session from remember-me token if present (never on admin panel)
-if (PHP_SAPI !== 'cli' && current_panel() !== 'admin' && function_exists('customer_remember_restore')) {
+if (PHP_SAPI !== 'cli' && !defined('JP_PRIVATE_API') && current_panel() !== 'admin' && function_exists('customer_remember_restore')) {
     customer_remember_restore();
 }
 
@@ -36,7 +36,8 @@ if (PHP_SAPI !== 'cli' && current_panel() !== 'admin' && function_exists('custom
  */
 function check_storefront_maintenance(): void
 {
-    if (PHP_SAPI === 'cli' || current_panel() === 'admin') {
+    // The private API answers and logs this itself
+    if (PHP_SAPI === 'cli' || defined('JP_PRIVATE_API') || current_panel() === 'admin') {
         return;
     }
     $script = $_SERVER['SCRIPT_NAME'] ?? '';

@@ -273,7 +273,8 @@ if (APP_ENV === 'development') {
 }
 
 // ----- Session -----
-if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+// The private API (api/v1) identifies callers by key and uses no session or cookies
+if (session_status() === PHP_SESSION_NONE && !headers_sent() && !defined('JP_PRIVATE_API')) {
     panel_configure_session();
     $sessionDriver = strtolower((string)env('SESSION_DRIVER', 'files'));
     if ($sessionDriver === 'redis') {

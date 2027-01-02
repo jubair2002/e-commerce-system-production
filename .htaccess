@@ -43,6 +43,10 @@ ErrorDocument 500 storefront/errors/500.php
     RewriteRule ^healthz/?$ healthz.php [L,QSA]
     RewriteRule ^readyz/?$ readyz.php [L,QSA]
 
+    # Private API for other systems of the business (docs/PRIVATE_API.md)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^api/v1(?:/.*)?$ api/v1/index.php [L]
+
     # Dynamic uploads delivery (delivers from external UPLOADS_PATH when not on disk)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^(?:assets/)?uploads/(.+)$ uploads.php?file=$1 [L,QSA]

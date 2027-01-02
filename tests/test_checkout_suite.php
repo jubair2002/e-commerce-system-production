@@ -345,7 +345,7 @@ try {
 
     // ---------------------------------------------------------------- Everything so far, for comparing versions
     if ($dumpFile !== null) {
-        $skip = ['settings', 'schema_migrations', 'order_requests', 'customer_tokens', 'traffic_minute', 'slow_requests', 'network_samples', 'system_metrics', 'auth_attempts'];
+        $skip = ['settings', 'schema_migrations', 'order_requests', 'api_clients', 'api_audit_log', 'customer_tokens', 'traffic_minute', 'slow_requests', 'network_samples', 'system_metrics', 'auth_attempts'];
         $tables = [];
         foreach ($rows("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY 1") as $row) {
             if (!in_array($row['t'], $skip, true)) {

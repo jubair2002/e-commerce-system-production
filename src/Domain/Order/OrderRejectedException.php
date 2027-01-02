@@ -12,8 +12,11 @@ use RuntimeException;
  */
 final class OrderRejectedException extends RuntimeException
 {
-    /** @param string[] $errors */
-    public function __construct(public readonly array $errors)
+    /**
+     * @param string[] $errors
+     * @param string $reason 'price_changed' when the customer has to agree to a new price first
+     */
+    public function __construct(public readonly array $errors, public readonly string $reason = 'rejected')
     {
         parent::__construct(implode(' ', $errors));
     }
